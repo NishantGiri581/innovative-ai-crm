@@ -84,3 +84,42 @@ def login(client):
         return client
 
     return _login
+
+
+@pytest.fixture
+def showroom(business):
+    from apps.leads.services import enable_preset
+
+    return enable_preset("showroom", make_default=True)
+
+
+@pytest.fixture
+def travel_pipeline(business):
+    from apps.leads.services import enable_preset
+
+    return enable_preset("travel")
+
+
+def make_customer(name, phone, branch, assigned_to, **extra):
+    from apps.customers.models import Customer
+
+    return Customer.objects.create(
+        name=name, phone=phone, branch=branch, assigned_to=assigned_to, created_by=assigned_to, **extra
+    )
+
+
+def make_lead(customer, pipeline, *, branch=None, assigned_to=None, stage_key=None, **extra):
+    from apps.leads.models import Lead
+
+    stage = pipeline.stages.get(key=stage_key) if stage_key else pipeline.stages.order_by("position").first()
+    assigned_to = assigned_to or customer.assigned_to
+    return Lead.objects.create(
+        customer=customer,
+        pipeline=pipeline,
+        stage=stage,
+        status=stage.kind,
+        branch=branch or customer.branch,
+        assigned_to=assigned_to,
+        created_by=assigned_to,
+        **extra,
+    )

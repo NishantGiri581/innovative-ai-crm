@@ -1,0 +1,250 @@
+"""Lead and pipeline write operations. Each runs in one transaction with its timeline/audit rows."""
+
+from __future__ import annotations
+
+from django.db import IntegrityError, transaction
+from django.utils import timezone
+
+from apps.audit.services import model_changes, record_event
+
+from . import presets
+from .models import Activity, Lead, Pipeline, Stage
+
+
+class LeadActionError(Exception):
+    pass
+
+
+# ---------------------------------------------------------------- pipelines
+
+
+def enable_preset(preset: str, *, make_default: bool = False) -> Pipeline:
+    """Create (or re-activate) the pipeline for an industry preset. Idempotent."""
+    data = presets.PRESETS[preset]
+    with transaction.atomic():
+        pipeline = Pipeline.objects.select_for_update().filter(preset=preset).first()
+        if pipeline is None:
+            pipeline = Pipeline.objects.create(name=data["name"], preset=preset)
+            Stage.objects.bulk_create(
+                Stage(pipeline=pipeline, key=key, name=name, kind=kind, position=(i + 1) * 10)
+                for i, (key, name, kind) in enumerate(data["stages"])
+            )
+        elif not pipeline.is_active:
+            pipeline.is_active = True
+            pipeline.save(update_fields=["is_active"])
+        if make_default or not Pipeline.objects.filter(is_default=True).exists():
+            set_default_pipeline(pipeline)
+    return pipeline
+
+
+def set_default_pipeline(pipeline: Pipeline) -> None:
+    with transaction.atomic():
+        Pipeline.objects.filter(is_default=True).exclude(pk=pipeline.pk).update(is_default=False)
+        if not pipeline.is_default:
+            pipeline.is_default = True
+            pipeline.is_active = True
+            pipeline.save(update_fields=["is_default", "is_active"])
+
+
+def add_stage(pipeline: Pipeline, name: str) -> Stage:
+    """Add an open stage just before the first won/lost stage."""
+    with transaction.atomic():
+        stages = list(pipeline.stages.select_for_update().order_by("position", "id"))
+        first_closed = next((s for s in stages if s.kind != Stage.Kind.OPEN), None)
+        last_open = max((s.position for s in stages if s.kind == Stage.Kind.OPEN), default=0)
+        position = last_open + 1
+        if first_closed and position >= first_closed.position:
+            # Make room: shift closed stages down.
+            for s in stages:
+                if s.kind != Stage.Kind.OPEN:
+                    s.position += 10
+                    s.save(update_fields=["position"])
+        existing_keys = {s.key for s in stages}
+        n = 1
+        while f"custom_{n}" in existing_keys:
+            n += 1
+        return Stage.objects.create(
+            pipeline=pipeline, key=f"custom_{n}", name=name, kind=Stage.Kind.OPEN, position=position
+        )
+
+
+# ---------------------------------------------------------------- leads
+
+
+def first_open_stage(pipeline: Pipeline) -> Stage:
+    stage = pipeline.stages.filter(kind=Stage.Kind.OPEN, is_active=True).order_by("position", "id").first()
+    if stage is None:
+        raise LeadActionError("This pipeline has no active open stage.")
+    return stage
+
+
+def _touch(lead: Lead, now=None):
+    lead.last_activity_at = now or timezone.now()
+
+
+def find_by_token(user, token) -> Lead | None:
+    if not token:
+        return None
+    return Lead.objects.filter(creation_token=token, created_by=user).first()
+
+
+def create_lead(request, form, *, customer, pipeline, travel_form=None) -> tuple[Lead, bool]:
+    actor = request.user
+    token = form.cleaned_data.get("creation_token")
+    existing = find_by_token(actor, token)
+    if existing:
+        return existing, False
+    try:
+        with transaction.atomic():
+            lead = form.save(commit=False)
+            form.apply_owner_defaults(lead)
+            lead.customer = customer
+            lead.pipeline = pipeline
+            lead.stage = first_open_stage(pipeline)
+            lead.status = Lead.Status.OPEN
+            lead.created_by = actor
+            lead.creation_token = token
+            _touch(lead)
+            lead.save()
+            if travel_form is not None:
+                travel = travel_form.save(commit=False)
+                travel.lead = lead
+                travel.save()
+            Activity.objects.create(
+                lead=lead,
+                kind=Activity.Kind.CREATED,
+                actor=actor,
+                body=lead.requirement,
+                data={"source": lead.get_source_display(), "stage": lead.stage.name},
+            )
+            record_event(
+                request,
+                "lead.created",
+                target=lead,
+                branch=lead.branch,
+                changes={"assigned_to": [None, str(lead.assigned_to)], "pipeline": [None, pipeline.name]},
+            )
+    except IntegrityError:
+        existing = find_by_token(actor, token)
+        if existing:
+            return existing, False
+        raise
+    return lead, True
+
+
+LEAD_FIELDS = ["source", "requirement", "expected_value"]
+TRAVEL_FIELDS = [
+    "destination",
+    "departure_city",
+    "travel_start",
+    "travel_end",
+    "travellers",
+    "budget",
+    "package_requirements",
+    "itinerary_notes",
+]
+
+
+def update_lead(request, scoped_qs, form, travel_form=None) -> Lead:
+    """Apply LeadEditForm (+ TravelEnquiryForm) under a row lock; refuse stale forms; write only form fields."""
+    from apps.travel.models import TravelEnquiry
+
+    with transaction.atomic():
+        lead = scoped_qs.select_for_update().filter(pk=form.instance.pk).first()
+        if lead is None:
+            raise LeadActionError("This enquiry is no longer available to you. Nothing was saved.")
+        if form.cleaned_data.get("version") != lead.updated_at.isoformat():
+            raise LeadActionError(
+                "Someone else changed this enquiry while you were editing, so your changes were not saved. "
+                "Check the latest details and edit again."
+            )
+        before = {f: getattr(lead, f) for f in LEAD_FIELDS}
+        for f in LEAD_FIELDS:
+            setattr(lead, f, form.cleaned_data[f])
+        changes = model_changes(before, lead, LEAD_FIELDS)
+        if travel_form is not None:
+            travel = TravelEnquiry.objects.select_for_update().filter(pk=lead.pk).first()
+            travel_before = {f: getattr(travel, f) if travel else None for f in TRAVEL_FIELDS}
+            if travel is None:
+                travel = TravelEnquiry(lead=lead)
+            for f in TRAVEL_FIELDS:
+                setattr(travel, f, travel_form.cleaned_data[f])
+            travel.save()
+            changes.update(model_changes(travel_before, travel, TRAVEL_FIELDS))
+        for long_field in ("package_requirements", "itinerary_notes"):
+            if long_field in changes:
+                changes[long_field] = ["(changed)", "(changed)"]
+        _touch(lead)
+        lead.save(update_fields=[*LEAD_FIELDS, "last_activity_at", "updated_at"])
+        if changes:
+            Activity.objects.create(
+                lead=lead, kind=Activity.Kind.EDITED, actor=request.user, data={"fields": sorted(changes)}
+            )
+            record_event(request, "lead.updated", target=lead, branch=lead.branch, changes=changes)
+    return lead
+
+
+def _lock_open_lead(scoped_qs, lead_id) -> Lead:
+    lead = scoped_qs.select_for_update().filter(pk=lead_id).first()
+    if lead is None:
+        raise LeadActionError("This enquiry is not available to you.")
+    if lead.status != Lead.Status.OPEN:
+        raise LeadActionError("This enquiry is already closed.")
+    return lead
+
+
+def move_stage(request, scoped_qs, lead_id: int, stage_id: int) -> Lead:
+    """Move an open lead to another open stage of its pipeline.
+
+    Won/Lost are reached only through the close actions (phase 5), never by a stage move.
+    """
+    with transaction.atomic():
+        lead = _lock_open_lead(scoped_qs, lead_id)
+        stage = Stage.objects.filter(
+            pk=stage_id, pipeline_id=lead.pipeline_id, kind=Stage.Kind.OPEN, is_active=True
+        ).first()
+        if stage is None:
+            raise LeadActionError("Choose an open stage from this enquiry's pipeline.")
+        if stage.pk == lead.stage_id:
+            return lead
+        old = lead.stage
+        lead.stage = stage
+        _touch(lead)
+        lead.save(update_fields=["stage", "last_activity_at", "updated_at"])
+        Activity.objects.create(
+            lead=lead, kind=Activity.Kind.STAGE, actor=request.user, data={"from": old.name, "to": stage.name}
+        )
+    return lead
+
+
+def add_note(request, scoped_qs, lead_id: int, body: str) -> Activity:
+    with transaction.atomic():
+        lead = scoped_qs.select_for_update().filter(pk=lead_id).first()
+        if lead is None:
+            raise LeadActionError("This enquiry is not available to you.")
+        _touch(lead)
+        lead.save(update_fields=["last_activity_at", "updated_at"])
+        return Activity.objects.create(lead=lead, kind=Activity.Kind.NOTE, actor=request.user, body=body)
+
+
+def reassign_lead(request, scoped_qs, lead_id: int, *, branch, assigned_to) -> Lead:
+    with transaction.atomic():
+        lead = scoped_qs.select_for_update().filter(pk=lead_id).first()
+        if lead is None:
+            raise LeadActionError("This enquiry is not available to you.")
+        before = {"branch": lead.branch, "assigned_to": lead.assigned_to}
+        lead.branch = branch
+        lead.assigned_to = assigned_to
+        changes = model_changes(before, lead, ["branch", "assigned_to"])
+        if not changes:
+            return lead
+        _touch(lead)
+        lead.save(update_fields=["branch", "assigned_to", "last_activity_at", "updated_at"])
+        Activity.objects.create(
+            lead=lead,
+            kind=Activity.Kind.ASSIGNED,
+            actor=request.user,
+            data={k: v[1] for k, v in changes.items()},
+        )
+        record_event(request, "lead.reassigned", target=lead, branch=lead.branch, changes=changes)
+    return lead

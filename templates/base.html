@@ -21,6 +21,8 @@
       <div class="nav-section">Work</div>
       <a href="{% url 'dashboard' %}" {% if url_name == 'dashboard' %}aria-current="page"{% endif %}>Dashboard</a>
       <a href="{% url 'customers:list' %}" {% if url_name|slice:':10' == 'customers:' and url_name != 'customers:duplicates' %}aria-current="page"{% endif %}>Customers</a>
+      <a href="{% url 'leads:list' %}" {% if url_name|slice:':6' == 'leads:' and 'pipeline' not in url_name and url_name != 'leads:board' %}aria-current="page"{% endif %}>Enquiries</a>
+      <a href="{% url 'leads:board' %}" {% if url_name == 'leads:board' %}aria-current="page"{% endif %}>Pipeline board</a>
       {% if user.role != 'sales' %}
       <a href="{% url 'customers:duplicates' %}" {% if url_name == 'customers:duplicates' %}aria-current="page"{% endif %}>Duplicate review</a>
       {% endif %}
@@ -33,6 +35,7 @@
       <a href="{% url 'organizations:branch_list' %}" {% if 'branch' in url_name %}aria-current="page"{% endif %}>Branches</a>
       {% if user.role == 'owner' %}
       <div class="nav-section">Owner</div>
+      <a href="{% url 'leads:pipelines' %}" {% if 'pipeline' in url_name and url_name != 'leads:board' %}aria-current="page"{% endif %}>Pipelines</a>
       <a href="{% url 'organizations:business' %}" {% if url_name == 'organizations:business' %}aria-current="page"{% endif %}>Business settings</a>
       <a href="{% url 'audit:list' %}" {% if url_name|slice:':6' == 'audit:' %}aria-current="page"{% endif %}>Audit history</a>
       {% endif %}

@@ -1,0 +1,108 @@
+{% extends "base.html" %}{% load customers_tags %}
+{% block title %}Enquiry · {{ lead.customer.name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ lead.customer.name }}{% if lead.requirement %} — {{ lead.requirement }}{% endif %}</h1>
+    <p><a href="tel:{{ lead.customer.phone }}">{{ lead.customer.phone|phone }}</a> · {{ lead.pipeline.name }} · {{ lead.branch.name }} · {{ lead.get_source_display }}</p>
+  </div>
+  <div class="actions">
+    <a class="btn btn-secondary" href="{% url 'customers:detail' lead.customer_id %}">Customer profile</a>
+    <a class="btn btn-primary" href="{% url 'leads:update' lead.pk %}">Edit</a>
+  </div>
+</div>
+
+<ol class="stage-track" aria-label="Pipeline stages">
+  {% for s in stages %}
+  <li class="{% if s.pk == lead.stage_id %}current{% elif s.position < lead.stage.position %}done{% endif %}"{% if s.pk == lead.stage_id %} aria-current="step"{% endif %}>{{ s.name }}</li>
+  {% endfor %}
+</ol>
+
+<div class="grid grid-2">
+  <div>
+    <div class="card">
+      <h2>Status</h2>
+      <dl class="details">
+        <dt>Stage</dt><dd><strong>{{ lead.stage.name }}</strong> <span class="badge badge-stage-{{ lead.status }}">{{ lead.get_status_display }}</span></dd>
+        <dt>Assigned to</dt><dd>{{ lead.assigned_to }}</dd>
+        <dt>Expected value</dt><dd>{% if lead.expected_value is not None %}₹{{ lead.expected_value }}{% else %}—{% endif %}</dd>
+        <dt>Created</dt><dd>{{ lead.created_at|date:"d M Y H:i" }} by {{ lead.created_by }}</dd>
+        <dt>Last activity</dt><dd>{{ lead.last_activity_at|date:"d M Y H:i" }}</dd>
+      </dl>
+      {% if stage_form %}
+      <form method="post" action="{% url 'leads:move_stage' lead.pk %}" class="inline-form stack-top">
+        {% csrf_token %}
+        <label for="{{ stage_form.stage.id_for_label }}">{{ stage_form.stage.label }}</label>
+        {{ stage_form.stage }}
+        <button type="submit" class="btn btn-secondary">Move</button>
+      </form>
+      {% endif %}
+    </div>
+
+    {% if travel is not None or lead.pipeline.is_travel %}
+    <div class="card">
+      <h2>Trip details</h2>
+      {% if travel %}
+      <dl class="details">
+        <dt>Destination</dt><dd><strong>{{ travel.destination }}</strong></dd>
+        <dt>From</dt><dd>{{ travel.departure_city|default:"—" }}</dd>
+        <dt>Dates</dt><dd>{% if travel.travel_start %}{{ travel.travel_start|date:"d M Y" }}{% if travel.travel_end %} – {{ travel.travel_end|date:"d M Y" }}{% endif %} <span class="muted">(tentative)</span>{% else %}—{% endif %}</dd>
+        <dt>Travellers</dt><dd>{{ travel.travellers }}</dd>
+        <dt>Budget</dt><dd>{% if travel.budget is not None %}₹{{ travel.budget }}{% else %}—{% endif %}</dd>
+        <dt>Package</dt><dd class="prewrap">{{ travel.package_requirements|default:"—" }}</dd>
+        <dt>Itinerary notes</dt><dd class="prewrap">{{ travel.itinerary_notes|default:"—" }}</dd>
+        <dt>Quote</dt><dd>{% if travel.has_quote %}<strong>{{ travel.quote_currency }} {{ travel.quoted_amount }}</strong> · shared {{ travel.quote_shared_on|date:"d M Y" }}{% else %}<span class="muted">Not shared yet</span>{% endif %}</dd>
+      </dl>
+      {% else %}
+      <p class="muted">No trip details yet. <a href="{% url 'leads:update' lead.pk %}">Add them</a>.</p>
+      {% endif %}
+      {% if quote_form and travel %}
+      <details class="stack-top" {% if not travel.has_quote %}open{% endif %}>
+        <summary>{% if travel.has_quote %}Update quote{% else %}Record quote shared with customer{% endif %}</summary>
+        <form method="post" action="{% url 'leads:record_quote' lead.pk %}" novalidate class="stack-top">
+          {% csrf_token %}
+          {% include "partials/form_fields.html" with form=quote_form %}
+          <button type="submit" class="btn btn-primary">Save quote</button>
+        </form>
+      </details>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    {% if reassign_form %}
+    <div class="card">
+      <h2>Assignment</h2>
+      <form method="post" action="{% url 'leads:reassign' lead.pk %}" novalidate>
+        {% csrf_token %}
+        {% include "partials/form_fields.html" with form=reassign_form %}
+        <button type="submit" class="btn btn-secondary">Reassign</button>
+      </form>
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2>Activity</h2>
+    <form method="post" action="{% url 'leads:add_note' lead.pk %}" novalidate>
+      {% csrf_token %}
+      {% include "partials/form_fields.html" with form=note_form %}
+      <button type="submit" class="btn btn-primary">Save note</button>
+    </form>
+    <ol class="timeline">
+      {% for a in activities %}
+      <li class="tl-{{ a.kind }}">
+        <div class="tl-head"><strong>{{ a.get_kind_display }}</strong> <span class="muted">· {{ a.actor|default:"system" }} · {{ a.created_at|date:"d M Y H:i" }}</span></div>
+        {% if a.kind == 'stage' %}<div>{{ a.data.from }} → <strong>{{ a.data.to }}</strong></div>
+        {% elif a.kind == 'quote' %}<div>{{ a.data.currency }} {{ a.data.amount }} shared on {{ a.data.shared_on }}{% if a.data.stage %} · moved to <strong>{{ a.data.stage }}</strong>{% endif %}</div>
+        {% elif a.kind == 'assigned' %}<div>{% for k, v in a.data.items %}{{ k|cut:"_" }}: <strong>{{ v }}</strong>{% if not forloop.last %} · {% endif %}{% endfor %}</div>
+        {% elif a.kind == 'edited' %}<div class="muted">Changed: {{ a.data.fields|join:", " }}</div>
+        {% elif a.kind == 'created' %}<div class="muted">Source: {{ a.data.source }} · Stage: {{ a.data.stage }}</div>{% endif %}
+        {% if a.body %}<div class="prewrap">{{ a.body }}</div>{% endif %}
+      </li>
+      {% empty %}
+      <li class="muted">No activity yet.</li>
+      {% endfor %}
+    </ol>
+  </div>
+</div>
+{% endblock %}

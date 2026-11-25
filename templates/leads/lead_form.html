@@ -1,0 +1,36 @@
+{% extends "base.html" %}{% load customers_tags %}
+{% block title %}New enquiry{% endblock %}
+{% block content %}
+<div class="page-head"><div>
+  <h1>New enquiry</h1>
+  <p>For <a href="{% url 'customers:detail' customer.pk %}">{{ customer.name }}</a> · {{ customer.phone|phone }}</p>
+</div></div>
+
+{% if pipelines|length > 1 %}
+<nav class="tabs" aria-label="Pipeline">
+  {% for p in pipelines %}
+  <a href="?customer={{ customer.pk }}&amp;pipeline={{ p.pk }}" {% if p.pk == pipeline.pk %}aria-current="page"{% endif %}>{{ p.name }}</a>
+  {% endfor %}
+</nav>
+{% endif %}
+
+<form method="post" novalidate class="form">
+  {% csrf_token %}
+  <input type="hidden" name="customer" value="{{ customer.pk }}">
+  <input type="hidden" name="pipeline" value="{{ pipeline.pk }}">
+  <div class="card">
+    <h2>Enquiry</h2>
+    {% include "partials/form_fields.html" with form=form %}
+  </div>
+  {% if travel_form %}
+  <div class="card">
+    <h2>Trip details</h2>
+    {% include "partials/form_fields.html" with form=travel_form %}
+  </div>
+  {% endif %}
+  <div class="actions form-actions">
+    <button type="submit" class="btn btn-primary">Create enquiry</button>
+    <a class="btn btn-secondary" href="{% url 'customers:detail' customer.pk %}">Cancel</a>
+  </div>
+</form>
+{% endblock %}

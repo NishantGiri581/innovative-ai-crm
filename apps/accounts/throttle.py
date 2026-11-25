@@ -41,20 +41,38 @@ def _window_start():
     return timezone.now() - timedelta(seconds=settings.CRM_LOGIN_LOCKOUT_SECONDS)
 
 
-def is_locked(username: str, ip: str | None) -> bool:
+def is_locked(username: str, ip: str | None, *, pending: int = 0) -> bool:
+    """True when failures in the window reach the limit.
+
+    ``pending`` is the number of rows already inserted for the attempt being checked
+    (see ``begin_attempt``); they are not counted against the limit.
+    """
     from .models import LoginAttempt
 
     since = _window_start()
     username = normalize_username(username)
     if username:
-        user_failures = LoginAttempt.objects.filter(username=username, created_at__gte=since).count()
+        user_failures = LoginAttempt.objects.filter(username=username, created_at__gte=since).count() - pending
         if user_failures >= settings.CRM_LOGIN_MAX_FAILURES_PER_USERNAME:
             return True
     if ip:
-        ip_failures = LoginAttempt.objects.filter(ip_address=ip, created_at__gte=since).count()
+        ip_failures = LoginAttempt.objects.filter(ip_address=ip, created_at__gte=since).count() - pending
         if ip_failures >= settings.CRM_LOGIN_MAX_FAILURES_PER_IP:
             return True
     return False
+
+
+def begin_attempt(username: str, ip: str | None):
+    """Record the attempt *before* checking the password.
+
+    Each concurrent request inserts its row first and then counts, so the n-th
+    simultaneous attempt sees at least n rows: at most the configured number of
+    passwords can be checked per window even under parallel requests. The row is
+    kept as the failure record, or removed on success / when the attempt is refused.
+    """
+    from .models import LoginAttempt
+
+    return LoginAttempt.objects.create(username=normalize_username(username), ip_address=ip)
 
 
 def register_failure(username: str, ip: str | None) -> None:

@@ -1,6 +1,6 @@
 # Architecture — Innovative Ai CRM
 
-Status: Phase 2 (customers). This document grows with each phase.
+Status: Phase 3 (enquiries, pipelines, Tour & Travel enquiry details). This document grows with each phase.
 
 ## Deployment model
 
@@ -33,6 +33,8 @@ apps/organizations Business (singleton) and Branch
 apps/accounts      User (role + branches), login throttle, permissions, staff management
 apps/audit         AuditEvent model + record_event() service + owner audit page
 apps/customers     Customer, phone normalization, scoped selectors, services (create/update/merge)
+apps/leads         Pipeline + Stage (industry presets), Lead (enquiry), Activity timeline, owner pipeline settings
+apps/travel        TravelEnquiry (linked 1:1 to a travel lead), quote recording; bookings/payments from phase 5
 templates/         base layout, partials, per-feature pages
 static/            local CSS and favicon only
 tests/             cross-cutting tests (permission matrix, branch isolation, offline)
@@ -54,7 +56,12 @@ All rules live in `apps/accounts/permissions.py`. Views never filter by role by 
 | CRM records (customers, leads, follow-ups — later phases) | all | records in assigned branches | records assigned to them |
 | Customers: list, search, profile, edit | all | customers in assigned branches | customers assigned to them |
 | Customers: choose branch / assignee | any branch, staff of that branch | own branches, own-branch staff | own branches, always self |
-| Duplicate review and merge | all | within own branches | – (403) |
+| Duplicate review and merge | all | within own branches (strict: not customers seen only via an enquiry) | – (403) |
+| Customers seen via an enquiry | – | customers of enquiries in own branches | customers of enquiries assigned to them |
+| Enquiries: list, board, detail, edit, stage move, notes | all | enquiries in assigned branches | enquiries assigned to them |
+| Enquiries: reassign branch/staff | yes | within own branches/staff | – (404) |
+| Travel: trip details, record quote | all | own branches | own enquiries |
+| Pipelines: enable presets, edit stages, default | yes | – (403) | – (403) |
 | Audit history | all | – (403) | – (403) |
 
 Rules:
@@ -95,6 +102,49 @@ Tested by `tests/test_permission_matrix.py` (51 role×page cases), `tests/test_b
 - Search uses `pg_trgm` GIN indexes (`TrigramExtension` in the first customers migration;
   `pg_trgm` is a trusted extension, so the database owner can create it). See `docs/performance.md`.
 
+## Enquiries and pipelines (phase 3)
+
+- **Pipelines and stages** are data, not code. `apps/leads/presets.py` defines four presets —
+  showroom, coaching, agency and **Tour & Travel** — each with ordered stages of kind `open`,
+  `won` or `lost`. One pipeline per preset (DB constraint), exactly one default (partial unique
+  index). The owner enables presets, renames/reorders/adds open stages and switches stages off
+  (blocked while open enquiries sit in them; won/lost stages cannot be switched off). Stage
+  `key`s are stable identifiers, so renaming never breaks behaviour.
+- Existing installations get a default pipeline matching the business type (data migration
+  `leads.0002`); `setup_business` creates it on new installs.
+- **Lead (enquiry)**: customer, pipeline, stage, denormalized `status`, branch, assignee, source
+  (walk-in, phone, WhatsApp, website, referral, social, CSV import, other), "looking for",
+  expected value (decimal, ≥ 0). Created from the customer profile (find-or-add first), with the
+  same branch/assignee rules as customers (shared `apps/accounts/assignment.py`) and a one-time
+  creation token. Stage moves go only to **active open stages of the lead's own pipeline**;
+  Won/Lost are reached only through the close actions (phase 5).
+- **Activity timeline** (`Activity`): created, note, stage change, reassignment, edit, quote.
+  Every write updates `last_activity_at`/`updated_at` (used for sorting and, later, the
+  "no activity this week" assistant rule).
+- **Concurrency:** stage moves, notes, reassignment, quote and edits lock the lead row. Edits
+  carry the `updated_at` they were rendered with and are refused if the row changed (same for
+  customer edits), and only the form's fields are written.
+- **Customer visibility** now also includes customers of enquiries in the user's scope (a
+  customer from branch A who enquires at branch B is visible to B's manager and the assigned
+  salesperson). Merge and duplicate review stay on the strict branch/assignee scope.
+
+## Tour & Travel preset
+
+- Stages: New Enquiry → Requirements Collected → Quote Shared → Follow-up → **Booking Confirmed**
+  (won) → Trip Completed (won); **Lost** (lost).
+- `TravelEnquiry` (1:1 with the lead, separate table so shared screens stay compact):
+  destination, departure city, tentative start/end dates, travellers (1–999), budget (₹, ≥ 0),
+  package requirements, itinerary notes, quoted amount, currency (INR default; USD, EUR, GBP,
+  AED, SGD, THB), quote date.
+- Server-side validation: end ≥ start; start required if end given; new or changed start dates
+  cannot be in the past (old enquiries stay editable); dates within 3 years; quote > 0 and
+  ≤ ₹9,99,99,99,999; quote date not in the future nor before the enquiry. DB check constraints
+  back the date order, traveller count, non-negative money and "quote amount ⇔ quote date".
+- **Record quote** saves the quote and moves the enquiry to *Quote Shared* only if it is earlier
+  in the pipeline (never backwards); timeline + audit (`travel.quote_recorded`).
+- Bookings, payments, pending balance, cancellations, CSV import, travel dashboard and assistant
+  questions follow in phases 5–6 (see the milestone table in `Ai.md`).
+
 ## Authentication and account recovery
 
 - Django session auth (DB sessions), CSRF on every form, logout is POST-only.
@@ -103,6 +153,9 @@ Tested by `tests/test_permission_matrix.py` (51 role×page cases), `tests/test_b
 - **Login throttling** (`apps/accounts/throttle.py`), stored in PostgreSQL so it works across
   Gunicorn workers with no extra service: 5 failures per username or 30 per IP within 15 min
   → locked for the rest of the window (HTTP 429). While locked, credentials are not checked at all.
+  Each attempt's row is inserted *before* the password check and counted, so parallel requests
+  cannot exceed the limit; refused attempts are removed so they do not extend the lock. An
+  owner's password reset of a staff member also lifts that user's lock.
   `X-Forwarded-For` is only trusted when `CRM_TRUST_X_FORWARDED_FOR=true` (behind bundled Caddy),
   using the right-most entry.
 - **Staff recovery:** the Owner clicks *Reset password* → a one-time temporary password is shown
@@ -120,8 +173,19 @@ Sensitive keys (`password`, `token`, `secret`, …) are stripped from `changes`.
 Phase 1 actions: `setup.completed`, `auth.login`, `auth.password_changed`,
 `auth.owner_password_reset_console`, `staff.created`, `staff.updated`, `staff.role_changed`,
 `staff.password_reset`, `branch.created`, `branch.updated`, `business.updated`.
-Phase 2: `customer.created`, `customer.updated`, `customer.reassigned`, `customer.merged`
+Phase 2: `customer.created`, `customer.updated`, `customer.reassigned`, `customer.merged`, `customer.merged_away`
 (long text fields such as notes are recorded as “changed”, not copied).
+Phase 3: `lead.created`, `lead.updated`, `lead.reassigned`, `travel.quote_recorded`, `pipeline.enabled`,
+`pipeline.updated`, `pipeline.default_changed`, `pipeline.stage_added`, `pipeline.stage_updated`.
+Stage moves and notes go to the enquiry timeline (`Activity`), not the audit log.
+
+### Accepted low-sensitivity disclosures (reviewed at the phase 3 boundary)
+
+- A customer's history (owner/manager only) can show earlier branch/assignee names after the
+  record moved into the viewer's scope.
+- "Merged records" on a customer shows names/phones of records merged into it.
+- Staff pages show all branches a visible staff member belongs to.
+- Phone lookup reports only a *count* of out-of-scope matches (needed to prevent hidden duplicates).
 
 ## Production security settings (`config/settings/prod.py`)
 

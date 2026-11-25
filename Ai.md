@@ -168,3 +168,101 @@ Exact phone 8.77 → 0.024 ms, partial phone 7.31 → 2.25 ms, name search 19.1 
 
 Phase 3 — Leads/enquiries: lead creation from a customer, assignment, configurable pipeline stages per vertical
 (showroom/coaching/agency), activity timeline.
+
+---
+
+## Milestone added — Tour & Travel industry preset (requested 2026-11-25)
+
+The user asked to add Tour & Travel as an owner-enabled industry preset (travel enquiry fields, quote,
+booking confirmation, manual payments with pending balance, CSV batch import, travel dashboard views,
+two assistant questions, demo with "Rahul — Goa package for 4, ₹45,000 quote, ₹10,000 advance").
+It depends on leads, follow-ups, deal closing, CSV import and the dashboard, which do not exist yet,
+so — as the request itself specifies — it is integrated phase by phase instead of being built first:
+
+| Phase | Travel work delivered in that phase |
+|---|---|
+| 3 Leads | Pipeline + stage model with presets (showroom, coaching, agency, **travel**); owner enables the travel preset; enquiry sources (walk-in, phone, WhatsApp, website, …); linked `TravelEnquiry` record (destination, departure city, tentative dates, travellers, budget, package requirements, itinerary notes, quote amount/currency/date) with server-side validation; "Record quote" action |
+| 4 Follow-ups | Next follow-up on travel enquiries; due-today/overdue lists |
+| 5 Close Won/Lost | Shared deal-closing service; travel **Confirm Booking** (one booking per lead, DB-enforced, atomic with audit); manual payments; pending balance; cancellation keeps history |
+| 6 Dashboard + CSV | Travel dashboard views (new, due, overdue, quotes awaiting response, confirmed, upcoming departures, pending balances); CSV import preview incl. travel enquiries with row errors, duplicate flags and retry-safe batches; scoped exports |
+| Assistant | "Which trips depart this week?", "Which active bookings have a pending balance?" |
+| 8 Performance | Travel reads/writes in the performance smoke suite; query-count checks on travel pages |
+| 10 Demo | `seed_demo` travel agency data + Hinglish travel demo in `docs/demo.md` incl. offline step |
+
+Constraints carried forward: no payment gateway, card data, supplier/hotel APIs, messaging APIs, public web form or
+background sync; INR default; decimal money fields; all queries permission-scoped.
+
+---
+
+## Phase 3 — Enquiries, pipelines, Tour & Travel enquiry details (+ phase 1–2 review fixes)
+
+**Date:** 2026-11-25
+**Status:** Implemented and tested locally; committed locally. Push still blocked (token lacks `workflow` scope).
+
+### Approvals
+
+User message (2026-11-25): add the Tour & Travel preset per the pasted spec, then start phase 3. No new packages,
+network or services were needed. GitHub push remains pending on the user refreshing the token scope.
+
+### Completed
+
+- **crm-reviewer** (now loadable) reviewed phases 1–2: no blockers, 5 important + 7 nits. Fixed:
+  stale/merged customer edits (version check + row lock + update only form fields); parallel-login throttle bypass
+  (attempt row inserted before password check); owner reset now lifts lockout; Back-button token reuse no longer
+  drops a new customer (`never_cache` + content check + fresh token); owner list/duplicate-review performance
+  (recency index, SQL-paginated UNION); wrong "registered elsewhere" count under filters; merge requires a shared phone,
+  uses strict scope, audits both records; merged-into-out-of-scope redirect; IntegrityError → form error on
+  concurrent staff/branch creation. Low-sensitivity disclosures documented as accepted (architecture.md).
+  Deferred: `CRM_TRUST_X_FORWARDED_FOR=true` + Gunicorn bound to localhost — goes into phase 7 ops files.
+- `apps/leads`: Pipeline/Stage with presets (showroom, coaching, agency, travel), owner pipeline settings
+  (enable preset, rename/reorder/add/switch off stages, default, on/off), Lead with sources incl. walk-in/phone/
+  WhatsApp/website, Activity timeline, list with filters, pipeline board, detail with stage move/notes/reassign, edit.
+- `apps/travel`: `TravelEnquiry` linked record with server-side date/amount validation + DB constraints; Record quote.
+- Shared `apps/accounts/assignment.py` (branch/assignee rules) used by customers and leads.
+- Customers: profile lists scoped enquiries with "New enquiry" per active pipeline; merge moves enquiries.
+- `setup_business` creates the default pipeline; data migration gives existing installs one.
+
+### Migrations
+
+`organizations.0002_alter_business_vertical` (adds "travel"), `customers.0002_customer_customer_recent_idx`,
+`leads.0001_initial`, `leads.0002_default_pipeline_for_existing_business` (data), `leads.0003_lead_lead_status_recent_idx`,
+`travel.0001_initial`. All applied to the dev DB.
+
+### Commands run
+
+`makemigrations`/`migrate`, `ruff check/format`, `manage.py check`, `makemigrations --check`, `pytest`,
+query-plan scripts via `manage.py shell` (50k customers + 50k travel leads, rolled back), curl smoke as dev owner.
+
+### Test results
+
+- `pytest`: **240 passed** (89 new). Covers: enquiry create/scope/tamper/idempotency; out-of-scope pages and POST actions
+  → 404; won/lost/other-pipeline/inactive stage moves refused; notes; reassign rules and audit; stale edit refusal;
+  merge moves enquiries; board scoping; query-count bounds; owner-only pipeline settings; travel preset stages and
+  idempotent enable; travel enquiry → requirements → **₹45,000 quote** → follow-up; invalid dates/amounts/currency;
+  DB constraints; quote on non-travel/out-of-scope leads refused; showroom workflow unaffected with travel enabled;
+  review-fix regression tests (stale/merged edit, throttle concurrency model, reset lifts lock, token reuse, no-store).
+- Lint, Django checks, migration consistency: pass. Live smoke (owner): dashboard, customers, enquiries, board,
+  pipelines, duplicates → 200.
+
+### Benchmark environment and results
+
+Dev laptop (Apple M1, 8 GB, PostgreSQL 15 default). Query plans only — see `docs/performance.md`:
+owner customer list 9.58 → 0.21 ms; enquiry phone search 183.7 → 4.35 ms; board stage cards 150.3 → 6.07 ms.
+No load test run.
+
+### Travel milestone progress
+
+Done in phase 3: preset + owner enable, stages, sources, linked travel record, validation, quote recording, tests.
+Not yet (by plan): next follow-up (phase 4), Confirm Booking + payments + cancellation (phase 5), CSV import,
+travel dashboard views and scoped exports (phase 6), assistant questions, perf smoke, seed_demo + travel demo doc.
+
+### Known issues
+
+- Push/CI unverified (token scope).
+- Browser smoke test for the main workflow not yet added (needs Playwright — will ask for approval before installing).
+- Board shows the newest 12 cards per stage with a "View all" link (by design).
+
+### Next step
+
+Phase 4 — Follow-ups: due today / overdue lists, completion with notes, next follow-up, call logging; travel
+"next follow-up" on enquiries.

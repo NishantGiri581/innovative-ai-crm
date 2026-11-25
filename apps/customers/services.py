@@ -7,13 +7,16 @@ from django.utils import timezone
 
 from apps.audit.services import model_changes, record_event
 
-from .forms import can_reassign
 from .models import Customer
 
 TRACKED_FIELDS = ["name", "phone", "alt_phone", "email", "city", "address", "notes", "branch", "assigned_to"]
 
 
 class MergeError(Exception):
+    pass
+
+
+class StaleEditError(Exception):
     pass
 
 
@@ -39,8 +42,7 @@ def create_customer(request, form) -> tuple[Customer, bool]:
         with transaction.atomic():
             customer = form.save(commit=False)
             customer.created_by = actor
-            if not can_reassign(actor):
-                customer.assigned_to = actor
+            form.apply_owner_defaults(customer)
             customer.creation_token = token
             customer.save()
             record_event(
@@ -63,9 +65,27 @@ def snapshot(customer: Customer) -> dict:
     return {f: getattr(customer, f) for f in TRACKED_FIELDS}
 
 
-def update_customer(request, form, before: dict) -> Customer:
+def update_customer(request, form, scoped_qs) -> Customer:
+    """Apply a valid edit under a row lock, refusing stale forms.
+
+    The form carries the ``updated_at`` it was rendered with. If the row changed since
+    (another edit, a merge), nothing is saved, so newer data is never overwritten.
+    Only the fields on the form are written.
+    """
     with transaction.atomic():
-        customer = form.save()
+        customer = scoped_qs.select_for_update().filter(pk=form.instance.pk).first()
+        if customer is None or customer.is_merged:
+            raise StaleEditError("This customer was merged or is no longer available to you. Nothing was saved.")
+        if form.cleaned_data.get("version") != customer.updated_at.isoformat():
+            raise StaleEditError(
+                "Someone else changed this customer while you were editing, so your changes were not saved. "
+                "Check the latest details and edit again."
+            )
+        before = snapshot(customer)
+        fields = [f for f in TRACKED_FIELDS if f in form.fields]
+        for f in fields:
+            setattr(customer, f, form.cleaned_data[f])
+        customer.save(update_fields=[*fields, "updated_at"])
         changes = model_changes(before, customer, TRACKED_FIELDS)
         if changes:
             action = "customer.reassigned" if {"branch", "assigned_to"} & changes.keys() else "customer.updated"
@@ -85,6 +105,8 @@ def merge_customers(request, primary_id: int, duplicate_id: int, allowed_qs) -> 
     """
     if primary_id == duplicate_id:
         raise MergeError("Choose two different customers.")
+    if not isinstance(primary_id, int) or not isinstance(duplicate_id, int):
+        raise MergeError("Invalid merge request.")
     with transaction.atomic():
         locked = {
             c.pk: c for c in allowed_qs.select_for_update().filter(pk__in=[primary_id, duplicate_id]).order_by("pk")
@@ -94,6 +116,9 @@ def merge_customers(request, primary_id: int, duplicate_id: int, allowed_qs) -> 
             raise MergeError("One of these customers is not available to you.")
         if primary.is_merged or duplicate.is_merged:
             raise MergeError("One of these customers has already been merged.")
+        shared = ({primary.phone, primary.alt_phone} & {duplicate.phone, duplicate.alt_phone}) - {""}
+        if not shared:
+            raise MergeError("These customers do not share a phone number, so they cannot be merged here.")
 
         filled = []
         for field in ("email", "city", "address"):
@@ -110,7 +135,19 @@ def merge_customers(request, primary_id: int, duplicate_id: int, allowed_qs) -> 
             primary.notes = f"{primary.notes}\n\n{header}\n{duplicate.notes}".strip()
         primary.save()
 
-        # Later phases move related records (enquiries, follow-ups) here, in this transaction.
+        from apps.leads.models import Activity, Lead
+
+        moved = list(Lead.objects.filter(customer=duplicate).values_list("pk", flat=True))
+        Lead.objects.filter(pk__in=moved).update(customer=primary)
+        Activity.objects.bulk_create(
+            Activity(
+                lead_id=pk,
+                kind=Activity.Kind.EDITED,
+                actor=request.user,
+                body=f"Customer record #{duplicate.pk} merged into #{primary.pk}.",
+            )
+            for pk in moved
+        )
         Customer.objects.filter(merged_into=duplicate).update(merged_into=primary)
         duplicate.merged_into = primary
         duplicate.merged_at = timezone.now()
@@ -121,6 +158,17 @@ def merge_customers(request, primary_id: int, duplicate_id: int, allowed_qs) -> 
             "customer.merged",
             target=primary,
             branch=primary.branch,
-            changes={"merged_customer": [f"#{duplicate.pk} {duplicate.name}", None], "filled_fields": [None, filled]},
+            changes={
+                "merged_customer": [f"#{duplicate.pk} {duplicate.name}", None],
+                "filled_fields": [None, filled],
+                "moved_enquiries": [None, len(moved)],
+            },
+        )
+        record_event(
+            request,
+            "customer.merged_away",
+            target=duplicate,
+            branch=duplicate.branch,
+            changes={"merged_into": [None, f"#{primary.pk} {primary.name}"]},
         )
     return primary

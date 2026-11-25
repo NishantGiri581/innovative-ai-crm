@@ -37,6 +37,25 @@ Other measures already in place: pagination (25/page) on every list, `select_rel
 branch/assignee (list page query count is bounded by a test), and scoping filters that match
 the composite indexes `(branch, -updated_at)` and `(assigned_to, -updated_at)`.
 
+### 2026-11-25 — Phase 3: enquiries, board, owner lists (and review fixes)
+
+Same laptop and method: 50,000 customers + 50,000 Tour & Travel enquiries (with travel details),
+10 branches, 100 sales staff, rolled back afterwards.
+
+| Query | Before | After | Change |
+|---|---|---|---|
+| Owner customer list (newest 25) | 9.58 ms, seq scans | 0.21 ms | owners skip scope subqueries; new `customer_recent_idx (-updated_at, -id)` |
+| Sales customer list (own + via enquiries) | 1.44 ms | 1.93 ms | index scans (two OR-ed subqueries) |
+| Owner open enquiries (newest 25) | 0.30 ms | 0.36 ms | `lead_status_recent_idx (status, -updated_at, -id)` |
+| Manager open enquiries | 1.63 ms | 1.39 ms | `lead_branch_status_idx` |
+| Sales open enquiries | 0.23 ms | 0.30 ms | `lead_assignee_status_idx` |
+| Enquiry search by phone digits | 183.7 ms | 4.35 ms | resolve customers via trigram phone index first |
+| Board stage counts (manager) | 1.58 ms | 1.77 ms | — |
+| Board cards for one stage (manager) | 150.3 ms | 6.07 ms | order by `-updated_at` to use `lead_stage_recent_idx` |
+
+Remaining sequential scans are on tiny tables (users, branches). Page-level query counts are
+bounded by tests: customer list ≤ 12 per role, enquiry list/board ≤ 20, enquiry detail ≤ 25.
+
 ## Load testing
 
 Not started. Planned for phase 8 with k6 at 50 / 100 / 250 / 500 / 1,000 virtual users on an

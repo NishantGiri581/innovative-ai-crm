@@ -56,6 +56,9 @@ class Command(BaseCommand):
             owner = User(username=username, first_name=opts["first_name"], role=User.Role.OWNER)
             owner.set_password(password)
             owner.save()
+            from apps.leads.services import enable_preset
+
+            enable_preset(opts["vertical"], make_default=True)
             record_event(None, "setup.completed", target=business, actor=owner)
 
         self.stdout.write(self.style.SUCCESS(f"Business '{business}' ready. Owner '{username}' can now log in."))

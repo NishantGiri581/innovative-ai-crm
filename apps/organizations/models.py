@@ -14,6 +14,7 @@ class Business(models.Model):
         SHOWROOM = "showroom", "Showroom / retail"
         COACHING = "coaching", "Coaching institute"
         AGENCY = "agency", "Agency / services"
+        TRAVEL = "travel", "Tour & travel"
 
     SINGLETON_ID = 1
 

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}{{ pipeline.name }} stages{% endblock %}
+{% block content %}
+<div class="page-head"><div>
+  <h1>{{ pipeline.name }} — stages</h1>
+  <p>Rename, reorder (lower number first) or switch off open stages. Won and Lost stages are reached through the close actions.</p>
+</div><a class="btn btn-secondary" href="{% url 'leads:pipelines' %}">All pipelines</a></div>
+<div class="card table-wrap">
+  <table class="data">
+    <thead><tr><th scope="col">Stage</th><th scope="col">Type</th><th scope="col">Order</th><th scope="col">Active</th><th scope="col">Open enquiries</th><th scope="col"><span class="sr-only">Save</span></th></tr></thead>
+    <tbody>
+    {% for stage, f in rows %}
+      <tr>
+        <td colspan="6" class="row-form">
+          <form method="post" action="{% url 'leads:stage_update' pipeline.pk stage.pk %}" class="stage-row">
+            {% csrf_token %}
+            <span><label class="sr-only" for="{{ f.name.id_for_label }}">Name</label>{{ f.name }}</span>
+            <span class="badge badge-stage-{{ stage.kind }}">{{ stage.get_kind_display }}</span>
+            <span><label class="sr-only" for="{{ f.position.id_for_label }}">Order</label>{{ f.position }}</span>
+            <span><label class="sr-only" for="{{ f.is_active.id_for_label }}">Active</label>{{ f.is_active }}</span>
+            <span>{{ stage.open_leads }}</span>
+            <button class="btn btn-secondary" type="submit">Save</button>
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+<div class="card form">
+  <form method="post" action="{% url 'leads:stage_add' pipeline.pk %}" novalidate>
+    {% csrf_token %}
+    {% include "partials/form_fields.html" with form=new_stage_form %}
+    <button class="btn btn-primary" type="submit">Add open stage</button>
+  </form>
+</div>
+{% endblock %}

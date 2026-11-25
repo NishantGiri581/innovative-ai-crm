@@ -22,6 +22,8 @@ INSTALLED_APPS = [
     "apps.accounts",
     "apps.audit",
     "apps.customers",
+    "apps.leads",
+    "apps.travel",
 ]
 
 MIDDLEWARE = [

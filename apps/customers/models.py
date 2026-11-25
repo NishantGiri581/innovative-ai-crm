@@ -45,6 +45,7 @@ class Customer(models.Model):
     class Meta:
         ordering = ["-updated_at", "-id"]
         indexes = [
+            models.Index(fields=["-updated_at", "-id"], name="customer_recent_idx"),
             models.Index(fields=["phone"], name="customer_phone_idx"),
             models.Index(fields=["alt_phone"], name="customer_alt_phone_idx", condition=~Q(alt_phone="")),
             models.Index(fields=["branch", "-updated_at"], name="customer_branch_recent_idx"),

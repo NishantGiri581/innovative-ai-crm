@@ -107,3 +107,42 @@ def test_logout_requires_post(client, sales_a):
 def test_login_page_has_no_external_assets(client):
     html = client.get(LOGIN).content.decode()
     assert "http://" not in html and "https://" not in html
+
+
+@pytest.mark.django_db
+@override_settings(CRM_LOGIN_MAX_FAILURES_PER_USERNAME=2)
+def test_owner_reset_lifts_lockout(client, org):
+    from django.test import Client
+
+    for _ in range(2):
+        _post(client, "salesa", "nope-nope-nope")
+    assert _post(client, "salesa").status_code == 429
+    owner = Client()
+    owner.force_login(org["owner"])
+    temporary = owner.post(reverse("staff:reset_password", args=[org["sales_a"].pk])).context["temporary"]
+    assert _post(Client(), "salesa", temporary).status_code == 302
+
+
+@pytest.mark.django_db
+@override_settings(CRM_LOGIN_MAX_FAILURES_PER_USERNAME=3)
+def test_refused_attempts_do_not_extend_lock(client, sales_a):
+    for _ in range(3):
+        _post(client, "salesa", "nope-nope-nope")
+    for _ in range(5):
+        assert _post(client, "salesa").status_code == 429
+    assert LoginAttempt.objects.filter(username="salesa").count() == 3
+
+
+@pytest.mark.django_db
+@override_settings(CRM_LOGIN_MAX_FAILURES_PER_USERNAME=3)
+def test_pending_attempts_count_against_limit(sales_a):
+    """Simulates parallel requests: rows inserted by in-flight attempts are counted."""
+    from apps.accounts import throttle
+
+    # Three simultaneous attempts have inserted their rows: the third may still check a password...
+    for _ in range(3):
+        throttle.begin_attempt("salesa", "10.0.0.1")
+    assert not throttle.is_locked("salesa", "10.0.0.1", pending=1)
+    # ...but a fourth in-flight attempt sees four rows and is refused before any password check.
+    throttle.begin_attempt("salesa", "10.0.0.1")
+    assert throttle.is_locked("salesa", "10.0.0.1", pending=1)

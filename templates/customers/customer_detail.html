@@ -41,8 +41,27 @@
 </div>
 
 <div class="card">
-  <h2>Enquiries</h2>
-  <p class="muted">Enquiries and follow-ups for this customer will appear here.</p>
+  <div class="card-head">
+    <h2>Enquiries</h2>
+    <div class="actions">
+      {% for p in pipelines %}
+      <a class="btn btn-primary" href="{% url 'leads:create' %}?customer={{ customer.pk }}&amp;pipeline={{ p.pk }}">New {% if pipelines|length > 1 %}{{ p.name }} {% endif %}enquiry</a>
+      {% empty %}<span class="muted">No active pipeline — ask the owner.</span>{% endfor %}
+    </div>
+  </div>
+  {% if leads %}
+  <table class="data">
+    <thead><tr><th scope="col">Enquiry</th><th scope="col">Stage</th><th scope="col">Assigned</th><th scope="col">Created</th></tr></thead>
+    <tbody>{% for l in leads %}
+      <tr>
+        <td><a href="{% url 'leads:detail' l.pk %}">{% if l.pipeline.is_travel and l.travel %}{{ l.travel.destination }} · {{ l.travel.travellers }} pax{% else %}{{ l.requirement|default:l.pipeline.name }}{% endif %}</a></td>
+        <td><span class="badge badge-stage-{{ l.status }}">{{ l.stage.name }}</span></td>
+        <td>{{ l.assigned_to }}</td>
+        <td class="muted nowrap">{{ l.created_at|date:"d M Y" }}</td>
+      </tr>{% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted">No enquiries yet.</p>{% endif %}
 </div>
 
 {% if merged_from %}

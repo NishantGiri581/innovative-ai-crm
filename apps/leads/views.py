@@ -1,0 +1,317 @@
+import uuid
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.core.paginator import Paginator
+from django.db.models import Count
+from django.http import Http404
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_http_methods, require_POST
+
+from apps.accounts.assignment import can_reassign
+from apps.accounts.permissions import assignable_staff, is_sales, visible_branches
+from apps.customers.selectors import customers_for
+from apps.travel.forms import QuoteForm, TravelEnquiryForm
+from apps.travel.models import TravelEnquiry
+
+from . import services
+from .forms import LeadEditForm, LeadForm, NoteForm, ReassignForm, StageMoveForm
+from .models import Lead, Pipeline
+from .selectors import active_pipelines, default_pipeline, leads_for, open_stages, search_leads
+
+PAGE_SIZE = 25
+BOARD_CARDS_PER_STAGE = 12
+
+
+def _pipeline_from_request(request) -> Pipeline:
+    pid = request.GET.get("pipeline") or request.POST.get("pipeline")
+    if pid and str(pid).isdigit():
+        pipeline = active_pipelines().filter(pk=pid).first()
+        if pipeline:
+            return pipeline
+    pipeline = default_pipeline()
+    if pipeline is None:
+        raise Http404("No active pipeline. Ask the owner to enable one under Pipelines.")
+    return pipeline
+
+
+@login_required
+def lead_list(request):
+    user = request.user
+    qs = leads_for(user).select_related("customer", "stage", "pipeline", "branch", "assigned_to", "travel")
+    q = request.GET.get("q", "").strip()[:100]
+    qs = search_leads(qs, q)
+
+    pipelines = list(active_pipelines())
+    pipeline_id = request.GET.get("pipeline", "")
+    pipeline = next((p for p in pipelines if str(p.pk) == pipeline_id), None)
+    if pipeline:
+        qs = qs.filter(pipeline=pipeline)
+        stage_id = request.GET.get("stage", "")
+        if stage_id.isdigit():
+            qs = qs.filter(stage_id=stage_id, pipeline=pipeline)
+    status = request.GET.get("status", "open")
+    if status in Lead.Status.values:
+        qs = qs.filter(status=status)
+    source = request.GET.get("source", "")
+    if source in Lead.Source.values:
+        qs = qs.filter(source=source)
+    branches = visible_branches(user)
+    branch_id = request.GET.get("branch", "")
+    if branch_id.isdigit() and branches.filter(pk=branch_id).exists():
+        qs = qs.filter(branch_id=branch_id)
+    staff = None if is_sales(user) else assignable_staff(user)
+    assignee_id = request.GET.get("assigned", "")
+    if staff is not None and assignee_id.isdigit() and staff.filter(pk=assignee_id).exists():
+        qs = qs.filter(assigned_to_id=assignee_id)
+
+    page = Paginator(qs, PAGE_SIZE).get_page(request.GET.get("page"))
+    context = {
+        "page": page,
+        "q": q,
+        "pipelines": pipelines,
+        "pipeline": pipeline,
+        "stage_id": request.GET.get("stage", ""),
+        "status": status,
+        "statuses": Lead.Status.choices,
+        "source": source,
+        "sources": Lead.Source.choices,
+        "branches": branches,
+        "branch_id": branch_id,
+        "staff": staff,
+        "assignee_id": assignee_id,
+        "show_travel": any(p.is_travel for p in pipelines),
+    }
+    return render(request, "leads/lead_list.html", context)
+
+
+@login_required
+def pipeline_board(request):
+    pipeline = _pipeline_from_request(request)
+    scoped = leads_for(request.user).filter(pipeline=pipeline, status=Lead.Status.OPEN)
+    counts = dict(scoped.values_list("stage").annotate(n=Count("id")).values_list("stage", "n"))
+    columns = []
+    for stage in open_stages(pipeline):
+        cards = (
+            scoped.filter(stage=stage)
+            .select_related("customer", "assigned_to", "travel")
+            .order_by("-updated_at", "-id")[:BOARD_CARDS_PER_STAGE]  # updated_at moves with every activity
+        )
+        columns.append({"stage": stage, "count": counts.get(stage.pk, 0), "cards": cards})
+    return render(
+        request,
+        "leads/pipeline_board.html",
+        {"pipeline": pipeline, "pipelines": active_pipelines(), "columns": columns},
+    )
+
+
+def _lead_forms(pipeline, request, *, user, customer):
+    data = request.POST if request.method == "POST" else None
+    initial = None if data else {"creation_token": uuid.uuid4()}
+    form = LeadForm(data, user=user, customer=customer, initial=initial)
+    travel_form = TravelEnquiryForm(data, prefix="travel") if pipeline.is_travel else None
+    return form, travel_form
+
+
+@never_cache
+@login_required
+@require_http_methods(["GET", "POST"])
+def lead_create(request):
+    customer_id = request.GET.get("customer") or request.POST.get("customer")
+    if not customer_id or not str(customer_id).isdigit():
+        messages.info(request, "Find or add the customer first, then create the enquiry from their profile.")
+        return redirect("customers:list")
+    customer = get_object_or_404(customers_for(request.user), pk=customer_id)
+    pipeline = _pipeline_from_request(request)
+    form, travel_form = _lead_forms(pipeline, request, user=request.user, customer=customer)
+
+    if request.method == "POST":
+        already = services.find_by_token(request.user, request.POST.get("creation_token"))
+        if already and already.customer_id == customer.pk and already.pipeline_id == pipeline.pk:
+            return redirect("leads:detail", pk=already.pk)
+        if already:
+            # Form reused for a different customer/pipeline (e.g. browser Back): issue a fresh token.
+            data = request.POST.copy()
+            data["creation_token"] = str(uuid.uuid4())
+            form = LeadForm(data, user=request.user, customer=customer)
+            messages.warning(
+                request, "This form was already used for another enquiry. Check the details and save again."
+            )
+            form.is_valid()
+            if travel_form is not None:
+                travel_form.is_valid()
+        elif form.is_valid() and (travel_form is None or travel_form.is_valid()):
+            try:
+                lead, created = services.create_lead(
+                    request, form, customer=customer, pipeline=pipeline, travel_form=travel_form
+                )
+            except services.LeadActionError as exc:
+                messages.error(request, str(exc))
+            else:
+                if created:
+                    messages.success(request, "Enquiry created.")
+                return redirect("leads:detail", pk=lead.pk)
+
+    context = {
+        "form": form,
+        "travel_form": travel_form,
+        "customer": customer,
+        "pipeline": pipeline,
+        "pipelines": active_pipelines(),
+    }
+    return render(request, "leads/lead_form.html", context)
+
+
+def _get_lead(request, pk):
+    return get_object_or_404(
+        leads_for(request.user).select_related(
+            "customer", "stage", "pipeline", "branch", "assigned_to", "created_by", "travel"
+        ),
+        pk=pk,
+    )
+
+
+@login_required
+def lead_detail(request, pk):
+    lead = _get_lead(request, pk)
+    travel = getattr(lead, "travel", None) if lead.pipeline.is_travel else None
+    activities = lead.activities.select_related("actor")[:50]
+    context = {
+        "lead": lead,
+        "travel": travel,
+        "activities": activities,
+        "stage_form": StageMoveForm(lead=lead) if lead.is_open else None,
+        "note_form": NoteForm(),
+        "reassign_form": ReassignForm.for_lead(lead, user=request.user) if can_reassign(request.user) else None,
+        "quote_form": QuoteForm(
+            lead_created=lead.created_at,
+            initial={
+                "quoted_amount": travel.quoted_amount,
+                "quote_currency": travel.quote_currency,
+            }
+            if travel and travel.has_quote
+            else None,
+        )
+        if travel and lead.is_open
+        else None,
+        "stages": list(lead.pipeline.stages.filter(is_active=True)),
+    }
+    return render(request, "leads/lead_detail.html", context)
+
+
+@never_cache
+@login_required
+@require_http_methods(["GET", "POST"])
+def lead_update(request, pk):
+    lead = _get_lead(request, pk)
+    data = request.POST if request.method == "POST" else None
+    form = LeadEditForm(data, instance=lead)
+    travel_form = None
+    if lead.pipeline.is_travel:
+        travel_instance = getattr(lead, "travel", None) or TravelEnquiry(lead=lead)
+        travel_form = TravelEnquiryForm(data, instance=travel_instance, prefix="travel")
+    if request.method == "POST" and form.is_valid() and (travel_form is None or travel_form.is_valid()):
+        try:
+            services.update_lead(request, leads_for(request.user), form, travel_form)
+        except services.LeadActionError as exc:
+            messages.error(request, str(exc))
+        else:
+            messages.success(request, "Enquiry saved.")
+        return redirect("leads:detail", pk=lead.pk)
+    return render(request, "leads/lead_edit.html", {"lead": lead, "form": form, "travel_form": travel_form})
+
+
+def _action_redirect(request, pk, func):
+    try:
+        func()
+    except services.LeadActionError as exc:
+        messages.error(request, str(exc))
+    return redirect("leads:detail", pk=pk)
+
+
+@login_required
+@require_POST
+def lead_move_stage(request, pk):
+    lead = _get_lead(request, pk)
+    form = StageMoveForm(request.POST, lead=lead)
+    if not form.is_valid():
+        messages.error(request, "Choose an open stage from this enquiry's pipeline.")
+        return redirect("leads:detail", pk=pk)
+    return _action_redirect(
+        request, pk, lambda: services.move_stage(request, leads_for(request.user), pk, form.cleaned_data["stage"].pk)
+    )
+
+
+@login_required
+@require_POST
+def lead_add_note(request, pk):
+    _get_lead(request, pk)
+    form = NoteForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "; ".join(form.errors["body"]))
+        return redirect("leads:detail", pk=pk)
+    return _action_redirect(
+        request, pk, lambda: services.add_note(request, leads_for(request.user), pk, form.cleaned_data["body"])
+    )
+
+
+@login_required
+@require_POST
+def lead_reassign(request, pk):
+    if not can_reassign(request.user):
+        raise Http404
+    lead = _get_lead(request, pk)
+    form = ReassignForm.for_lead(lead, user=request.user, data=request.POST)
+    if not form.is_valid():
+        errors = [e for errs in form.errors.values() for e in errs]
+        messages.error(request, " ".join(errors))
+        return redirect("leads:detail", pk=pk)
+    return _action_redirect(
+        request,
+        pk,
+        lambda: services.reassign_lead(
+            request,
+            leads_for(request.user),
+            pk,
+            branch=form.cleaned_data["branch"],
+            assigned_to=form.cleaned_data["assigned_to"],
+        ),
+    )
+
+
+@login_required
+@require_POST
+def lead_record_quote(request, pk):
+    from apps.travel.services import record_quote
+
+    lead = _get_lead(request, pk)
+    form = QuoteForm(request.POST, lead_created=lead.created_at)
+    if not form.is_valid():
+        errors = [e for errs in form.errors.values() for e in errs]
+        messages.error(request, " ".join(errors))
+        return redirect("leads:detail", pk=pk)
+    cd = form.cleaned_data
+
+    def do():
+        record_quote(
+            request,
+            leads_for(request.user),
+            pk,
+            amount=cd["quoted_amount"],
+            currency=cd["quote_currency"],
+            shared_on=cd["quote_shared_on"],
+        )
+        messages.success(request, "Quote recorded.")
+
+    return _action_redirect(request, pk, do)
+
+
+def customer_leads(user, customer):
+    """Scoped enquiries for a customer profile."""
+    return (
+        leads_for(user)
+        .filter(customer=customer)
+        .select_related("stage", "pipeline", "assigned_to", "branch", "travel")
+        .order_by("-created_at")
+    )

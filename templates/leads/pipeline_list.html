@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Pipelines{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Pipelines</h1><p>Industry presets and their stages. New enquiries use the default pipeline.</p></div></div>
+<div class="card table-wrap">
+  <table class="data">
+    <thead><tr><th scope="col">Pipeline</th><th scope="col">Preset</th><th scope="col">Open enquiries</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
+    <tbody>
+    {% for p in pipelines %}
+      <tr>
+        <td><a href="{% url 'leads:pipeline_detail' p.pk %}">{{ p.name }}</a>{% if p.is_default %} <span class="badge badge-manager">Default</span>{% endif %}</td>
+        <td>{{ p.get_preset_display }}</td>
+        <td>{{ p.open_leads }}</td>
+        <td>{% if p.is_active %}On{% else %}<span class="badge badge-off">Off</span>{% endif %}</td>
+        <td class="actions">
+          <a class="btn btn-secondary" href="{% url 'leads:pipeline_detail' p.pk %}">Stages</a>
+          {% if not p.is_default %}
+          <form method="post" action="{% url 'leads:pipeline_default' p.pk %}">{% csrf_token %}<button class="btn btn-secondary" type="submit">Make default</button></form>
+          <form method="post" action="{% url 'leads:pipeline_toggle' p.pk %}">{% csrf_token %}<button class="btn {% if p.is_active %}btn-danger{% else %}btn-secondary{% endif %}" type="submit">{% if p.is_active %}Switch off{% else %}Switch on{% endif %}</button></form>
+          {% endif %}
+        </td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="5" class="empty">No pipelines yet. Enable a preset below.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% if available %}
+<div class="card">
+  <h2>Enable an industry preset</h2>
+  <p class="muted">Adds a ready-made pipeline. Your other pipelines keep working.</p>
+  <div class="actions">
+  {% for key, name, label in available %}
+    <form method="post" action="{% url 'leads:pipeline_enable' %}">{% csrf_token %}
+      <input type="hidden" name="preset" value="{{ key }}">
+      <button class="btn btn-primary" type="submit">Enable {{ label }}</button>
+    </form>
+  {% endfor %}
+  </div>
+</div>
+{% endif %}
+{% endblock %}

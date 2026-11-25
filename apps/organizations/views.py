@@ -1,5 +1,5 @@
 from django.contrib import messages
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_http_methods
 
@@ -42,11 +42,15 @@ def branch_create(request):
     business = get_object_or_404(Business, pk=Business.SINGLETON_ID)
     form = BranchForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        with transaction.atomic():
-            branch = form.save(commit=False)
-            branch.business = business
-            branch.save()
-            record_event(request, "branch.created", target=branch, branch=branch)
+        try:
+            with transaction.atomic():
+                branch = form.save(commit=False)
+                branch.business = business
+                branch.save()
+                record_event(request, "branch.created", target=branch, branch=branch)
+        except IntegrityError:
+            form.add_error(None, "Another branch with this name or code was just created. Choose a different one.")
+            return render(request, "organizations/branch_form.html", {"form": form, "is_new": True})
         messages.success(request, f"Branch “{branch.name}” created.")
         return redirect("organizations:branch_list")
     return render(request, "organizations/branch_form.html", {"form": form, "is_new": True})

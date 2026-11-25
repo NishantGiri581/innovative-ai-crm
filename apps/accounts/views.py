@@ -6,7 +6,7 @@ from django.contrib.auth import update_session_auth_hash
 from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
@@ -35,7 +35,11 @@ class CRMLoginView(auth_views.LoginView):
 
     def post(self, request, *args, **kwargs):
         username = request.POST.get("username", "")
-        if throttle.is_locked(username, throttle.client_ip(request)):
+        ip = throttle.client_ip(request)
+        self._attempt = throttle.begin_attempt(username, ip) if throttle.normalize_username(username) else None
+        if throttle.is_locked(username, ip, pending=1 if self._attempt else 0):
+            if self._attempt:
+                self._attempt.delete()  # refused attempts do not extend the lock
             logger.warning("Login blocked by throttle")
             # Unbound form: credentials are not checked at all while locked.
             form = self.get_form_class()(request, initial={"username": username[:150]})
@@ -50,9 +54,7 @@ class CRMLoginView(auth_views.LoginView):
         return response
 
     def form_invalid(self, form):
-        username = self.request.POST.get("username", "")
-        if username:
-            throttle.register_failure(username, throttle.client_ip(self.request))
+        # The row inserted by begin_attempt is the failure record.
         return super().form_invalid(form)
 
 
@@ -113,17 +115,21 @@ def staff_detail(request, pk):
 def staff_create(request):
     form = StaffCreateForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        with transaction.atomic():
-            member = form.save()
-            record_event(
-                request,
-                "staff.created",
-                target=member,
-                changes={
-                    "role": [None, member.role],
-                    "branches": [None, sorted(b.code for b in member.branches.all())],
-                },
-            )
+        try:
+            with transaction.atomic():
+                member = form.save()
+                record_event(
+                    request,
+                    "staff.created",
+                    target=member,
+                    changes={
+                        "role": [None, member.role],
+                        "branches": [None, sorted(b.code for b in member.branches.all())],
+                    },
+                )
+        except IntegrityError:
+            form.add_error("username", "This username was just taken. Choose another.")
+            return render(request, "accounts/staff_form.html", {"form": form, "is_new": True})
         messages.success(request, f"Account for {member} created. Share the temporary password in person.")
         return redirect("staff:detail", pk=member.pk)
     return render(request, "accounts/staff_form.html", {"form": form, "is_new": True})
@@ -177,6 +183,7 @@ def staff_reset_password(request, pk):
         member.set_password(temporary)
         member.must_change_password = True
         member.save(update_fields=["password", "must_change_password"])
+        throttle.register_success(member.username)  # lift any login lockout
         record_event(request, "staff.password_reset", target=member)
     # Shown once on this response only; never stored in plain text or logged.
     response = render(request, "accounts/staff_password_reset_done.html", {"member": member, "temporary": temporary})

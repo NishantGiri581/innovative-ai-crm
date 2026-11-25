@@ -12,8 +12,20 @@ from .phone import normalize_phone, search_digits
 
 
 def customers_for(user, *, include_merged: bool = False) -> QuerySet[Customer]:
+    """Customers the user may see: their own scope, plus customers of enquiries in their scope.
+
+    A customer whose home branch is A can enquire at branch B; B's manager and the assigned
+    salesperson then need to see that customer.
+    """
+    from apps.accounts.permissions import is_owner
+    from apps.leads.models import Lead  # local import: leads depends on customers
+
     qs = Customer.objects.all() if include_merged else Customer.objects.active()
-    return scope_records(user, qs)
+    if is_owner(user):
+        return qs  # owners see everything; skip the subqueries (keeps the recency index usable)
+    own = scope_records(user, qs)
+    via_leads = scope_records(user, Lead.objects.all()).values("customer_id")
+    return qs.filter(Q(pk__in=own.values("pk")) | Q(pk__in=via_leads))
 
 
 def search_customers(qs: QuerySet[Customer], query: str) -> QuerySet[Customer]:

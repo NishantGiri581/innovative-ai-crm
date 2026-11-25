@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Edit enquiry{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Edit enquiry</h1><p>{{ lead.customer.name }} · {{ lead.pipeline.name }}</p></div></div>
+<form method="post" novalidate class="form">
+  {% csrf_token %}
+  <div class="card">{% include "partials/form_fields.html" with form=form %}</div>
+  {% if travel_form %}
+  <div class="card"><h2>Trip details</h2>{% include "partials/form_fields.html" with form=travel_form %}</div>
+  {% endif %}
+  <div class="actions form-actions">
+    <button type="submit" class="btn btn-primary">Save</button>
+    <a class="btn btn-secondary" href="{% url 'leads:detail' lead.pk %}">Cancel</a>
+  </div>
+</form>
+{% endblock %}

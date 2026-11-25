@@ -295,7 +295,13 @@ def test_cannot_merge_into_self(client, org, customers):
 def test_sales_edit_cannot_reassign(client, org, customers):
     client.force_login(org["sales_a"])
     c = customers["a1"]
-    payload = _payload(name="Rahul K Sharma", phone=c.phone, assigned_to=org["sales_a2"].pk, branch=org["branch_b"].pk)
+    payload = _payload(
+        name="Rahul K Sharma",
+        phone=c.phone,
+        assigned_to=org["sales_a2"].pk,
+        branch=org["branch_b"].pk,
+        version=c.updated_at.isoformat(),
+    )
     assert client.post(reverse("customers:update", args=[c.pk]), payload).status_code == 302
     c.refresh_from_db()
     assert c.name == "Rahul K Sharma"
@@ -306,7 +312,13 @@ def test_sales_edit_cannot_reassign(client, org, customers):
 def test_manager_reassign_is_audited(client, org, customers):
     client.force_login(org["manager_a"])
     c = customers["a1"]
-    payload = _payload(name=c.name, phone=c.phone, branch=org["branch_a"].pk, assigned_to=org["sales_a2"].pk)
+    payload = _payload(
+        name=c.name,
+        phone=c.phone,
+        branch=org["branch_a"].pk,
+        assigned_to=org["sales_a2"].pk,
+        version=c.updated_at.isoformat(),
+    )
     assert client.post(reverse("customers:update", args=[c.pk]), payload).status_code == 302
     event = AuditEvent.objects.get(action="customer.reassigned")
     assert event.changes["assigned_to"] == ["Salesa", "Salesa2"]
@@ -346,3 +358,130 @@ def test_manager_cannot_assign_to_owner(client, org):
     )
     assert response.status_code == 200
     assert not Customer.objects.exists()
+
+
+# ---------- Review fixes (phase 3 boundary) ----------
+
+
+@pytest.mark.django_db
+def test_stale_edit_is_rejected(client, org, customers):
+    c = customers["a1"]
+    old_version = c.updated_at.isoformat()
+    c.email = "new@example.com"
+    c.save()
+    client.force_login(org["sales_a"])
+    payload = _payload(name="Old Name", phone=c.phone, version=old_version)
+    response = client.post(reverse("customers:update", args=[c.pk]), payload)
+    assert response.status_code == 302
+    c.refresh_from_db()
+    assert c.name == "Rahul Sharma" and c.email == "new@example.com"
+
+
+@pytest.mark.django_db
+def test_edit_after_merge_does_not_resurrect_duplicate(client, org, customers):
+    dup = make_customer("Rahul S", "+919876543210", org["branch_a"], org["sales_a"])
+    version = dup.updated_at.isoformat()
+    client.force_login(org["manager_a"])
+    client.post(reverse("customers:merge"), {"primary": customers["a1"].pk, "duplicate": dup.pk})
+    client.force_login(org["sales_a"])
+    payload = _payload(name="Rahul S", phone=dup.phone, version=version, confirm_duplicate="on")
+    client.post(reverse("customers:update", args=[dup.pk]), payload)
+    dup.refresh_from_db()
+    assert dup.merged_into == customers["a1"]
+
+
+@pytest.mark.django_db
+def test_merge_requires_shared_phone(client, org, customers):
+    client.force_login(org["manager_a"])
+    client.post(reverse("customers:merge"), {"primary": customers["a1"].pk, "duplicate": customers["a2"].pk})
+    customers["a2"].refresh_from_db()
+    assert customers["a2"].merged_into is None
+
+
+@pytest.mark.django_db
+def test_merge_get_not_allowed(client, org):
+    client.force_login(org["owner"])
+    assert client.get(reverse("customers:merge")).status_code == 405
+
+
+@pytest.mark.django_db
+def test_reused_token_with_different_person_is_not_dropped(client, org):
+    client.force_login(org["sales_a"])
+    payload = _payload(branch=org["branch_a"].pk)
+    client.post(reverse("customers:create"), payload)
+    second = {**payload, "name": "Brother Desai", "phone": "98200 99999"}
+    response = client.post(reverse("customers:create"), second)
+    assert response.status_code == 200
+    assert "already used" in response.content.decode()
+    new_token = response.context["form"].data["creation_token"]
+    assert new_token != payload["creation_token"]
+    assert client.post(reverse("customers:create"), {**second, "creation_token": new_token}).status_code == 302
+    assert Customer.objects.count() == 2
+
+
+@pytest.mark.django_db
+def test_create_page_is_not_cached(client, org):
+    client.force_login(org["sales_a"])
+    assert "no-store" in client.get(reverse("customers:create"))["Cache-Control"]
+
+
+@pytest.mark.django_db
+def test_hidden_match_count_excludes_visible_records_filtered_out(client, org, customers):
+    org["manager_a"].branches.add(org["branch_b"])
+    client.force_login(org["manager_a"])
+    response = client.get(reverse("customers:list"), {"q": "98222 22222", "branch": org["branch_a"].pk})
+    assert response.context["hidden_matches"] == 0
+
+
+@pytest.mark.django_db
+def test_detail_duplicate_notice_hides_out_of_scope_names(client, org, customers):
+    make_customer("Secret Person", "+919876543210", org["branch_b"], org["sales_b"])
+    client.force_login(org["sales_a"])
+    html = client.get(reverse("customers:detail", args=[customers["a1"].pk])).content.decode()
+    assert "Secret Person" not in html
+    assert "in another branch" in html
+
+
+@pytest.mark.django_db
+def test_history_visible_to_manager_not_sales(client, org, customers):
+    client.force_login(org["manager_a"])
+    assert client.get(reverse("customers:detail", args=[customers["a1"].pk])).context["history"] is not None
+    client.force_login(org["sales_a"])
+    assert client.get(reverse("customers:detail", args=[customers["a1"].pk])).context["history"] == []
+
+
+@pytest.mark.django_db
+def test_manager_cannot_move_customer_to_other_branch_on_edit(client, org, customers):
+    c = customers["a1"]
+    client.force_login(org["manager_a"])
+    payload = _payload(
+        name=c.name,
+        phone=c.phone,
+        branch=org["branch_b"].pk,
+        assigned_to=org["sales_b"].pk,
+        version=c.updated_at.isoformat(),
+    )
+    assert client.post(reverse("customers:update", args=[c.pk]), payload).status_code == 200
+    c.refresh_from_db()
+    assert c.branch == org["branch_a"]
+
+
+@pytest.mark.django_db
+def test_merged_into_out_of_scope_redirects_to_list(client, org, customers):
+    dup = make_customer("Rahul S", "+919876543210", org["branch_a"], org["sales_a2"])
+    client.force_login(org["manager_a"])
+    client.post(reverse("customers:merge"), {"primary": customers["a1"].pk, "duplicate": dup.pk})
+    # sales_a2 owned the duplicate but cannot see the kept record (assigned to sales_a)
+    client.force_login(org["sales_a2"])
+    response = client.get(reverse("customers:detail", args=[dup.pk]))
+    assert response.status_code == 404 or response.url == reverse("customers:list")
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("role", ["manager_a", "sales_a"])
+def test_customer_list_query_count_per_role(client, org, role, django_assert_max_num_queries):
+    for i in range(30):
+        make_customer(f"C{i}", f"+9198000000{i:02d}", org["branch_a"], org["sales_a"])
+    client.force_login(org[role])
+    with django_assert_max_num_queries(12):
+        client.get(reverse("customers:list"))
