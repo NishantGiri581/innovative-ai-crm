@@ -12,16 +12,14 @@ from apps.accounts.permissions import (
     assignable_staff,
     is_sales,
     manager_or_owner_required,
-    scope_records,
     visible_branches,
 )
 from apps.audit.models import AuditEvent
 
 from . import services
 from .forms import CustomerForm, MergeForm, can_reassign
-from .models import Customer
 from .phone import search_digits
-from .selectors import customers_for, phone_matches, search_customers, split_by_scope
+from .selectors import customers_for, customers_owned_by, phone_matches, search_customers, split_by_scope
 
 PAGE_SIZE = 25
 
@@ -79,8 +77,9 @@ def customer_detail(request, pk):
     possible_duplicates, hidden_duplicates = split_by_scope(
         request.user, phone_matches([customer.phone, customer.alt_phone], exclude_pk=customer.pk)
     )
+    can_edit = customers_owned_by(request.user).filter(pk=customer.pk).exists()
     history = []
-    if can_reassign(request.user):
+    if can_reassign(request.user) and can_edit:
         history = AuditEvent.objects.filter(target_type="customers.customer", target_id=str(customer.pk))[:20]
     from apps.leads.selectors import active_pipelines
     from apps.leads.views import customer_leads
@@ -93,7 +92,8 @@ def customer_detail(request, pk):
         "hidden_duplicates": hidden_duplicates,
         "merged_from": customer.merged_from.order_by("-merged_at")[:20],
         "history": history,
-        "can_merge": can_reassign(request.user),
+        "can_merge": can_reassign(request.user) and can_edit,
+        "can_edit": can_edit,
     }
     return render(request, "customers/customer_detail.html", context)
 
@@ -161,7 +161,8 @@ def customer_create(request):
 @login_required
 @require_http_methods(["GET", "POST"])
 def customer_update(request, pk):
-    customer = get_object_or_404(customers_for(request.user), pk=pk)
+    # Editing needs the strict scope: seeing a customer through an enquiry does not allow changing it.
+    customer = get_object_or_404(customers_owned_by(request.user), pk=pk)
     before = services.snapshot(customer)
     form = CustomerForm(request.POST or None, instance=customer, user=request.user)
     if request.method == "POST" and form.is_valid():
@@ -171,7 +172,7 @@ def customer_update(request, pk):
         if gate:
             return _render_form(request, form, customer=customer, matches=gate[0], hidden_matches=gate[1])
         try:
-            services.update_customer(request, form, customers_for(request.user))
+            services.update_customer(request, form, customers_owned_by(request.user))
         except services.StaleEditError as exc:
             messages.error(request, str(exc))
             return redirect("customers:detail", pk=customer.pk)
@@ -180,15 +181,9 @@ def customer_update(request, pk):
     return _render_form(request, form, customer=customer)
 
 
-def _merge_scope(user):
-    """Strict scope for duplicate review and merge: own branches/assignments only,
-    not customers visible merely through an enquiry."""
-    return scope_records(user, Customer.objects.active())
-
-
 @manager_or_owner_required
 def duplicate_review(request):
-    scoped = _merge_scope(request.user)
+    scoped = customers_owned_by(request.user)
     repeated = scoped.order_by().values("phone").annotate(n=Count("id")).filter(n__gt=1).values_list("phone", flat=True)
     alt_hits = (
         scoped.order_by()
@@ -222,7 +217,7 @@ def customer_merge(request):
         return redirect("customers:duplicates")
     try:
         primary = services.merge_customers(
-            request, form.cleaned_data["primary"], form.cleaned_data["duplicate"], _merge_scope(request.user)
+            request, form.cleaned_data["primary"], form.cleaned_data["duplicate"], customers_owned_by(request.user)
         )
     except services.MergeError as exc:
         messages.error(request, str(exc))

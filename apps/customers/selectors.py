@@ -28,6 +28,13 @@ def customers_for(user, *, include_merged: bool = False) -> QuerySet[Customer]:
     return qs.filter(Q(pk__in=own.values("pk")) | Q(pk__in=via_leads))
 
 
+def customers_owned_by(user, *, include_merged: bool = False) -> QuerySet[Customer]:
+    """Strict scope for changing a customer (edit, merge, duplicate review): own branches /
+    own assignments only — not customers visible merely through an enquiry."""
+    qs = Customer.objects.all() if include_merged else Customer.objects.active()
+    return scope_records(user, qs)
+
+
 def search_customers(qs: QuerySet[Customer], query: str) -> QuerySet[Customer]:
     """Search by phone (exact or partial digits), email, or name.
 

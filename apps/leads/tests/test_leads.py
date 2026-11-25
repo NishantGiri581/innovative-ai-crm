@@ -434,3 +434,23 @@ def test_setup_business_creates_default_pipeline(monkeypatch):
     call_command("setup_business", business="Goa Holidays", owner="boss", vertical="travel")
     default = Pipeline.objects.get(is_default=True)
     assert default.preset == "travel"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("role", ["manager_a", "sales_a"])
+def test_customer_seen_via_enquiry_cannot_be_edited(client, world, role):
+    c_b = world["c_b"]
+    make_lead(c_b, world["pipeline"], branch=world["branch_a"], assigned_to=world["sales_a"])
+    client.force_login(world[role])
+    assert client.get(reverse("customers:detail", args=[c_b.pk])).context["can_edit"] is False
+    assert client.get(reverse("customers:update", args=[c_b.pk])).status_code == 404
+    payload = {
+        "name": "Hijacked",
+        "phone": "9800000000",
+        "branch": world["branch_a"].pk,
+        "assigned_to": world["sales_a"].pk,
+        "version": c_b.updated_at.isoformat(),
+    }
+    assert client.post(reverse("customers:update", args=[c_b.pk]), payload).status_code == 404
+    c_b.refresh_from_db()
+    assert c_b.name == "Vikram Rao" and c_b.branch == world["branch_b"] and c_b.assigned_to == world["sales_b"]

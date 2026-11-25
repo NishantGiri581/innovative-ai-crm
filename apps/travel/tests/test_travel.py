@@ -241,3 +241,14 @@ def test_showroom_workflow_still_works_with_travel_enabled(client, trip, showroo
     assert client.post(url, payload).status_code == 302
     lead = Lead.objects.get(requirement="iPhone 16")
     assert lead.pipeline == showroom and not TravelEnquiry.objects.filter(pk=lead.pk).exists()
+
+
+@pytest.mark.django_db
+def test_travel_form_on_29_february(trip, monkeypatch):
+    from apps.travel import forms as travel_forms
+
+    monkeypatch.setattr(travel_forms.timezone, "localdate", lambda: dt.date(2028, 2, 29))
+    form = travel_forms.TravelEnquiryForm(
+        {"destination": "Goa", "travellers": "2", "travel_start": "2028-03-10", "travel_end": "2028-03-12"}
+    )
+    assert form.is_valid(), form.errors

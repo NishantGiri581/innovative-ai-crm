@@ -56,7 +56,7 @@ class TravelEnquiryForm(forms.ModelForm):
         cleaned = super().clean()
         start, end = cleaned.get("travel_start"), cleaned.get("travel_end")
         today = timezone.localdate()
-        limit = today.replace(year=today.year + MAX_YEARS_AHEAD)
+        limit = today + dt.timedelta(days=365 * MAX_YEARS_AHEAD)  # safe on 29 February
         if end and not start:
             self.add_error("travel_start", "Enter the start date as well.")
         if start and end and end < start:
