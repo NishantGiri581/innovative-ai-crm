@@ -289,3 +289,14 @@ Phase 4 — Follow-ups: due today / overdue lists, completion with notes, next f
   Local bundle build verified: 5 runtime wheels for Linux cp312, hashed requirements, notices, `SHA256SUMS`.
   **Not verified:** any GitHub Actions run (push blocked: token lacks `workflow` scope; device-flow authorization
   requested from the user), offline install from the bundle on Ubuntu.
+
+### GitHub CI/CD — first remote runs (2026-11-25)
+
+- User authorized the `workflow` scope (device flow). Pushed `main` to private repo
+  https://github.com/NishantGiri581/innovative-ai-crm
+- **CI** run 45672124512 (push to `main`, ubuntu-24.04, Python 3.12, PostgreSQL 16): **success** in ~51 s —
+  lint, Django checks, deploy checks (prod settings), migration consistency, migrations, **254 tests passed**.
+- **Release dry run** (manual `workflow_dispatch`) run 45672389873: **success** — CI re-run, bundle built,
+  `sha256sum -c` passed, artifact `innovative-ai-crm-0.3.0` (12.1 MB) uploaded. No tag pushed, no release created.
+- Still unverified: tag-triggered draft release (needs an approved tag), offline install on Ubuntu, browser smoke test.
+- Cost: GitHub Actions minutes on the free private-repo allowance; no billing configured.
