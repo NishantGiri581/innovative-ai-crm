@@ -43,7 +43,7 @@ python3 -m pip download --quiet --no-deps --require-hashes \
   -d "$STAGE/$NAME/wheels"
 
 # 3. Notices and release notes.
-uv run --no-dev python ops/scripts/third_party_notices.py "$STAGE/$NAME/THIRD_PARTY_NOTICES.md"
+uv run python ops/scripts/third_party_notices.py "$STAGE/$NAME/requirements.txt" "$STAGE/$NAME/THIRD_PARTY_NOTICES.md"
 PREV_TAG="$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || true)"
 {
   echo "# Innovative Ai CRM $VERSION"

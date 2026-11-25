@@ -1,12 +1,16 @@
-"""Write THIRD_PARTY_NOTICES.md for the runtime dependencies installed in the current environment.
+"""Write THIRD_PARTY_NOTICES.md for the runtime dependencies of a release.
 
-Run with the runtime-only environment:  uv run --no-dev python ops/scripts/third_party_notices.py OUT
+Only packages pinned in the locked runtime requirements file are listed (dev tools are excluded):
+    uv run python ops/scripts/third_party_notices.py requirements.txt OUT
 """
 
+import re
 import sys
 from importlib.metadata import distributions
 
-SKIP = {"pip", "setuptools", "wheel"}
+
+def _norm(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower()
 
 
 def license_of(dist) -> str:
@@ -21,14 +25,24 @@ def license_of(dist) -> str:
     return text[0][:80] if text else "UNKNOWN — check upstream"
 
 
-def main(out_path: str) -> None:
+def runtime_names(requirements_path: str) -> set[str]:
+    names = set()
+    with open(requirements_path, encoding="utf-8") as fh:
+        for line in fh:
+            m = re.match(r"^([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]*\])?==", line.strip())
+            if m:
+                names.add(_norm(m.group(1)))
+    return names
+
+
+def main(requirements_path: str, out_path: str) -> None:
+    wanted = runtime_names(requirements_path)
     rows = sorted(
-        {
-            (d.metadata["Name"], d.version, license_of(d))
-            for d in distributions()
-            if d.metadata["Name"].lower() not in SKIP
-        }
+        {(d.metadata["Name"], d.version, license_of(d)) for d in distributions() if _norm(d.metadata["Name"]) in wanted}
     )
+    missing = wanted - {_norm(r[0]) for r in rows}
+    if missing:
+        raise SystemExit(f"Not installed, cannot read licence metadata: {sorted(missing)}")
     lines = [
         "# Third-party notices — Innovative Ai CRM",
         "",
@@ -49,4 +63,4 @@ def main(out_path: str) -> None:
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(sys.argv[1], sys.argv[2])

@@ -40,8 +40,8 @@ jobs:
           else
             echo "version=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -1)" >> "$GITHUB_OUTPUT"
           fi
-      - name: Install runtime dependencies (for licence notices)
-        run: uv sync --locked --no-dev --python 3.12
+      - name: Install dependencies (licence metadata for notices)
+        run: uv sync --locked --python 3.12
       - name: Build bundle
         run: ops/scripts/build_release.sh "${{ steps.v.outputs.version }}"
       - name: Verify checksum
