@@ -350,3 +350,123 @@ def test_lead_detail_shows_followup_card(client, world):
     client.force_login(world["sales_a"])
     html = client.get(reverse("leads:detail", args=[world["lead_a"].pk])).content.decode()
     assert "Tomorrow 11:00" in html and "Share price" in html and "complete follow-up" in html
+
+
+# ---------- phase 4 review fixes ----------
+
+
+@pytest.mark.django_db
+def test_reassign_across_branches_moves_followup_history(client, world):
+    lead = world["lead_a"]
+    done = add_followup(lead, timezone.now() - dt.timedelta(hours=1), status="done", completed_by=world["sales_a"])
+    client.force_login(world["owner"])
+    client.post(
+        reverse("leads:reassign", args=[lead.pk]), {"branch": world["branch_b"].pk, "assigned_to": world["sales_b"].pk}
+    )
+    done.refresh_from_db()
+    assert done.branch == world["branch_b"] and done.assigned_to == world["sales_b"]
+    assert done.completed_by == world["sales_a"]  # who did the work is kept
+    for old in ("sales_a", "manager_a"):
+        client.force_login(world[old])
+        assert list(client.get(reverse("followups:list"), {"tab": "done"}).context["page"]) == []
+        assert client.get(reverse("dashboard")).context["counts"]["done"] == 0
+    for new in ("sales_b", "manager_b"):
+        client.force_login(world[new])
+        assert done in client.get(reverse("followups:list"), {"tab": "done"}).context["page"].object_list
+
+
+def _version(lead):
+    lead.refresh_from_db()
+    return lead.updated_at.isoformat()
+
+
+@pytest.mark.django_db
+def test_stale_reschedule_does_not_overwrite_newer_followup(client, world):
+    lead = world["lead_a"]
+    stale = _version(lead)
+    client.force_login(world["sales_a"])
+    friday = timezone.now() + dt.timedelta(days=3)
+    _contact(client, lead, next_due_at=local_fmt(friday), lead_version=stale)  # sales creates P2
+    client.force_login(world["manager_a"])
+    r = client.post(
+        reverse("followups:schedule", args=[lead.pk]),
+        {"due_at": local_fmt(timezone.now() + dt.timedelta(days=10)), "channel": "visit", "lead_version": stale},
+    )
+    assert r.status_code == 302
+    p2 = FollowUp.objects.get(lead=lead, status="pending")
+    assert p2.channel == "call" and local_fmt(p2.due_at) == local_fmt(friday)
+
+
+@pytest.mark.django_db
+def test_stale_cancel_does_not_cancel_newer_followup(client, world):
+    lead = world["lead_a"]
+    stale = _version(lead)
+    client.force_login(world["sales_a"])
+    _contact(client, lead, next_due_at=local_fmt(timezone.now() + dt.timedelta(days=2)), lead_version=stale)
+    client.post(reverse("followups:cancel", args=[lead.pk]), {"lead_version": stale})
+    assert FollowUp.objects.filter(lead=lead, status="pending").count() == 1
+
+
+@pytest.mark.django_db
+def test_double_contact_on_closed_lead_logged_once(client, world):
+    lost = make_lead(world["lead_a"].customer, world["pipeline"], stage_key="lost")
+    client.force_login(world["sales_a"])
+    payload = {"outcome": "not_interested", "pending_id": "none", "lead_version": _version(lost)}
+    _contact(client, lost, **payload)
+    _contact(client, lost, **payload)
+    assert lost.activities.filter(kind=Activity.Kind.CONTACT).count() == 1
+
+
+@pytest.mark.django_db
+def test_timeline_shows_readable_labels(client, world):
+    client.force_login(world["sales_a"])
+    _contact(client, world["lead_a"], channel="whatsapp", outcome="no_answer")
+    html = client.get(reverse("leads:detail", args=[world["lead_a"].pk])).content.decode()
+    assert "WhatsApp" in html and "No answer" in html and "Noanswer" not in html
+
+
+@pytest.mark.django_db
+def test_lead_page_has_unique_form_ids(client, world):
+    import re
+
+    client.force_login(world["sales_a"])
+    html = client.get(reverse("leads:detail", args=[world["lead_a"].pk])).content.decode()
+    ids = re.findall(r'\sid="([^"]+)"', html)
+    assert len(ids) == len(set(ids))
+
+
+@pytest.mark.django_db
+def test_datetime_with_seconds_accepted(client, world):
+    client.force_login(world["sales_a"])
+    due = timezone.localtime(timezone.now() + dt.timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%S")
+    client.post(reverse("followups:schedule", args=[world["lead_a"].pk]), {"due_at": due, "channel": "call"})
+    assert FollowUp.objects.filter(lead=world["lead_a"], status="pending").exists()
+
+
+@pytest.mark.django_db
+def test_create_page_shows_followup_error_with_other_errors(client, world):
+    client.force_login(world["sales_a"])
+    url = reverse("leads:create") + f"?customer={world['lead_a'].customer.pk}"
+    r = client.post(
+        url,
+        {
+            "source": "",  # invalid enquiry field
+            "creation_token": str(uuid.uuid4()),
+            "branch": world["branch_a"].pk,
+            "fu-due_at": local_fmt(timezone.now() - dt.timedelta(days=1)),
+        },
+    )
+    assert r.context["form"].errors and r.context["followup_form"].errors
+
+
+def test_day_start_handles_skipped_midnight(settings):
+    from django.utils import timezone as tz
+
+    from apps.followups.selectors import day_start as ds
+
+    # America/Santiago skipped 00:00 on 2024-09-08 (clocks jumped to 01:00).
+    with tz.override("America/Santiago"):
+        noon = tz.make_aware(dt.datetime(2024, 9, 8, 12, 0))
+        start = ds(noon)
+        assert tz.localtime(start).date() == dt.date(2024, 9, 8)
+        assert tz.localtime(start).hour == 1

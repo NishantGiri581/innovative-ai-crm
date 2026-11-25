@@ -10,12 +10,24 @@ from apps.leads.services import LeadActionError, _lock_open_lead, _touch
 
 from .models import FollowUp
 
+STALE_MESSAGE = (
+    "This enquiry changed after you opened it (another action or a repeated click), so nothing was saved. "
+    "Check the latest timeline and try again."
+)
+
 
 def _lock_lead(scoped_leads, lead_id) -> Lead:
     lead = scoped_leads.select_for_update().filter(pk=lead_id).first()
     if lead is None:
         raise LeadActionError("This enquiry is not available to you.")
     return lead
+
+
+def check_version(lead, expected_version: str | None) -> None:
+    """Refuse stale or repeated follow-up forms. ``expected_version`` is the enquiry's
+    ``updated_at`` when the page was rendered; every follow-up action bumps it."""
+    if expected_version and expected_version != lead.updated_at.isoformat():
+        raise LeadActionError(STALE_MESSAGE)
 
 
 def _pending(lead) -> FollowUp | None:
@@ -66,9 +78,12 @@ def schedule_in_transaction(request, lead, *, due_at, channel, purpose="") -> Fo
     return pending
 
 
-def schedule_followup(request, scoped_leads, lead_id: int, *, due_at, channel, purpose="") -> FollowUp:
+def schedule_followup(
+    request, scoped_leads, lead_id: int, *, due_at, channel, purpose="", expected_version=None
+) -> FollowUp:
     with transaction.atomic():
         lead = _lock_open_lead(scoped_leads, lead_id)
+        check_version(lead, expected_version)
         followup = schedule_in_transaction(request, lead, due_at=due_at, channel=channel, purpose=purpose)
         _touch(lead)
         lead.save(update_fields=["last_activity_at", "updated_at"])
@@ -86,6 +101,7 @@ def record_contact(
     next_due_at=None,
     next_channel="call",
     expected_pending: str | None = None,
+    expected_version: str | None = None,
 ) -> FollowUp | None:
     """Log a call/visit/message. Completes the pending follow-up (if any) and optionally schedules the next one.
 
@@ -96,6 +112,7 @@ def record_contact(
     """
     with transaction.atomic():
         lead = _lock_lead(scoped_leads, lead_id)
+        check_version(lead, expected_version)
         if next_due_at and not lead.is_open:
             raise LeadActionError("This enquiry is closed; no new follow-up can be scheduled.")
         now = timezone.now()
@@ -129,9 +146,10 @@ def record_contact(
     return new
 
 
-def cancel_followup(request, scoped_leads, lead_id: int, reason: str = "") -> None:
+def cancel_followup(request, scoped_leads, lead_id: int, reason: str = "", expected_version=None) -> None:
     with transaction.atomic():
         lead = _lock_lead(scoped_leads, lead_id)
+        check_version(lead, expected_version)
         pending = _pending(lead)
         if pending is None:
             raise LeadActionError("There is no pending follow-up to cancel.")
@@ -154,7 +172,10 @@ def cancel_pending_in_transaction(request, lead, pending=None, reason: str = "")
 
 
 def sync_pending_assignment(lead) -> None:
-    """Keep the pending follow-up with the enquiry's current branch/assignee (call inside the reassign transaction)."""
-    FollowUp.objects.filter(lead=lead, status=FollowUp.Status.PENDING).update(
-        branch_id=lead.branch_id, assigned_to_id=lead.assigned_to_id
-    )
+    """Move *all* of the enquiry's follow-ups (pending and history) to its current branch/assignee.
+
+    Follow-up visibility is scoped on these mirrored columns, so leaving finished rows behind
+    would keep showing the customer to the previous owner. Who did the work stays in
+    ``completed_by``. Call inside the reassign transaction (lead row locked).
+    """
+    FollowUp.objects.filter(lead=lead).update(branch_id=lead.branch_id, assigned_to_id=lead.assigned_to_id)

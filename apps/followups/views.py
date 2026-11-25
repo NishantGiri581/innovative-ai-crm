@@ -77,8 +77,17 @@ def schedule(request, lead_pk):
     if not form.is_valid():
         messages.error(request, _errors(form))
         return _back(request, lead_pk)
+    cd = form.cleaned_data
     try:
-        services.schedule_followup(request, leads_for(request.user), lead_pk, **form.cleaned_data)
+        services.schedule_followup(
+            request,
+            leads_for(request.user),
+            lead_pk,
+            due_at=cd["due_at"],
+            channel=cd["channel"],
+            purpose=cd["purpose"],
+            expected_version=cd.get("lead_version") or None,
+        )
     except LeadActionError as exc:
         messages.error(request, str(exc))
     else:
@@ -106,6 +115,7 @@ def record_contact(request, lead_pk):
             next_due_at=cd.get("next_due_at"),
             next_channel=cd.get("next_channel", "call"),
             expected_pending=cd.get("pending_id") or None,
+            expected_version=cd.get("lead_version") or None,
         )
     except LeadActionError as exc:
         messages.error(request, str(exc))
@@ -119,7 +129,13 @@ def record_contact(request, lead_pk):
 def cancel(request, lead_pk):
     get_object_or_404(leads_for(request.user), pk=lead_pk)
     try:
-        services.cancel_followup(request, leads_for(request.user), lead_pk, request.POST.get("reason", "")[:200])
+        services.cancel_followup(
+            request,
+            leads_for(request.user),
+            lead_pk,
+            request.POST.get("reason", "")[:200],
+            expected_version=request.POST.get("lead_version") or None,
+        )
     except LeadActionError as exc:
         messages.error(request, str(exc))
     else:

@@ -27,8 +27,17 @@ def followups_for(user) -> QuerySet[FollowUp]:
 
 
 def day_start(now=None) -> dt.datetime:
+    """Start of the local day, correct even in zones where 00:00 is skipped by a DST change."""
     local = timezone.localtime(now or timezone.now())
-    return local.replace(hour=0, minute=0, second=0, microsecond=0)
+    tz = timezone.get_current_timezone()
+    naive = dt.datetime.combine(local.date(), dt.time.min)
+    for minutes in range(0, 180, 15):  # first existing local time on/after midnight
+        candidate = naive + dt.timedelta(minutes=minutes)
+        aware = candidate.replace(tzinfo=tz)
+        # Round-trip through UTC: astimezone() to the *same* zone returns the value unchanged.
+        if aware.astimezone(dt.UTC).astimezone(tz).replace(tzinfo=None) == candidate:
+            return aware
+    return timezone.make_aware(naive)
 
 
 def bucket_filter(bucket: str, now=None) -> Q:

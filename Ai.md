@@ -347,3 +347,15 @@ Done: next follow-up on travel enquiries, due today/overdue views. Next: Confirm
 
 Phase 5 — Close Won/Lost with atomic deal + audit and DB-enforced single deal per enquiry; travel Confirm Booking,
 manual payments with pending balance, booking cancellation with preserved history; closing cancels the pending follow-up.
+
+### Phase 4 boundary review fixes (2026-11-25)
+
+crm-reviewer: no blockers, 2 important, 6 nits — all fixed:
+- Reassign now moves **all** follow-ups of the enquiry (history too), so previous owners no longer see the customer in
+  "Done today"/dashboard; `completed_by` keeps who did the work. Tested across branches.
+- Schedule/reschedule, contact and cancel carry the enquiry version and refuse stale/repeated forms (no silent
+  overwrite or cancel of a newer follow-up; no duplicate contact on closed enquiries).
+- Timeline shows labels (WhatsApp, No answer); unique HTML ids on the lead page; datetime input accepts seconds;
+  create page validates all forms so every error shows at once; `day_start` correct where midnight is skipped by DST
+  (found a real bug while testing: `astimezone()` to the same zone is a no-op — fixed with a UTC round-trip).
+- Tests: **292 passed** (+9).

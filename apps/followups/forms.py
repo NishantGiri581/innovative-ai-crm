@@ -36,12 +36,23 @@ def _due_field(required=True, label="Follow-up on"):
     return forms.DateTimeField(
         label=label,
         required=required,
-        input_formats=[DT_FORMAT, "%Y-%m-%d %H:%M"],
+        input_formats=[DT_FORMAT, "%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M"],
         widget=DateTimeLocalInput(),
     )
 
 
-class ScheduleForm(forms.Form):
+class VersionedForm(forms.Form):
+    """Carries the enquiry's ``updated_at`` from page render time (see services.check_version)."""
+
+    lead_version = forms.CharField(required=False, widget=forms.HiddenInput)
+
+    def __init__(self, *args, lead=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if lead is not None and not self.is_bound:
+            self.initial["lead_version"] = lead.updated_at.isoformat()
+
+
+class ScheduleForm(VersionedForm):
     due_at = _due_field()
     channel = forms.ChoiceField(label="How", choices=Channel.choices, initial=Channel.CALL)
     purpose = forms.CharField(
@@ -52,6 +63,7 @@ class ScheduleForm(forms.Form):
     )
 
     def __init__(self, *args, **kwargs):
+        kwargs.setdefault("auto_id", "sched_%s")  # unique ids next to ContactForm on the lead page
         super().__init__(*args, **kwargs)
         if not self.is_bound and "due_at" not in self.initial:
             self.initial["due_at"] = default_due()
@@ -66,7 +78,9 @@ class OptionalScheduleForm(ScheduleForm):
     due_at = _due_field(required=False, label="Next follow-up (optional)")
 
     def __init__(self, *args, **kwargs):
+        kwargs.setdefault("auto_id", "id_%s")
         super().__init__(*args, **kwargs)
+        del self.fields["lead_version"]
         self.initial.pop("due_at", None)
         self.fields["channel"].required = False
 
@@ -78,7 +92,7 @@ class OptionalScheduleForm(ScheduleForm):
         return self.cleaned_data.get("channel") or Channel.CALL
 
 
-class ContactForm(forms.Form):
+class ContactForm(VersionedForm):
     """Record a call / visit / message and optionally set the next follow-up in one step."""
 
     channel = forms.ChoiceField(label="How did you contact them?", choices=Channel.choices, initial=Channel.CALL)

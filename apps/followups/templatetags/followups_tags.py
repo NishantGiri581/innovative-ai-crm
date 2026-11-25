@@ -3,6 +3,7 @@ import datetime as dt
 from django import template
 from django.utils import timezone
 
+from apps.followups.models import Channel, Outcome
 from apps.followups.selectors import day_start
 
 register = template.Library()
@@ -36,3 +37,19 @@ def due_class(value):
     if local < start + dt.timedelta(days=1):
         return "due-today"
     return "due-later"
+
+
+@register.filter
+def outcome_label(value):
+    try:
+        return Outcome(value).label
+    except ValueError:
+        return value
+
+
+@register.filter
+def channel_label(value):
+    try:
+        return Channel(value).label
+    except ValueError:
+        return value

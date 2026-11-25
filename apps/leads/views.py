@@ -108,6 +108,12 @@ def pipeline_board(request):
     )
 
 
+def _all_valid(*forms) -> bool:
+    """Validate every form (not just up to the first invalid one) so all errors are shown together."""
+    results = [f.is_valid() for f in forms if f is not None]
+    return all(results)
+
+
 def _lead_forms(pipeline, request, *, user, customer):
     data = request.POST if request.method == "POST" else None
     initial = None if data else {"creation_token": uuid.uuid4()}
@@ -143,7 +149,7 @@ def lead_create(request):
             form.is_valid()
             if travel_form is not None:
                 travel_form.is_valid()
-        elif all(f.is_valid() for f in (form, travel_form, followup_form) if f is not None):
+        elif _all_valid(form, travel_form, followup_form):
             try:
                 lead, created = services.create_lead(
                     request,
@@ -206,8 +212,8 @@ def lead_detail(request, pk):
         else None,
         "stages": list(lead.pipeline.stages.filter(is_active=True)),
         "pending_followup": pending_followup,
-        "schedule_form": ScheduleForm() if lead.is_open else None,
-        "contact_form": ContactForm(allow_next=lead.is_open, pending=pending_followup),
+        "schedule_form": ScheduleForm(lead=lead) if lead.is_open else None,
+        "contact_form": ContactForm(allow_next=lead.is_open, pending=pending_followup, lead=lead),
     }
     return render(request, "leads/lead_detail.html", context)
 

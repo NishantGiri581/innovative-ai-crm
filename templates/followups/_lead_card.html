@@ -28,6 +28,7 @@
     </form>
     {% if pending_followup %}
     <form method="post" action="{% url 'followups:cancel' lead.pk %}" class="stack-top">{% csrf_token %}
+      <input type="hidden" name="lead_version" value="{{ lead.updated_at.isoformat }}">
       <button type="submit" class="btn btn-danger">Cancel follow-up</button>
     </form>
     {% endif %}

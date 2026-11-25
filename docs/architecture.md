@@ -141,14 +141,16 @@ Tested by `tests/test_permission_matrix.py` (51 role×page cases), `tests/test_b
   status (pending / done / cancelled), outcome and notes when completed. **At most one pending
   follow-up per enquiry** (partial unique constraint) — scheduling again reschedules it.
 - `branch` and `assigned_to` mirror the enquiry so lists and counts use indexed scoping
-  (`scope_records`); they move with the enquiry on reassignment (pending only — history stays).
+  (`scope_records`); **all** of an enquiry's follow-ups (pending and history) move with it on
+  reassignment, so a previous owner stops seeing them. Who completed a follow-up stays in `completed_by`.
 - Buckets (local time zone): **overdue** = pending, due before today; **today** = pending, due
   today; **upcoming** = next 7 days; **done** = completed today. One aggregate query gives all
   four counts (dashboard + tab badges).
 - **Record a call / contact** (lead page): channel + outcome + notes, completes the pending
   follow-up and optionally schedules the next one in the same transaction. The form carries the
-  pending follow-up id it was rendered with; a repeat or stale submit is refused, so a double click
-  cannot complete the follow-up the first click created.
+  pending follow-up id and the enquiry version (`updated_at`) it was rendered with. Schedule,
+  reschedule, contact and cancel all refuse a stale or repeated form (every follow-up action bumps
+  the version), so a double click or an old tab cannot complete, overwrite or cancel a newer follow-up.
 - New enquiries can get their first follow-up on the create page (used by the travel flow).
 - Due times: not in the past (5-minute grace), at most one year ahead. Closed enquiries cannot get
   new follow-ups (contacts can still be logged); closing an enquiry (phase 5) cancels its pending one.
