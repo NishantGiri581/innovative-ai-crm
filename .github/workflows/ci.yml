@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+  workflow_call: # reused by release.yml so releases only build from a passing test run
 
 permissions:
   contents: read

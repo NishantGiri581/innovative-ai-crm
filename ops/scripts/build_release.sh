@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Build a versioned release bundle for Ubuntu LTS (x86_64, Python 3.12).
+#
+#   ops/scripts/build_release.sh 0.3.0
+#
+# Output in dist/:
+#   innovative-ai-crm-<ver>.tar.gz   app code + locked requirements + Linux wheels + notices + notes
+#   SHA256SUMS
+#
+# Needs internet once (to download wheels). The bundle itself installs without internet;
+# that offline install is verified separately on the target OS (see docs/release.md).
+set -euo pipefail
+
+VERSION="${1:?usage: build_release.sh <version>}"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+cd "$ROOT"
+
+PROJECT_VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -1)"
+if [[ "$VERSION" != "$PROJECT_VERSION" ]]; then
+  echo "Version mismatch: tag/arg $VERSION but pyproject.toml has $PROJECT_VERSION" >&2
+  exit 1
+fi
+if [[ -n "$(git status --porcelain)" ]]; then
+  echo "Working tree is not clean; commit first so the bundle matches a commit." >&2
+  exit 1
+fi
+
+NAME="innovative-ai-crm-$VERSION"
+STAGE="$(mktemp -d)"
+trap 'rm -rf "$STAGE"' EXIT
+mkdir -p "$STAGE/$NAME" dist
+
+# 1. Application code exactly as committed (no .env, no local files).
+git archive --format=tar HEAD | tar -x -C "$STAGE/$NAME"
+rm -rf "$STAGE/$NAME/.github" "$STAGE/$NAME/.claude"
+
+# 2. Locked runtime requirements with hashes, and Linux wheels for offline install.
+uv export --frozen --no-dev --format requirements-txt --no-emit-project -o "$STAGE/$NAME/requirements.txt" >/dev/null
+python3 -m pip download --quiet --no-deps --require-hashes \
+  -r "$STAGE/$NAME/requirements.txt" \
+  --only-binary=:all: --implementation cp --python-version 3.12 \
+  --platform manylinux_2_17_x86_64 --platform manylinux2014_x86_64 --platform any \
+  -d "$STAGE/$NAME/wheels"
+
+# 3. Notices and release notes.
+uv run --no-dev python ops/scripts/third_party_notices.py "$STAGE/$NAME/THIRD_PARTY_NOTICES.md"
+PREV_TAG="$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || true)"
+{
+  echo "# Innovative Ai CRM $VERSION"
+  echo
+  echo "Commit: $(git rev-parse --short HEAD)  ·  Built: $(date -u +%Y-%m-%dT%H:%MZ)"
+  echo
+  echo "## Changes${PREV_TAG:+ since $PREV_TAG}"
+  git log --no-merges --format='- %s' ${PREV_TAG:+"$PREV_TAG"..}HEAD
+  echo
+  echo "## Install / upgrade"
+  echo "See docs/installation.md and docs/release.md inside this bundle. Always take a backup before upgrading."
+} > "$STAGE/$NAME/RELEASE_NOTES.md"
+
+# 4. Archive + checksums.
+tar -C "$STAGE" -czf "dist/$NAME.tar.gz" "$NAME"
+cp "$STAGE/$NAME/RELEASE_NOTES.md" "dist/RELEASE_NOTES-$VERSION.md"
+cd dist
+if command -v sha256sum >/dev/null; then sha256sum "$NAME.tar.gz" > SHA256SUMS; else shasum -a 256 "$NAME.tar.gz" > SHA256SUMS; fi
+echo "Built dist/$NAME.tar.gz"
+cat SHA256SUMS

@@ -1,0 +1,62 @@
+name: Release
+
+# Builds a versioned, offline-installable bundle when an approved version tag (vX.Y.Z) is pushed.
+# The GitHub Release is created as a DRAFT: a person reviews and publishes it.
+# Deployment to customer servers is always manual (see docs/release.md) — this workflow never deploys.
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+  workflow_dispatch: # dry run: builds the bundle as an artifact, no release is created
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write # only to create the draft release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # tags + history for release notes
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.11.29"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Resolve version
+        id: v
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -1)" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Install runtime dependencies (for licence notices)
+        run: uv sync --locked --no-dev --python 3.12
+      - name: Build bundle
+        run: ops/scripts/build_release.sh "${{ steps.v.outputs.version }}"
+      - name: Verify checksum
+        run: cd dist && sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: innovative-ai-crm-${{ steps.v.outputs.version }}
+          path: dist/
+          retention-days: 30
+      - name: Create draft GitHub Release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --draft \
+            --title "Innovative Ai CRM ${{ steps.v.outputs.version }}" \
+            --notes-file "dist/RELEASE_NOTES-${{ steps.v.outputs.version }}.md" \
+            dist/innovative-ai-crm-*.tar.gz dist/SHA256SUMS
