@@ -12,7 +12,7 @@ from apps.leads.selectors import leads_for
 from apps.leads.services import LeadActionError
 
 from . import services
-from .forms import CloseLostForm, CloseWonForm, PaymentForm, ReasonForm
+from .forms import AmountCorrectionForm, CloseLostForm, CloseWonForm, PaymentForm, ReasonForm
 from .selectors import deals_for
 
 
@@ -93,7 +93,9 @@ def reopen(request, pk):
         raise Http404
     _lead(request, pk)
     try:
-        services.reopen_lost(request, leads_for(request.user), pk)
+        services.reopen_lost(
+            request, leads_for(request.user), pk, expected_version=request.POST.get("lead_version") or None
+        )
     except LeadActionError as exc:
         messages.error(request, str(exc))
     else:
@@ -152,6 +154,50 @@ def void_payment(request, payment_pk):
     return redirect("leads:detail", pk=payment.deal.lead_id)
 
 
+@login_required
+@require_POST
+def cancel_sale(request, deal_pk):
+    if not can_reassign(request.user):
+        raise Http404
+    deal = get_object_or_404(deals_for(request.user), pk=deal_pk)
+    form = ReasonForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Give a reason for cancelling the sale.")
+        return redirect("leads:detail", pk=deal.lead_id)
+    try:
+        services.cancel_sale(request, deals_for(request.user), deal.pk, reason=form.cleaned_data["reason"])
+    except LeadActionError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Sale cancelled. Its history and payment entries are kept.")
+    return redirect("leads:detail", pk=deal.lead_id)
+
+
+@login_required
+@require_POST
+def correct_amount(request, deal_pk):
+    if not can_reassign(request.user):
+        raise Http404
+    deal = get_object_or_404(deals_for(request.user), pk=deal_pk)
+    form = AmountCorrectionForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, _errors(form))
+        return redirect("leads:detail", pk=deal.lead_id)
+    try:
+        services.correct_amount(
+            request,
+            deals_for(request.user),
+            deal.pk,
+            amount=form.cleaned_data["amount"],
+            reason=form.cleaned_data["reason"],
+        )
+    except LeadActionError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Amount corrected.")
+    return redirect("leads:detail", pk=deal.lead_id)
+
+
 def deal_context(request, lead):
     """Context for the deal / payments card on the enquiry page."""
     from .selectors import balance_of
@@ -169,4 +215,5 @@ def deal_context(request, lead):
         if deal.is_active and pending > 0
         else None,
         "can_void": can_reassign(request.user),
+        "amount_form": AmountCorrectionForm(initial={"amount": deal.amount}) if deal.is_active else None,
     }

@@ -21,6 +21,7 @@ from apps.leads.models import Activity, Lead, Stage
 from apps.leads.services import LeadActionError, _touch
 
 from .models import Deal, LostReason, Payment
+from .money import format_money
 from .selectors import balance_of
 
 STALE = "This enquiry changed after you opened it, so nothing was saved. Check the latest details and try again."
@@ -129,7 +130,7 @@ def close_lost(request, scoped_leads, lead_id: int, *, reason, notes="", expecte
     return lead
 
 
-def reopen_lost(request, scoped_leads, lead_id: int) -> Lead:
+def reopen_lost(request, scoped_leads, lead_id: int, expected_version=None) -> Lead:
     """Owner/manager only (checked in the view). Won enquiries cannot be reopened — cancel the deal instead."""
     from apps.leads.services import first_open_stage
 
@@ -139,6 +140,8 @@ def reopen_lost(request, scoped_leads, lead_id: int) -> Lead:
             raise LeadActionError("This enquiry is not available to you.")
         if lead.status != Lead.Status.LOST:
             raise LeadActionError("Only lost enquiries can be reopened.")
+        if expected_version and expected_version != lead.updated_at.isoformat():
+            raise LeadActionError(STALE)
         lead.stage = first_open_stage(lead.pipeline)
         lead.status = Lead.Status.OPEN
         lead.closed_at = None
@@ -155,9 +158,14 @@ def reopen_lost(request, scoped_leads, lead_id: int) -> Lead:
 
 
 def _lock_deal(scoped_deals, deal_id: int) -> Deal:
-    deal = scoped_deals.select_for_update().select_related("lead").filter(pk=deal_id).first()
-    if deal is None:
+    """Lock the enquiry row first, then the deal row — the same order every closing/booking path
+    uses — so concurrent payment, void, cancel and complete actions queue instead of deadlocking."""
+    lead_id = scoped_deals.filter(pk=deal_id).values_list("lead_id", flat=True).first()
+    if lead_id is None:
         raise LeadActionError("This sale is not available to you.")
+    lead = Lead.objects.select_for_update().get(pk=lead_id)
+    deal = Deal.objects.select_for_update().get(pk=deal_id)
+    deal.lead = lead
     return deal
 
 
@@ -167,7 +175,7 @@ def record_payment(
     """Add a payment entry. Refuses overpayment (more than the pending balance) and payments on
     cancelled deals. A repeated submit with the same token returns the first entry."""
     if token:
-        existing = Payment.objects.filter(creation_token=token, recorded_by=request.user).first()
+        existing = Payment.objects.filter(creation_token=token, recorded_by=request.user, deal_id=deal_id).first()
         if existing:
             return existing, False
     try:
@@ -177,7 +185,7 @@ def record_payment(
                 raise LeadActionError("This sale is cancelled; payments cannot be added.")
             _, pending = balance_of(deal)
             if amount > pending:
-                raise LeadActionError(f"Amount is more than the pending balance (₹{pending}).")
+                raise LeadActionError(f"Amount is more than the pending balance ({format_money(pending)}).")
             payment = Payment.objects.create(
                 deal=deal,
                 amount=amount,
@@ -208,23 +216,32 @@ def record_payment(
                     "payment": [None, payment.pk],
                 },
             )
-    except IntegrityError:
-        existing = Payment.objects.filter(creation_token=token, recorded_by=request.user).first() if token else None
+    except IntegrityError as exc:
+        existing = (
+            Payment.objects.filter(creation_token=token, recorded_by=request.user, deal_id=deal_id).first()
+            if token
+            else None
+        )
         if existing:
             return existing, False
-        raise
+        raise LeadActionError("This payment form was already used. Reload the page and try again.") from exc
     return payment, True
 
 
 def void_payment(request, scoped_deals, payment_id: int, *, reason: str) -> Payment:
     """Owner/manager only (checked in the view). The entry stays in history, marked void."""
     with transaction.atomic():
-        payment = Payment.objects.select_for_update().filter(pk=payment_id, deal__in=scoped_deals.values("pk")).first()
-        if payment is None:
+        deal_id = (
+            Payment.objects.filter(pk=payment_id, deal__in=scoped_deals.values("pk"))
+            .values_list("deal_id", flat=True)
+            .first()
+        )
+        if deal_id is None:
             raise LeadActionError("This payment is not available to you.")
+        deal = _lock_deal(scoped_deals, deal_id)  # lead → deal, then the payment row
+        payment = Payment.objects.select_for_update().get(pk=payment_id)
         if payment.is_void:
             raise LeadActionError("This payment entry is already void.")
-        deal = _lock_deal(scoped_deals, payment.deal_id)
         payment.is_void = True
         payment.voided_at = timezone.now()
         payment.voided_by = request.user
@@ -264,4 +281,59 @@ def cancel_deal_in_transaction(request, deal: Deal, reason: str) -> Deal:
         branch=deal.lead.branch,
         changes={"status": ["active", "cancelled"], "reason": [None, reason]},
     )
+    return deal
+
+
+def cancel_sale(request, scoped_deals, deal_id: int, *, reason: str) -> Deal:
+    """Owner/manager only (checked in the view). For non-travel sales; travel uses cancel_booking.
+    The deal and all payment entries are kept; only the status changes."""
+    with transaction.atomic():
+        deal = _lock_deal(scoped_deals, deal_id)
+        if deal.lead.pipeline.is_travel:
+            raise LeadActionError("Cancel Tour & Travel sales through “Cancel booking”.")
+        if not deal.is_active:
+            raise LeadActionError("This sale is already cancelled.")
+        cancel_deal_in_transaction(request, deal, reason)
+        lead = deal.lead
+        _touch(lead)
+        lead.save(update_fields=["last_activity_at", "updated_at"])
+        Activity.objects.create(
+            lead=lead, kind=Activity.Kind.BOOKING, actor=request.user, body=reason, data={"status": "Sale cancelled"}
+        )
+    return deal
+
+
+def correct_amount(request, scoped_deals, deal_id: int, *, amount, reason: str) -> Deal:
+    """Owner/manager only. Fix a mistyped sale/package amount; never below what was already received."""
+    with transaction.atomic():
+        deal = _lock_deal(scoped_deals, deal_id)
+        if not deal.is_active:
+            raise LeadActionError("This sale is cancelled; its amount cannot be changed.")
+        received, _ = balance_of(deal)
+        if amount < received:
+            raise LeadActionError(
+                f"The amount cannot be less than what was already received ({format_money(received)})."
+            )
+        old = deal.amount
+        if amount == old:
+            return deal
+        deal.amount = amount
+        deal.save(update_fields=["amount"])
+        lead = deal.lead
+        _touch(lead)
+        lead.save(update_fields=["last_activity_at", "updated_at"])
+        Activity.objects.create(
+            lead=lead,
+            kind=Activity.Kind.EDITED,
+            actor=request.user,
+            body=reason,
+            data={"fields": ["amount"], "from": str(old), "to": str(amount)},
+        )
+        record_event(
+            request,
+            "deal.amount_corrected",
+            target=lead,
+            branch=lead.branch,
+            changes={"amount": [str(old), str(amount)], "reason": [None, reason]},
+        )
     return deal

@@ -1,4 +1,5 @@
 import datetime as dt
+import re
 from decimal import Decimal
 
 from django import forms
@@ -132,6 +133,8 @@ class BookingForm(forms.Form):
 
     def clean_reference(self):
         value = " ".join(self.cleaned_data.get("reference", "").split()).upper()
+        if re.fullmatch(r"TRV\d{4}-\d+", value):
+            raise forms.ValidationError("References starting with TRV are generated automatically. Leave it empty.")
         if value:
             from .models import TravelBooking
 

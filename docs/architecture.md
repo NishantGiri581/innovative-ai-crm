@@ -68,7 +68,8 @@ All rules live in `apps/accounts/permissions.py`. Views never filter by role by 
 | Close won / lost, confirm booking, mark trip completed | all | own branches | own enquiries |
 | Reopen a lost enquiry | yes | own branches | – (404) |
 | Record a payment | all | own branches | own enquiries |
-| Void a payment entry, cancel a booking | yes | own branches | – (404) |
+| Void a payment entry, cancel a booking or sale, correct a sale amount | yes | own branches | – (404) |
+| Edit a closed (won/lost) enquiry | yes (won: money/trip fields locked) | own branches (same) | – |
 | Audit history | all | – (403) | – (403) |
 
 Rules:
@@ -182,6 +183,18 @@ Tested by `tests/test_permission_matrix.py` (51 role×page cases), `tests/test_b
   makes double submits idempotent; the deal row is locked and payments above the pending balance or on
   cancelled deals are refused. **Pending = amount − sum of non-void payments**, always computed from
   the saved entries. Wrong entries are **voided** (owner/manager, with reason) — never deleted.
+- **Corrections:** owners/managers can correct a sale/package amount (audited `deal.amount_corrected`,
+  never below what was already received) and cancel a non-travel sale (reason; deal and payments kept).
+- **Closed enquiries:** sales staff cannot edit them; owners/managers can edit source and "looking for"
+  only — on a won enquiry the expected value and trip details are locked because the deal/booking
+  is the source of truth. Reports and travel views read trip dates from `TravelBooking`.
+- **Reassigning a won enquiry** moves its visibility (deals follow the enquiry's scope) but not the
+  sales credit: `Deal.branch`/`Deal.assigned_to` keep who closed it, for reports.
+- **Customer merge** moves enquiries *and* deals to the kept customer (including a deal committed by a
+  close-won that held the enquiry lock while the merge waited).
+- **Lock order:** every closing, booking, payment, void and cancel path locks the enquiry row first,
+  then the deal, then the booking/payment row, so concurrent actions queue instead of deadlocking
+  (tested with two real connections: payment vs booking cancel, and two payments exceeding pending).
 - Money: `DecimalField(12, 2)` everywhere; displayed with Indian grouping (₹12,34,567.00).
 
 ## Tour & Travel preset
@@ -203,7 +216,8 @@ Tested by `tests/test_permission_matrix.py` (51 role×page cases), `tests/test_b
   travellers, booking date, reference (unique, case-insensitive; generated as `TRVyymm-#####` if
   blank). Runs the shared close-won step with stage *Booking Confirmed* and creates the
   `TravelBooking` (one-to-one with the deal) in the same transaction; audit `travel.booking_confirmed`.
-- **Mark trip completed** → booking `completed`, enquiry stage *Trip Completed*.
+- **Mark trip completed** (only once the trip has started) → booking `completed`, enquiry stage *Trip Completed*.
+  A completed trip cannot be cancelled. References starting with `TRV` are reserved for generated ones.
 - **Cancel booking** (owner/manager, reason required): booking and deal become `cancelled`; the
   enquiry stays won in history; every payment entry is kept; no new payments can be added.
   Audit `travel.booking_cancelled` + `deal.cancelled`. Refunds are not recorded in v1.

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from django.db import IntegrityError, transaction
+from django.utils import timezone
 
 from apps.audit.services import record_event
 from apps.leads.models import Activity, Lead, Stage
@@ -49,7 +50,7 @@ def confirm_booking(
             booking = TravelBooking.objects.create(
                 deal=deal,
                 reference=reference or _reference_for(lead, won_on),
-                destination=travel.destination if travel else (lead.requirement or "Trip"),
+                destination=(travel.destination if travel else (lead.requirement or "Trip"))[:120],
                 trip_start=trip_start,
                 trip_end=trip_end,
                 travellers=travellers,
@@ -70,14 +71,19 @@ def confirm_booking(
         existing = TravelBooking.objects.filter(deal__lead_id=lead_id).first()
         if existing:
             raise AlreadyClosed("This booking was already confirmed.", deal=existing.deal) from exc
-        raise LeadActionError("That booking reference is already used. Choose another one.") from exc
+        constraint = getattr(getattr(exc.__cause__, "diag", None), "constraint_name", None)
+        if constraint == "booking_reference_unique_ci":
+            raise LeadActionError("That booking reference is already used. Choose another one.") from exc
+        raise
 
 
 def _lock_booking(scoped_leads, lead_id: int) -> tuple[Lead, TravelBooking]:
     lead = scoped_leads.select_for_update().filter(pk=lead_id).first()
     if lead is None:
         raise LeadActionError("This enquiry is not available to you.")
-    booking = TravelBooking.objects.select_for_update().select_related("deal").filter(deal__lead=lead).first()
+    booking = (
+        TravelBooking.objects.select_for_update(of=("self",)).select_related("deal").filter(deal__lead=lead).first()
+    )
     if booking is None:
         raise LeadActionError("This enquiry has no booking.")
     Deal.objects.select_for_update().filter(pk=booking.deal_id).first()
@@ -89,6 +95,8 @@ def complete_trip(request, scoped_leads, lead_id: int) -> TravelBooking:
         lead, booking = _lock_booking(scoped_leads, lead_id)
         if booking.status != TravelBooking.Status.CONFIRMED:
             raise LeadActionError("Only confirmed bookings can be marked completed.")
+        if booking.trip_start > timezone.localdate():
+            raise LeadActionError("A trip can be marked completed only after it has started.")
         booking.status = TravelBooking.Status.COMPLETED
         booking.save(update_fields=["status", "updated_at"])
         stage = lead.pipeline.stages.filter(key=COMPLETED_KEY, kind=Stage.Kind.WON, is_active=True).first()
@@ -116,6 +124,8 @@ def cancel_booking(request, scoped_leads, lead_id: int, *, reason: str) -> Trave
         lead, booking = _lock_booking(scoped_leads, lead_id)
         if booking.status == TravelBooking.Status.CANCELLED:
             raise LeadActionError("This booking is already cancelled.")
+        if booking.status == TravelBooking.Status.COMPLETED:
+            raise LeadActionError("A completed trip cannot be cancelled.")
         old = booking.status
         booking.status = TravelBooking.Status.CANCELLED
         booking.save(update_fields=["status", "updated_at"])

@@ -49,8 +49,10 @@ def confirm_booking(request, pk):
                 notes=cd["notes"],
                 expected_version=cd.get("lead_version") or None,
             )
-        except AlreadyClosed:
-            messages.info(request, "This booking was already confirmed.")
+        except AlreadyClosed as exc:
+            messages.info(
+                request, "This booking was already confirmed." if exc.deal else "This enquiry is already closed."
+            )
         except LeadActionError as exc:
             messages.error(request, str(exc))
             return render(request, "travel/confirm_booking.html", {"lead": lead, "form": form})

@@ -294,6 +294,10 @@ def test_cancelled_booking_keeps_history_and_payments(client, trip, booked):
 @pytest.mark.django_db
 def test_mark_trip_completed(client, trip, booked):
     lead, booking = booked
+    client.post(reverse("travel:complete_trip", args=[lead.pk]))  # before the trip starts: refused
+    booking.refresh_from_db()
+    assert booking.status == "confirmed"
+    TravelBooking.objects.filter(pk=booking.pk).update(trip_start=TODAY, trip_end=TODAY)
     client.post(reverse("travel:complete_trip", args=[lead.pk]))
     booking.refresh_from_db()
     lead.refresh_from_db()
@@ -319,3 +323,160 @@ def test_other_branch_cannot_access_booking_or_payments(client, trip, booked, ro
     assert client.post(reverse("sales:void_payment", args=[payment.pk]), {"reason": "x"}).status_code == 404
     booking.refresh_from_db()
     assert booking.status == "confirmed" and Payment.objects.count() == 1 and not Payment.objects.get().is_void
+
+
+@pytest.mark.django_db
+def test_completed_trip_cannot_be_cancelled(client, trip, booked):
+    lead, booking = booked
+    TravelBooking.objects.filter(pk=booking.pk).update(status="completed")
+    client.force_login(trip["manager_a"])
+    client.post(reverse("travel:cancel_booking", args=[lead.pk]), {"reason": "x"})
+    booking.refresh_from_db()
+    assert booking.status == "completed" and Deal.objects.get(pk=booking.deal_id).status == "active"
+
+
+@pytest.mark.django_db
+def test_manual_reference_cannot_use_auto_pattern(client, trip):
+    lead = _travel_lead(trip)
+    client.force_login(trip["sales_a"])
+    r = _confirm(client, lead, reference="TRV2611-00042")
+    assert r.status_code == 200 and "reference" in r.context["form"].errors
+
+
+@pytest.mark.django_db
+def test_reference_race_gives_clean_error_and_no_partial_rows(rf, trip):
+    """Bypass the form check: the DB constraint stops the duplicate and nothing is left behind."""
+    first, second = _travel_lead(trip), _travel_lead(trip)
+    request = rf.post("/")
+    request.user = trip["sales_a"]
+    args = {"amount": Decimal("45000"), "trip_start": START, "trip_end": END, "travellers": 4, "won_on": TODAY}
+    booking_services.confirm_booking(request, leads_for(trip["sales_a"]), first.pk, reference="SAME-REF", **args)
+    from apps.leads.services import LeadActionError
+
+    with pytest.raises(LeadActionError, match="reference is already used"):
+        booking_services.confirm_booking(request, leads_for(trip["sales_a"]), second.pk, reference="same-ref", **args)
+    second.refresh_from_db()
+    assert second.status == "open" and not Deal.objects.filter(lead=second).exists()
+
+
+@pytest.mark.django_db
+def test_booked_enquiry_edit_rules(client, trip, booked):
+    lead, booking = booked
+    lead.refresh_from_db()
+    # Sales cannot edit a closed enquiry.
+    r = client.get(reverse("leads:update", args=[lead.pk]))
+    assert r.status_code == 302
+    # Manager can edit only non-money, non-trip fields.
+    client.force_login(trip["manager_a"])
+    ctx = client.get(reverse("leads:update", args=[lead.pk])).context
+    assert ctx["travel_form"] is None and "expected_value" not in ctx["form"].fields
+    r = client.post(
+        reverse("leads:update", args=[lead.pk]),
+        {
+            "source": "referral",
+            "requirement": "Goa (family)",
+            "expected_value": "1",
+            "version": lead.updated_at.isoformat(),
+        },
+    )
+    lead.refresh_from_db()
+    assert lead.source == "referral" and lead.expected_value is None
+
+
+def _concurrent(calls):
+    barrier = threading.Barrier(len(calls))
+    results = []
+
+    def run(fn):
+        close_old_connections()
+        try:
+            barrier.wait()
+            fn()
+            results.append("ok")
+        except Exception as exc:  # noqa: BLE001
+            results.append(type(exc).__name__ + ": " + str(exc))
+        finally:
+            connection.close()
+
+    threads = [threading.Thread(target=run, args=(c,)) for c in calls]
+    for th in threads:
+        th.start()
+    for th in threads:
+        th.join(timeout=30)
+    return results
+
+
+def _booked_lead(org, travel_pipeline, phone):
+    rahul = make_customer("Rahul C", phone, org["branch_a"], org["sales_a"])
+    lead = _travel_lead({**org, "pipeline": travel_pipeline, "rahul": rahul})
+    request = RequestFactory().post("/")
+    request.user = org["sales_a"]
+    booking_services.confirm_booking(
+        request,
+        leads_for(org["sales_a"]),
+        lead.pk,
+        amount=Decimal("45000"),
+        trip_start=START,
+        trip_end=END,
+        travellers=4,
+        won_on=TODAY,
+    )
+    return lead, Deal.objects.get(lead=lead)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_payments_cannot_exceed_pending(org, travel_pipeline):
+    from apps.sales.selectors import deals_for
+    from apps.sales.services import record_payment
+
+    lead, deal = _booked_lead(org, travel_pipeline, "+919800000011")
+
+    def pay():
+        request = RequestFactory().post("/")
+        request.user = org["sales_a"]
+        record_payment(
+            request,
+            deals_for(org["sales_a"]),
+            deal.pk,
+            amount=Decimal("30000"),
+            received_on=TODAY,
+            method="upi",
+            token=uuid.uuid4(),
+        )
+
+    results = _concurrent([pay, pay])
+    assert sorted(r.split(":")[0] for r in results) == ["LeadActionError", "ok"], results
+    assert balance_of(deal) == (Decimal("30000.00"), Decimal("15000.00"))
+
+
+@pytest.mark.django_db(transaction=True)
+def test_payment_racing_booking_cancel_does_not_deadlock(org, travel_pipeline):
+    from apps.sales.selectors import deals_for
+    from apps.sales.services import record_payment
+
+    lead, deal = _booked_lead(org, travel_pipeline, "+919800000012")
+
+    def pay():
+        request = RequestFactory().post("/")
+        request.user = org["sales_a"]
+        record_payment(
+            request,
+            deals_for(org["sales_a"]),
+            deal.pk,
+            amount=Decimal("10000"),
+            received_on=TODAY,
+            method="cash",
+            token=uuid.uuid4(),
+        )
+
+    def cancel():
+        request = RequestFactory().post("/")
+        request.user = org["manager_a"]
+        booking_services.cancel_booking(request, leads_for(org["manager_a"]), lead.pk, reason="Customer cancelled")
+
+    results = _concurrent([pay, cancel])
+    assert not any("deadlock" in r.lower() for r in results), results
+    # Either order is valid: payment then cancel (both ok), or cancel then payment refused.
+    assert results.count("ok") >= 1
+    deal.refresh_from_db()
+    assert deal.status == "cancelled"

@@ -24,6 +24,7 @@
   <p class="muted">Closed {{ lead.closed_at|date:"d M Y H:i" }}.</p>
   {% if can_manage %}
   <form method="post" action="{% url 'sales:reopen' lead.pk %}">{% csrf_token %}
+    <input type="hidden" name="lead_version" value="{{ lead.updated_at.isoformat }}">
     <button type="submit" class="btn btn-secondary">Reopen enquiry</button>
   </form>
   {% endif %}
@@ -89,6 +90,27 @@
   </details>
   {% endif %}
 
+  {% if can_manage and deal.is_active %}
+  <details class="stack-top">
+    <summary>Correct the amount (owner/manager)</summary>
+    <form method="post" action="{% url 'sales:correct_amount' deal.pk %}" novalidate class="stack-top">
+      {% csrf_token %}
+      {% include "partials/form_fields.html" with form=amount_form %}
+      <button type="submit" class="btn btn-secondary">Save corrected amount</button>
+    </form>
+  </details>
+  {% if not booking %}
+  <details class="stack-top"><summary>Cancel sale (owner/manager)</summary>
+    <form method="post" action="{% url 'sales:cancel_sale' deal.pk %}" class="stack-top">{% csrf_token %}
+      <label for="cancel-sale-reason">Reason</label>
+      <input id="cancel-sale-reason" type="text" name="reason" maxlength="200" required>
+      <button type="submit" class="btn btn-danger">Cancel sale</button>
+      <p class="muted small">The sale and all payment entries stay in the history.</p>
+    </form>
+  </details>
+  {% endif %}
+  {% endif %}
+
   {% if booking and booking.status != 'cancelled' %}
   <div class="actions stack-top">
     {% if booking.status == 'confirmed' %}
@@ -96,7 +118,7 @@
       <button type="submit" class="btn btn-secondary">Mark trip completed</button>
     </form>
     {% endif %}
-    {% if can_manage %}
+    {% if can_manage and booking.status == 'confirmed' %}
     <details><summary>Cancel booking</summary>
       <form method="post" action="{% url 'travel:cancel_booking' lead.pk %}" class="stack-top">{% csrf_token %}
         <label for="cancel-reason">Reason</label>

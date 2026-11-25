@@ -105,3 +105,25 @@ class ReasonForm(forms.Form):
         if not value:
             raise forms.ValidationError("Please give a reason.")
         return value
+
+
+class AmountCorrectionForm(forms.Form):
+    amount = forms.DecimalField(label="Correct amount (₹)", max_digits=12, decimal_places=2)
+    reason = forms.CharField(label="Reason", max_length=200)
+
+    def __init__(self, *args, **kwargs):
+        kwargs.setdefault("auto_id", "amt_%s")
+        super().__init__(*args, **kwargs)
+        money_field(self.fields["amount"], min_value=Decimal("0.01"))
+
+    def clean_amount(self):
+        value = self.cleaned_data["amount"]
+        if value <= 0:
+            raise forms.ValidationError("Amount must be more than zero.")
+        return value.quantize(Decimal("0.01"))
+
+    def clean_reason(self):
+        value = self.cleaned_data["reason"].strip()
+        if not value:
+            raise forms.ValidationError("Please give a reason.")
+        return value

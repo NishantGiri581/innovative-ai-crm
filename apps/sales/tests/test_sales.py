@@ -339,3 +339,90 @@ def test_showroom_customer_to_sale_flow(client, org, showroom):
     d = Deal.objects.get(lead=lead)
     _pay(client, d, amount="64999", method="card", reference="")
     assert balance_of(d) == (Decimal("64999.00"), Decimal("0.00"))
+
+
+# ---------- phase 5 review fixes ----------
+
+
+@pytest.mark.django_db
+def test_merge_moves_deals_to_kept_customer(client, world, deal):
+    dup = world["lead_a"].customer
+    primary = make_customer("Rahul S Sharma", dup.phone, world["branch_a"], world["sales_a"])
+    client.force_login(world["manager_a"])
+    client.post(reverse("customers:merge"), {"primary": primary.pk, "duplicate": dup.pk})
+    deal.refresh_from_db()
+    assert deal.customer == primary and deal.lead.customer == primary
+    event = AuditEvent.objects.get(action="customer.merged")
+    assert event.changes["moved_sales"] == [None, 1]
+
+
+@pytest.mark.django_db
+def test_manager_corrects_amount_not_below_received(client, world, deal):
+    _pay(client, deal, amount="10000")
+    assert (
+        client.post(reverse("sales:correct_amount", args=[deal.pk]), {"amount": "7990", "reason": "typo"}).status_code
+        == 404
+    )
+    client.force_login(world["manager_a"])
+    client.post(reverse("sales:correct_amount", args=[deal.pk]), {"amount": "5000", "reason": "typo"})
+    deal.refresh_from_db()
+    assert deal.amount == Decimal("79900.00")  # below received → refused
+    client.post(reverse("sales:correct_amount", args=[deal.pk]), {"amount": "7990", "reason": "Extra zero typed"})
+    deal.refresh_from_db()
+    assert deal.amount == Decimal("79900.00")  # 7,990 is still below the ₹10,000 received → refused
+    client.post(reverse("sales:correct_amount", args=[deal.pk]), {"amount": "69900", "reason": "Discount agreed"})
+    deal.refresh_from_db()
+    assert deal.amount == Decimal("69900.00")
+    assert balance_of(deal) == (Decimal("10000.00"), Decimal("59900.00"))
+
+
+@pytest.mark.django_db
+def test_amount_correction_audited(client, world, deal):
+    client.force_login(world["owner"])
+    client.post(reverse("sales:correct_amount", args=[deal.pk]), {"amount": "7990", "reason": "Extra zero typed"})
+    deal.refresh_from_db()
+    assert deal.amount == Decimal("7990.00")
+    event = AuditEvent.objects.get(action="deal.amount_corrected")
+    assert event.changes["amount"] == ["79900.00", "7990.00"]
+
+
+@pytest.mark.django_db
+def test_cancel_showroom_sale_keeps_payments(client, world, deal):
+    _pay(client, deal, amount="1000")
+    assert client.post(reverse("sales:cancel_sale", args=[deal.pk]), {"reason": "Returned"}).status_code == 404
+    client.force_login(world["manager_a"])
+    client.post(reverse("sales:cancel_sale", args=[deal.pk]), {"reason": "Returned"})
+    deal.refresh_from_db()
+    assert deal.status == "cancelled" and Payment.objects.filter(deal=deal).count() == 1
+    client.force_login(world["manager_b"])
+    assert client.post(reverse("sales:cancel_sale", args=[deal.pk]), {"reason": "x"}).status_code == 404
+
+
+@pytest.mark.django_db
+def test_closed_enquiry_edit_rules(client, world, deal):
+    lead = world["lead_a"]
+    lead.refresh_from_db()
+    assert client.get(reverse("leads:update", args=[lead.pk])).status_code == 302  # sales: refused
+    html = client.get(reverse("leads:detail", args=[lead.pk])).content.decode()
+    assert reverse("leads:update", args=[lead.pk]) not in html
+    client.force_login(world["manager_a"])
+    assert "expected_value" not in client.get(reverse("leads:update", args=[lead.pk])).context["form"].fields
+
+
+@pytest.mark.django_db
+def test_payment_token_bound_to_deal(client, world, deal):
+    token = str(uuid.uuid4())
+    _pay(client, deal, creation_token=token)
+    other_lead = make_lead(world["lead_a"].customer, world["pipeline"])
+    _won(client, other_lead, amount="500")
+    other = Deal.objects.get(lead=other_lead)
+    r = _pay(client, other, amount="100", creation_token=token)  # reused token on another deal
+    assert r.status_code == 302
+    assert not Payment.objects.filter(deal=other).exists()
+
+
+@pytest.mark.django_db
+def test_overpayment_message_formatted(client, world, deal):
+    r = _pay(client, deal, amount="90000")
+    msgs = [str(m) for m in r.wsgi_request._messages]
+    assert any("₹79,900.00" in m for m in msgs)

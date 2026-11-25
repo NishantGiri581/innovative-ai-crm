@@ -406,3 +406,21 @@ scoped exports, assistant questions (phase 6), perf smoke (phase 8), seed_demo +
 
 Stopped after phase 5 as instructed. Phase 6 (owner dashboard, CSV import/export, travel dashboard views, offline
 assistant) awaits the user's go-ahead.
+
+### Phase 5 boundary review fixes (2026-11-26)
+
+crm-reviewer: no blockers, no permission leaks; 4 important + nits. All fixed. Decisions taken (user may change):
+- **Closed-enquiry edit rule:** sales cannot edit won/lost enquiries; owners/managers can edit source and
+  "looking for" only — on won enquiries expected value and trip details are locked (deal/booking is the truth).
+- **Non-travel sale corrections:** owner/manager can correct the amount (audited, not below received) and cancel a
+  sale (reason; deal + payments kept).
+- Lock order unified (enquiry → deal → booking/payment) to remove a payment-vs-cancel deadlock; `select_for_update`
+  no longer locks joined rows implicitly.
+- Customer merge now also moves deals (`Deal.customer`), audited as `moved_sales`.
+- Nits: precise IntegrityError handling for booking references; correct message after a concurrent "lost";
+  payment token bound to the deal and leftover IntegrityError → clean error; trip completion only after start and
+  completed trips not cancellable; `TRV…` references reserved; destination fallback truncated; formatted overpayment
+  message; reopen version check; lead page select_related for deal users.
+- Rule recorded: reassigning a won enquiry moves visibility, not sales credit (`Deal.branch/assigned_to`).
+- New tests (+13), incl. **two-connection tests**: concurrent payments cannot exceed pending; payment racing a
+  booking cancel finishes without deadlock. **357 passed.**

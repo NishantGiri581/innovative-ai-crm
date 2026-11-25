@@ -184,15 +184,22 @@ def update_lead(request, scoped_qs, form, travel_form=None) -> Lead:
         lead = scoped_qs.select_for_update().filter(pk=form.instance.pk).first()
         if lead is None:
             raise LeadActionError("This enquiry is no longer available to you. Nothing was saved.")
+        from apps.accounts.assignment import can_reassign
+
+        if not lead.is_open and not can_reassign(request.user):
+            raise LeadActionError("Closed enquiries can only be edited by an owner or manager.")
+        if lead.status == Lead.Status.WON and travel_form is not None:
+            raise LeadActionError("Trip details of a booked enquiry are kept on the booking.")
         if form.cleaned_data.get("version") != lead.updated_at.isoformat():
             raise LeadActionError(
                 "Someone else changed this enquiry while you were editing, so your changes were not saved. "
                 "Check the latest details and edit again."
             )
-        before = {f: getattr(lead, f) for f in LEAD_FIELDS}
-        for f in LEAD_FIELDS:
+        fields = [f for f in LEAD_FIELDS if f in form.fields]
+        before = {f: getattr(lead, f) for f in fields}
+        for f in fields:
             setattr(lead, f, form.cleaned_data[f])
-        changes = model_changes(before, lead, LEAD_FIELDS)
+        changes = model_changes(before, lead, fields)
         if travel_form is not None:
             travel = TravelEnquiry.objects.select_for_update().filter(pk=lead.pk).first()
             travel_before = {f: getattr(travel, f) if travel else None for f in TRAVEL_FIELDS}
@@ -206,7 +213,7 @@ def update_lead(request, scoped_qs, form, travel_form=None) -> Lead:
             if long_field in changes:
                 changes[long_field] = ["(changed)", "(changed)"]
         _touch(lead)
-        lead.save(update_fields=[*LEAD_FIELDS, "last_activity_at", "updated_at"])
+        lead.save(update_fields=[*fields, "last_activity_at", "updated_at"])
         if changes:
             Activity.objects.create(
                 lead=lead, kind=Activity.Kind.EDITED, actor=request.user, data={"fields": sorted(changes)}

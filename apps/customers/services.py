@@ -139,6 +139,10 @@ def merge_customers(request, primary_id: int, duplicate_id: int, allowed_qs) -> 
 
         moved = list(Lead.objects.filter(customer=duplicate).values_list("pk", flat=True))
         Lead.objects.filter(pk__in=moved).update(customer=primary)
+        from apps.sales.models import Deal
+
+        # Includes deals committed by a close-won that held the lead lock while this merge waited.
+        moved_deals = Deal.objects.filter(customer=duplicate).update(customer=primary)
         Activity.objects.bulk_create(
             Activity(
                 lead_id=pk,
@@ -162,6 +166,7 @@ def merge_customers(request, primary_id: int, duplicate_id: int, allowed_qs) -> 
                 "merged_customer": [f"#{duplicate.pk} {duplicate.name}", None],
                 "filled_fields": [None, filled],
                 "moved_enquiries": [None, len(moved)],
+                "moved_sales": [None, moved_deals],
             },
         )
         record_event(

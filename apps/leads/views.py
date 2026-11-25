@@ -182,7 +182,17 @@ def lead_create(request):
 def _get_lead(request, pk):
     return get_object_or_404(
         leads_for(request.user).select_related(
-            "customer", "stage", "pipeline", "branch", "assigned_to", "created_by", "travel", "deal", "deal__booking"
+            "customer",
+            "stage",
+            "pipeline",
+            "branch",
+            "assigned_to",
+            "created_by",
+            "travel",
+            "deal",
+            "deal__booking",
+            "deal__closed_by",
+            "deal__cancelled_by",
         ),
         pk=pk,
     )
@@ -228,11 +238,18 @@ def lead_detail(request, pk):
 @login_required
 @require_http_methods(["GET", "POST"])
 def lead_update(request, pk):
+    """Edit rule: open enquiries — anyone in scope. Closed (won/lost) — owner/manager only, and a won
+    enquiry's money and trip fields are locked (the deal/booking is the source of truth)."""
     lead = _get_lead(request, pk)
+    if not lead.is_open and not can_reassign(request.user):
+        messages.error(request, "Closed enquiries can only be edited by an owner or manager.")
+        return redirect("leads:detail", pk=pk)
     data = request.POST if request.method == "POST" else None
     form = LeadEditForm(data, instance=lead)
     travel_form = None
-    if lead.pipeline.is_travel:
+    if lead.status == Lead.Status.WON:
+        del form.fields["expected_value"]
+    elif lead.pipeline.is_travel:
         travel_instance = getattr(lead, "travel", None) or TravelEnquiry(lead=lead)
         travel_form = TravelEnquiryForm(data, instance=travel_instance, prefix="travel")
     if request.method == "POST" and form.is_valid() and (travel_form is None or travel_form.is_valid()):
