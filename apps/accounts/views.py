@@ -1,0 +1,192 @@
+import logging
+import secrets
+
+from django.contrib import messages
+from django.contrib.auth import update_session_auth_hash
+from django.contrib.auth import views as auth_views
+from django.contrib.auth.decorators import login_required
+from django.core.paginator import Paginator
+from django.db import transaction
+from django.db.models import Q
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse_lazy
+from django.views.decorators.http import require_http_methods, require_POST
+
+from apps.audit.services import model_changes, record_event
+
+from . import throttle
+from .forms import CRMAuthenticationForm, StaffCreateForm, StaffUpdateForm
+from .models import User
+from .permissions import can_manage_staff, is_sales, owner_required, visible_branches, visible_staff
+
+logger = logging.getLogger(__name__)
+
+STAFF_FIELDS = ["first_name", "last_name", "phone", "email", "role", "is_active"]
+
+
+class CRMLoginView(auth_views.LoginView):
+    template_name = "accounts/login.html"
+    authentication_form = CRMAuthenticationForm
+    redirect_authenticated_user = True
+
+    LOCKED_MESSAGE = (
+        "Too many failed login attempts. Please wait 15 minutes, or ask the business owner to reset your password."
+    )
+
+    def post(self, request, *args, **kwargs):
+        username = request.POST.get("username", "")
+        if throttle.is_locked(username, throttle.client_ip(request)):
+            logger.warning("Login blocked by throttle")
+            # Unbound form: credentials are not checked at all while locked.
+            form = self.get_form_class()(request, initial={"username": username[:150]})
+            context = self.get_context_data(form=form, locked_message=self.LOCKED_MESSAGE)
+            return self.render_to_response(context, status=429)
+        return super().post(request, *args, **kwargs)
+
+    def form_valid(self, form):
+        throttle.register_success(form.cleaned_data["username"])
+        response = super().form_valid(form)
+        record_event(self.request, "auth.login", target=form.get_user())
+        return response
+
+    def form_invalid(self, form):
+        username = self.request.POST.get("username", "")
+        if username:
+            throttle.register_failure(username, throttle.client_ip(self.request))
+        return super().form_invalid(form)
+
+
+class CRMPasswordChangeView(auth_views.PasswordChangeView):
+    template_name = "accounts/password_change.html"
+    success_url = reverse_lazy("dashboard")
+
+    def form_valid(self, form):
+        with transaction.atomic():
+            user = form.save()
+            user.must_change_password = False
+            user.save(update_fields=["must_change_password"])
+            record_event(self.request, "auth.password_changed", target=user)
+        update_session_auth_hash(self.request, user)
+        messages.success(self.request, "Your password has been changed.")
+        return redirect(self.get_success_url())
+
+
+@login_required
+def dashboard(request):
+    # Placeholder until the owner dashboard (phase 6).
+    context = {"branches": visible_branches(request.user).filter(is_active=True)}
+    return render(request, "dashboard.html", context)
+
+
+@login_required
+def staff_list(request):
+    if is_sales(request.user):
+        return redirect("staff:detail", pk=request.user.pk)
+    qs = visible_staff(request.user).prefetch_related("branches").order_by("-is_active", "first_name", "username")
+    q = request.GET.get("q", "").strip()
+    if q:
+        qs = qs.filter(
+            Q(username__icontains=q) | Q(first_name__icontains=q) | Q(last_name__icontains=q) | Q(phone__icontains=q)
+        )
+    role = request.GET.get("role", "")
+    if role in User.Role.values:
+        qs = qs.filter(role=role)
+    page = Paginator(qs, 50).get_page(request.GET.get("page"))
+    return render(
+        request,
+        "accounts/staff_list.html",
+        {"page": page, "q": q, "role": role, "roles": User.Role.choices, "can_manage": can_manage_staff(request.user)},
+    )
+
+
+@login_required
+def staff_detail(request, pk):
+    # 404 rather than 403 so users cannot probe which staff IDs exist.
+    member = get_object_or_404(visible_staff(request.user).prefetch_related("branches"), pk=pk)
+    return render(
+        request, "accounts/staff_detail.html", {"member": member, "can_manage": can_manage_staff(request.user)}
+    )
+
+
+@owner_required
+@require_http_methods(["GET", "POST"])
+def staff_create(request):
+    form = StaffCreateForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        with transaction.atomic():
+            member = form.save()
+            record_event(
+                request,
+                "staff.created",
+                target=member,
+                changes={
+                    "role": [None, member.role],
+                    "branches": [None, sorted(b.code for b in member.branches.all())],
+                },
+            )
+        messages.success(request, f"Account for {member} created. Share the temporary password in person.")
+        return redirect("staff:detail", pk=member.pk)
+    return render(request, "accounts/staff_form.html", {"form": form, "is_new": True})
+
+
+@owner_required
+@require_http_methods(["GET", "POST"])
+def staff_update(request, pk):
+    if request.method != "POST":
+        member = get_object_or_404(User, pk=pk)
+        form = StaffUpdateForm(instance=member, acting_user=request.user)
+        return render(request, "accounts/staff_form.html", {"form": form, "member": member, "is_new": False})
+
+    with transaction.atomic():
+        # Lock owner rows and the target before validating, so two owners
+        # cannot demote each other concurrently and leave zero owners.
+        list(User.objects.select_for_update().filter(Q(role=User.Role.OWNER) | Q(pk=pk)).order_by("pk"))
+        member = get_object_or_404(User, pk=pk)
+        before = {f: getattr(member, f) for f in STAFF_FIELDS}
+        before_branches = sorted(b.code for b in member.branches.all())
+        form = StaffUpdateForm(request.POST, instance=member, acting_user=request.user)
+        if form.is_valid():
+            form.save()
+            changes = model_changes(before, member, STAFF_FIELDS)
+            after_branches = sorted(b.code for b in member.branches.all())
+            if after_branches != before_branches:
+                changes["branches"] = [before_branches, after_branches]
+            if changes:
+                action = "staff.role_changed" if "role" in changes else "staff.updated"
+                record_event(request, action, target=member, changes=changes)
+            messages.success(request, f"Account for {member} saved.")
+            return redirect("staff:detail", pk=member.pk)
+    return render(request, "accounts/staff_form.html", {"form": form, "member": member, "is_new": False})
+
+
+def _temporary_password() -> str:
+    # Avoids look-alike characters so it can be read out at a desk.
+    alphabet = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789"
+    return "-".join("".join(secrets.choice(alphabet) for _ in range(4)) for _ in range(3))
+
+
+@owner_required
+@require_POST
+def staff_reset_password(request, pk):
+    member = get_object_or_404(User, pk=pk)
+    if member.pk == request.user.pk:
+        messages.error(request, "Use “Change password” to change your own password.")
+        return redirect("staff:detail", pk=member.pk)
+    temporary = _temporary_password()
+    with transaction.atomic():
+        member.set_password(temporary)
+        member.must_change_password = True
+        member.save(update_fields=["password", "must_change_password"])
+        record_event(request, "staff.password_reset", target=member)
+    # Shown once on this response only; never stored in plain text or logged.
+    response = render(request, "accounts/staff_password_reset_done.html", {"member": member, "temporary": temporary})
+    response["Cache-Control"] = "no-store"
+    return response
+
+
+def permission_denied(request, exception=None):
+    return render(request, "errors/403.html", status=403)
+
+
+def page_not_found(request, exception=None):
+    return render(request, "errors/404.html", status=404)

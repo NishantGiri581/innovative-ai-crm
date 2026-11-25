@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}{{ member }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>{{ member }}</h1><p><span class="badge badge-{{ member.role }}">{{ member.get_role_display }}</span>
+    {% if not member.is_active %}<span class="badge badge-off">Disabled</span>{% endif %}</p></div>
+  {% if can_manage %}
+  <div class="actions">
+    <a class="btn btn-primary" href="{% url 'staff:update' member.pk %}">Edit</a>
+    {% if member.pk != user.pk %}
+    <form method="post" action="{% url 'staff:reset_password' member.pk %}">{% csrf_token %}
+      <button type="submit" class="btn btn-danger">Reset password</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+<div class="card">
+  <dl class="details">
+    <dt>Username</dt><dd>{{ member.username }}</dd>
+    <dt>Phone</dt><dd>{{ member.phone|default:"—" }}</dd>
+    <dt>Email</dt><dd>{{ member.email|default:"—" }}</dd>
+    <dt>Branches</dt><dd>{% if member.role == 'owner' %}All branches{% else %}{% for b in member.branches.all %}{{ b.name }}{% if not forloop.last %}, {% endif %}{% empty %}None{% endfor %}{% endif %}</dd>
+    <dt>Last login</dt><dd>{{ member.last_login|default:"Never" }}</dd>
+    <dt>Joined</dt><dd>{{ member.date_joined|date:"d M Y" }}</dd>
+  </dl>
+</div>
+{% endblock %}

@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: crm_ci
+          POSTGRES_PASSWORD: crm_ci_password
+          POSTGRES_DB: innovative_crm_ci
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U crm_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_NAME: innovative_crm_ci
+      DATABASE_USER: crm_ci
+      DATABASE_PASSWORD: crm_ci_password
+      DATABASE_HOST: localhost
+      DATABASE_PORT: "5432"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.11.29"
+      - name: Install pinned dependencies
+        run: uv sync --locked --python 3.12
+      - name: Generate throwaway secret key
+        run: echo "DJANGO_SECRET_KEY=$(python3 -c 'import secrets;print(secrets.token_urlsafe(50))')" >> "$GITHUB_ENV"
+      - name: Lint
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+      - name: Django system checks
+        run: uv run python manage.py check
+        env:
+          DJANGO_SETTINGS_MODULE: config.settings.dev
+      - name: Deployment checks (production settings)
+        run: uv run python manage.py check --deploy --fail-level ERROR
+        env:
+          DJANGO_SETTINGS_MODULE: config.settings.prod
+          DJANGO_ALLOWED_HOSTS: crm.example.lan
+          DJANGO_CSRF_TRUSTED_ORIGINS: https://crm.example.lan
+      - name: Migration consistency
+        run: uv run python manage.py makemigrations --check --dry-run
+        env:
+          DJANGO_SETTINGS_MODULE: config.settings.dev
+      - name: Apply migrations
+        run: uv run python manage.py migrate --noinput
+        env:
+          DJANGO_SETTINGS_MODULE: config.settings.dev
+      - name: Tests
+        run: uv run pytest

@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Not allowed{% endblock %}
+{% block body %}{% if user.is_authenticated %}{{ block.super }}{% else %}
+<main class="auth-page"><div class="auth-card"><h1>Not allowed</h1><p><a href="{% url 'accounts:login' %}">Log in</a></p></div></main>{% endif %}{% endblock %}
+{% block content %}
+<div class="card"><h1>You don’t have access to this page</h1>
+<p>Your role does not allow this action. Ask the business owner if you need access.</p>
+<a class="btn btn-secondary" href="{% url 'dashboard' %}">Back to dashboard</a></div>
+{% endblock %}

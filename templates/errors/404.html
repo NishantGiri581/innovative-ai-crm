@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Not found{% endblock %}
+{% block body %}{% if user.is_authenticated %}{{ block.super }}{% else %}
+<main class="auth-page"><div class="auth-card"><h1>Page not found</h1><p><a href="{% url 'accounts:login' %}">Log in</a></p></div></main>{% endif %}{% endblock %}
+{% block content %}
+<div class="card"><h1>Page not found</h1>
+<p>This page does not exist, or it belongs to a record you cannot access.</p>
+<a class="btn btn-secondary" href="{% url 'dashboard' %}">Back to dashboard</a></div>
+{% endblock %}

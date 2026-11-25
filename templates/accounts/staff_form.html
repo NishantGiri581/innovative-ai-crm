@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}{% if is_new %}Add staff{% else %}Edit {{ member }}{% endif %}{% endblock %}
+{% block content %}
+<div class="page-head"><div>
+  <h1>{% if is_new %}Add staff{% else %}Edit {{ member }}{% endif %}</h1>
+  <p>Owner: whole business. Manager: assigned branches. Sales Staff: their own enquiries.</p>
+</div></div>
+<div class="card form">
+  <form method="post" novalidate>
+    {% csrf_token %}
+    {% include "partials/form_fields.html" %}
+    <div class="actions">
+      <button type="submit" class="btn btn-primary">{% if is_new %}Create account{% else %}Save changes{% endif %}</button>
+      <a class="btn btn-secondary" href="{% if is_new %}{% url 'staff:list' %}{% else %}{% url 'staff:detail' member.pk %}{% endif %}">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

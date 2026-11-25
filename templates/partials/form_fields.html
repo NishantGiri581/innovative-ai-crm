@@ -1,0 +1,27 @@
+{% if form.non_field_errors %}
+<ul class="errorlist nonfield" role="alert">{% for e in form.non_field_errors %}<li>{{ e }}</li>{% endfor %}</ul>
+{% endif %}
+{% for field in form.hidden_fields %}{{ field }}{% endfor %}
+{% for field in form.visible_fields %}
+  {% if field.widget_type == 'checkbox' %}
+  <div class="field check">
+    <label for="{{ field.id_for_label }}">{{ field }} {{ field.label }}</label>
+    {% if field.help_text %}<span class="helptext" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</span>{% endif %}
+    {{ field.errors }}
+  </div>
+  {% elif field.widget_type == 'checkboxselectmultiple' %}
+  <fieldset class="field checkbox-list" {% if field.help_text %}aria-describedby="{{ field.auto_id }}_helptext"{% endif %}>
+    <legend>{{ field.label }}{% if field.field.required %} <span class="required-mark" aria-hidden="true">*</span>{% endif %}</legend>
+    {{ field }}
+    {% if field.help_text %}<span class="helptext" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</span>{% endif %}
+    {{ field.errors }}
+  </fieldset>
+  {% else %}
+  <div class="field">
+    <label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} <span class="required-mark" aria-hidden="true">*</span>{% endif %}</label>
+    {{ field }}
+    {% if field.help_text %}<span class="helptext" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</span>{% endif %}
+    {{ field.errors }}
+  </div>
+  {% endif %}
+{% endfor %}

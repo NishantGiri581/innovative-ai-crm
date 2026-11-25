@@ -1,0 +1,57 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Innovative Ai CRM{% endblock %} · Innovative Ai CRM</title>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <link rel="icon" href="{% static 'img/favicon.svg' %}" type="image/svg+xml">
+</head>
+<body>
+{% block body %}
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="layout">
+  <aside class="sidebar" aria-label="Main navigation">
+    <a class="brand" href="{% url 'dashboard' %}">
+      <span class="brand-mark" aria-hidden="true">iAi</span>
+      <span class="brand-name">Innovative Ai CRM<small>Sales &amp; follow-ups</small></span>
+    </a>
+    {% with url_name=request.resolver_match.view_name|default:'' %}
+    <nav class="nav">
+      <div class="nav-section">Work</div>
+      <a href="{% url 'dashboard' %}" {% if url_name == 'dashboard' %}aria-current="page"{% endif %}>Dashboard</a>
+      <div class="nav-section">Team</div>
+      {% if user.role != 'sales' %}
+      <a href="{% url 'staff:list' %}" {% if url_name|slice:':6' == 'staff:' %}aria-current="page"{% endif %}>Staff</a>
+      {% else %}
+      <a href="{% url 'staff:detail' user.pk %}" {% if url_name|slice:':6' == 'staff:' %}aria-current="page"{% endif %}>My account</a>
+      {% endif %}
+      <a href="{% url 'organizations:branch_list' %}" {% if 'branch' in url_name %}aria-current="page"{% endif %}>Branches</a>
+      {% if user.role == 'owner' %}
+      <div class="nav-section">Owner</div>
+      <a href="{% url 'organizations:business' %}" {% if url_name == 'organizations:business' %}aria-current="page"{% endif %}>Business settings</a>
+      <a href="{% url 'audit:list' %}" {% if url_name|slice:':6' == 'audit:' %}aria-current="page"{% endif %}>Audit history</a>
+      {% endif %}
+    </nav>
+    {% endwith %}
+  </aside>
+  <div class="main">
+    <header class="topbar">
+      <span class="business">{{ current_business.name|default:"Innovative Ai CRM" }}</span>
+      <div class="userbox">
+        <span>{{ user }} <span class="badge badge-{{ user.role }}">{{ user.get_role_display }}</span></span>
+        <a href="{% url 'accounts:password_change' %}">Change password</a>
+        <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}
+          <button type="submit" class="btn-link">Log out</button>
+        </form>
+      </div>
+    </header>
+    <main id="main" class="content" tabindex="-1">
+      {% include "partials/messages.html" %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+{% endblock %}
+</body>
+</html>

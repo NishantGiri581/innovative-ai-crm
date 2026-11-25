@@ -1,0 +1,14 @@
+from django.urls import include, path
+
+from apps.accounts.views import dashboard
+
+urlpatterns = [
+    path("", dashboard, name="dashboard"),
+    path("accounts/", include("apps.accounts.urls")),
+    path("staff/", include("apps.accounts.staff_urls")),
+    path("settings/", include("apps.organizations.urls")),
+    path("audit/", include("apps.audit.urls")),
+]
+
+handler403 = "apps.accounts.views.permission_denied"
+handler404 = "apps.accounts.views.page_not_found"
