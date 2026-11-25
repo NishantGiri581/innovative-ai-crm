@@ -56,6 +56,21 @@ Same laptop and method: 50,000 customers + 50,000 Tour & Travel enquiries (with 
 Remaining sequential scans are on tiny tables (users, branches). Page-level query counts are
 bounded by tests: customer list ≤ 12 per role, enquiry list/board ≤ 20, enquiry detail ≤ 25.
 
+### 2026-11-25 — Phase 4: follow-ups
+
+50,000 enquiries with one pending follow-up each (due ±20 days) plus 50,000 completed ones, same laptop,
+rolled back. `EXPLAIN ANALYZE` execution times for a page of 25; counts are wall time for the single
+aggregate (4 buckets):
+
+| Query | Owner | Manager (1 of 10 branches) | Sales (1 of 100) |
+|---|---|---|---|
+| Bucket counts | 15.7 ms (was 20.0 before narrowing the base filter) | 5.4 ms | 4.3 ms |
+| Due today list | 0.88 ms | 11.2 ms | 0.26 ms |
+| Overdue list | 0.99 ms | 2.7 ms | 0.32 ms |
+
+The owner count is dominated by genuinely overdue rows (~20 days of backlog in the synthetic data).
+Query counts bounded by tests: dashboard and follow-up list ≤ 15 queries.
+
 ## Load testing
 
 Not started. Planned for phase 8 with k6 at 50 / 100 / 250 / 500 / 1,000 virtual users on an

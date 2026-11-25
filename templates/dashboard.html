@@ -4,26 +4,29 @@
 <div class="page-head">
   <div>
     <h1>Welcome, {{ user.first_name|default:user.username }}</h1>
-    <p>You are signed in as <strong>{{ user.get_role_display }}</strong>.</p>
+    <p>{% if user.role == 'owner' %}Whole business{% elif user.role == 'manager' %}Your branches: {% for b in branches %}{{ b.name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% else %}Your enquiries{% endif %}</p>
   </div>
+  <div class="actions"><a class="btn btn-primary" href="{% url 'customers:list' %}">Find or add customer</a></div>
 </div>
-<div class="grid grid-3">
-  <div class="card stat">
-    <div class="value">{{ branches|length }}</div>
-    <div class="label">{% if user.role == 'owner' %}Active branches{% else %}Your branches{% endif %}</div>
-  </div>
-  <div class="card">
-    <h2>Your access</h2>
-    {% if user.role == 'owner' %}
-      <p>You can see every branch, manage staff and roles, and view the audit history.</p>
-    {% elif user.role == 'manager' %}
-      <p>You can see records in: {% for b in branches %}{{ b.name }}{% if not forloop.last %}, {% endif %}{% empty %}no branches yet{% endfor %}.</p>
-    {% else %}
-      <p>You can see the enquiries and follow-ups assigned to you.</p>
-    {% endif %}
-  </div>
+<div class="grid grid-4">
+  <a class="card stat stat-link {% if counts.overdue %}stat-alert{% endif %}" href="{% url 'followups:list' %}?tab=overdue"><div class="value">{{ counts.overdue }}</div><div class="label">Overdue follow-ups</div></a>
+  <a class="card stat stat-link" href="{% url 'followups:list' %}?tab=today"><div class="value">{{ counts.today }}</div><div class="label">Due today</div></a>
+  <a class="card stat stat-link" href="{% url 'followups:list' %}?tab=done"><div class="value">{{ counts.done }}</div><div class="label">Done today</div></a>
+  <a class="card stat stat-link" href="{% url 'leads:list' %}"><div class="value">{{ open_leads }}</div><div class="label">Open enquiries</div></a>
 </div>
-<div class="card">
-  <p class="muted">Customers, enquiries, follow-ups and sales reports will appear here as they are added.</p>
+<div class="grid grid-2 stack-top">
+  <section class="card table-wrap" aria-labelledby="h-overdue">
+    <div class="card-head"><h2 id="h-overdue">Overdue</h2><a href="{% url 'followups:list' %}?tab=overdue">View all</a></div>
+    <table class="data"><tbody>
+      {% for f in overdue %}{% include "followups/_row.html" %}{% empty %}<tr><td class="empty">Nothing overdue.</td></tr>{% endfor %}
+    </tbody></table>
+  </section>
+  <section class="card table-wrap" aria-labelledby="h-today">
+    <div class="card-head"><h2 id="h-today">Due today</h2><a href="{% url 'followups:list' %}?tab=today">View all</a></div>
+    <table class="data"><tbody>
+      {% for f in today %}{% include "followups/_row.html" %}{% empty %}<tr><td class="empty">No follow-ups due today.</td></tr>{% endfor %}
+    </tbody></table>
+  </section>
 </div>
+{% if user.role == 'owner' %}<p class="muted">Sales totals, conversion and branch reports arrive with the owner dashboard.</p>{% endif %}
 {% endblock %}

@@ -28,6 +28,10 @@
     {% include "partials/form_fields.html" with form=travel_form %}
   </div>
   {% endif %}
+  <div class="card">
+    <h2>Next follow-up</h2>
+    {% include "partials/form_fields.html" with form=followup_form %}
+  </div>
   <div class="actions form-actions">
     <button type="submit" class="btn btn-primary">Create enquiry</button>
     <a class="btn btn-secondary" href="{% url 'customers:detail' customer.pk %}">Cancel</a>

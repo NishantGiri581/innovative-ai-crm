@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Follow-ups{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Follow-ups</h1><p>Call or message customers, record what happened, and set the next follow-up.</p></div></div>
+<nav class="tabs" aria-label="Follow-up lists">
+  {% for key, label, count in tabs %}
+  <a href="?tab={{ key }}{% if branch_id %}&amp;branch={{ branch_id }}{% endif %}{% if assignee_id %}&amp;assigned={{ assignee_id }}{% endif %}" {% if key == tab %}aria-current="page"{% endif %} class="tab-{{ key }}">{{ label }} <span class="count">{{ count }}</span></a>
+  {% endfor %}
+</nav>
+{% if branches|length > 1 or staff %}
+<form class="filters" method="get">
+  <input type="hidden" name="tab" value="{{ tab }}">
+  {% if branches|length > 1 %}
+  <div class="field"><label for="branch">Branch</label><select id="branch" name="branch"><option value="">All</option>
+    {% for b in branches %}<option value="{{ b.pk }}" {% if b.pk|stringformat:'s' == branch_id %}selected{% endif %}>{{ b.name }}</option>{% endfor %}</select></div>
+  {% endif %}
+  {% if staff %}
+  <div class="field"><label for="assigned">Staff</label><select id="assigned" name="assigned"><option value="">Everyone</option>
+    {% for s in staff %}<option value="{{ s.pk }}" {% if s.pk|stringformat:'s' == assignee_id %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></div>
+  {% endif %}
+  <button class="btn btn-secondary" type="submit">Filter</button>
+</form>
+{% endif %}
+<div class="card table-wrap">
+  <table class="data">
+    <thead><tr><th scope="col">{% if tab == 'done' %}Done{% else %}Due{% endif %}</th><th scope="col">Customer</th><th scope="col">Enquiry</th><th scope="col">How</th>{% if staff %}<th scope="col">Staff</th>{% endif %}<th scope="col"><span class="sr-only">Action</span></th></tr></thead>
+    <tbody>
+    {% for f in page %}{% include "followups/_row.html" with show_assignee=staff %}
+    {% empty %}<tr><td colspan="6" class="empty">{% if tab == 'overdue' %}Nothing overdue. Well done!{% elif tab == 'today' %}No follow-ups due today.{% else %}Nothing here.{% endif %}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% include "partials/pagination.html" %}
+{% endblock %}

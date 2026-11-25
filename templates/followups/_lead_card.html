@@ -1,0 +1,36 @@
+{% load followups_tags %}
+<div class="card" id="followup">
+  <h2>Follow-up</h2>
+  {% if pending_followup %}
+    <p><span class="due {{ pending_followup.due_at|due_class }}">{{ pending_followup.due_at|due_label }}</span>
+      · {{ pending_followup.get_channel_display }} · {{ pending_followup.assigned_to }}
+      {% if pending_followup.purpose %}<br><span class="muted">{{ pending_followup.purpose }}</span>{% endif %}</p>
+  {% elif lead.is_open %}
+    <p class="muted">No follow-up scheduled. Every open enquiry should have a next step.</p>
+  {% endif %}
+
+  <h3 class="stack-top">Record a call / contact</h3>
+  <form method="post" action="{% url 'followups:contact' lead.pk %}" novalidate>
+    {% csrf_token %}
+    {% include "partials/form_fields.html" with form=contact_form %}
+    <button type="submit" class="btn btn-primary">Save{% if pending_followup %} &amp; complete follow-up{% endif %}</button>
+  </form>
+
+  {% if schedule_form %}
+  <details class="stack-top">
+    <summary>{% if pending_followup %}Reschedule follow-up{% else %}Schedule a follow-up only{% endif %}</summary>
+    <form method="post" action="{% url 'followups:schedule' lead.pk %}" novalidate class="stack-top">
+      {% csrf_token %}
+      {% include "partials/form_fields.html" with form=schedule_form %}
+      <div class="actions">
+        <button type="submit" class="btn btn-secondary">{% if pending_followup %}Reschedule{% else %}Schedule{% endif %}</button>
+      </div>
+    </form>
+    {% if pending_followup %}
+    <form method="post" action="{% url 'followups:cancel' lead.pk %}" class="stack-top">{% csrf_token %}
+      <button type="submit" class="btn btn-danger">Cancel follow-up</button>
+    </form>
+    {% endif %}
+  </details>
+  {% endif %}
+</div>

@@ -12,6 +12,8 @@ from django.views.decorators.http import require_http_methods, require_POST
 from apps.accounts.assignment import can_reassign
 from apps.accounts.permissions import assignable_staff, is_sales, visible_branches
 from apps.customers.selectors import customers_for
+from apps.followups.forms import ContactForm, OptionalScheduleForm, ScheduleForm
+from apps.followups.selectors import pending_for_lead
 from apps.travel.forms import QuoteForm, TravelEnquiryForm
 from apps.travel.models import TravelEnquiry
 
@@ -111,7 +113,7 @@ def _lead_forms(pipeline, request, *, user, customer):
     initial = None if data else {"creation_token": uuid.uuid4()}
     form = LeadForm(data, user=user, customer=customer, initial=initial)
     travel_form = TravelEnquiryForm(data, prefix="travel") if pipeline.is_travel else None
-    return form, travel_form
+    return form, travel_form, OptionalScheduleForm(data, prefix="fu")
 
 
 @never_cache
@@ -124,7 +126,7 @@ def lead_create(request):
         return redirect("customers:list")
     customer = get_object_or_404(customers_for(request.user), pk=customer_id)
     pipeline = _pipeline_from_request(request)
-    form, travel_form = _lead_forms(pipeline, request, user=request.user, customer=customer)
+    form, travel_form, followup_form = _lead_forms(pipeline, request, user=request.user, customer=customer)
 
     if request.method == "POST":
         already = services.find_by_token(request.user, request.POST.get("creation_token"))
@@ -141,10 +143,15 @@ def lead_create(request):
             form.is_valid()
             if travel_form is not None:
                 travel_form.is_valid()
-        elif form.is_valid() and (travel_form is None or travel_form.is_valid()):
+        elif all(f.is_valid() for f in (form, travel_form, followup_form) if f is not None):
             try:
                 lead, created = services.create_lead(
-                    request, form, customer=customer, pipeline=pipeline, travel_form=travel_form
+                    request,
+                    form,
+                    customer=customer,
+                    pipeline=pipeline,
+                    travel_form=travel_form,
+                    followup=followup_form.cleaned_data,
                 )
             except services.LeadActionError as exc:
                 messages.error(request, str(exc))
@@ -156,6 +163,7 @@ def lead_create(request):
     context = {
         "form": form,
         "travel_form": travel_form,
+        "followup_form": followup_form,
         "customer": customer,
         "pipeline": pipeline,
         "pipelines": active_pipelines(),
@@ -177,6 +185,7 @@ def lead_detail(request, pk):
     lead = _get_lead(request, pk)
     travel = getattr(lead, "travel", None) if lead.pipeline.is_travel else None
     activities = lead.activities.select_related("actor")[:50]
+    pending_followup = pending_for_lead(lead)
     context = {
         "lead": lead,
         "travel": travel,
@@ -196,6 +205,9 @@ def lead_detail(request, pk):
         if travel and lead.is_open
         else None,
         "stages": list(lead.pipeline.stages.filter(is_active=True)),
+        "pending_followup": pending_followup,
+        "schedule_form": ScheduleForm() if lead.is_open else None,
+        "contact_form": ContactForm(allow_next=lead.is_open, pending=pending_followup),
     }
     return render(request, "leads/lead_detail.html", context)
 

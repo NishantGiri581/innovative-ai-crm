@@ -39,6 +39,8 @@
       {% endif %}
     </div>
 
+    {% include "followups/_lead_card.html" %}
+
     {% if travel is not None or lead.pipeline.is_travel %}
     <div class="card">
       <h2>Trip details</h2>
@@ -96,6 +98,8 @@
         {% elif a.kind == 'quote' %}<div>{{ a.data.currency }} {{ a.data.amount }} shared on {{ a.data.shared_on }}{% if a.data.stage %} · moved to <strong>{{ a.data.stage }}</strong>{% endif %}</div>
         {% elif a.kind == 'assigned' %}<div>{% for k, v in a.data.items %}{{ k|cut:"_" }}: <strong>{{ v }}</strong>{% if not forloop.last %} · {% endif %}{% endfor %}</div>
         {% elif a.kind == 'edited' %}<div class="muted">Changed: {{ a.data.fields|join:", " }}</div>
+        {% elif a.kind == 'contact' %}<div>{{ a.data.channel|title }} · <strong>{{ a.data.outcome|cut:"_"|title }}</strong></div>
+        {% elif a.kind == 'followup_set' %}<div>Next: <strong>{{ a.data.due }}</strong> · {{ a.data.channel }}{% if a.data.rescheduled_from %} <span class="muted">(was {{ a.data.rescheduled_from }})</span>{% endif %}</div>
         {% elif a.kind == 'created' %}<div class="muted">Source: {{ a.data.source }} · Stage: {{ a.data.stage }}</div>{% endif %}
         {% if a.body %}<div class="prewrap">{{ a.body }}</div>{% endif %}
       </li>

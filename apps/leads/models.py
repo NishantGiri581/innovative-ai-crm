@@ -131,6 +131,9 @@ class Activity(models.Model):
         ASSIGNED = "assigned", "Reassigned"
         EDITED = "edited", "Details edited"
         QUOTE = "quote", "Quote shared"
+        CONTACT = "contact", "Customer contacted"
+        FOLLOWUP_SET = "followup_set", "Follow-up scheduled"
+        FOLLOWUP_CANCELLED = "followup_cancelled", "Follow-up cancelled"
 
     lead = models.ForeignKey(Lead, on_delete=models.CASCADE, related_name="activities")
     kind = models.CharField(max_length=20, choices=Kind.choices)

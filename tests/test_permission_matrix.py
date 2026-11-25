@@ -64,6 +64,7 @@ def test_permission_matrix(client, org, name, url_fn, method, expected, role_ind
         "leads:list",
         "leads:board",
         "leads:pipelines",
+        "followups:list",
     ],
 )
 def test_anonymous_users_are_sent_to_login(client, url):

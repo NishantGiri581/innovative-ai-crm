@@ -110,7 +110,9 @@ def find_by_token(user, token) -> Lead | None:
     return Lead.objects.filter(creation_token=token, created_by=user).first()
 
 
-def create_lead(request, form, *, customer, pipeline, travel_form=None) -> tuple[Lead, bool]:
+def create_lead(request, form, *, customer, pipeline, travel_form=None, followup=None) -> tuple[Lead, bool]:
+    """Create an enquiry (+ travel details, + optional first follow-up given as a dict of
+    ``due_at``/``channel``/``purpose``) in one transaction."""
     actor = request.user
     token = form.cleaned_data.get("creation_token")
     existing = find_by_token(actor, token)
@@ -142,6 +144,10 @@ def create_lead(request, form, *, customer, pipeline, travel_form=None) -> tuple
                 body=lead.requirement,
                 data={"source": lead.get_source_display(), "stage": lead.stage.name},
             )
+            if followup and followup.get("due_at"):
+                from apps.followups.services import schedule_in_transaction
+
+                schedule_in_transaction(request, lead, **followup)
             record_event(
                 request,
                 "lead.created",
@@ -265,6 +271,9 @@ def reassign_lead(request, scoped_qs, lead_id: int, *, branch, assigned_to) -> L
             return lead
         _touch(lead)
         lead.save(update_fields=["branch", "assigned_to", "last_activity_at", "updated_at"])
+        from apps.followups.services import sync_pending_assignment
+
+        sync_pending_assignment(lead)
         Activity.objects.create(
             lead=lead,
             kind=Activity.Kind.ASSIGNED,

@@ -300,3 +300,50 @@ Phase 4 — Follow-ups: due today / overdue lists, completion with notes, next f
   `sha256sum -c` passed, artifact `innovative-ai-crm-0.3.0` (12.1 MB) uploaded. No tag pushed, no release created.
 - Still unverified: tag-triggered draft release (needs an approved tag), offline install on Ubuntu, browser smoke test.
 - Cost: GitHub Actions minutes on the free private-repo allowance; no billing configured.
+
+---
+
+## Phase 4 — Follow-ups
+
+**Date:** 2026-11-25
+**Status:** Implemented and tested locally; pushed to GitHub (CI result below). Tag `v0.3.0` deferred by the user.
+
+### Approvals
+
+User (2026-11-25): "phase 4 start karo, tag baad mein". No new packages, services or network.
+
+### Completed
+
+- `apps/followups`: `FollowUp` model (one pending per enquiry, DB-enforced), buckets overdue / due today / next 7 days /
+  done today in local time, scoped list with tabs and branch/staff filters, schedule/reschedule, cancel,
+  **record call/contact** (channel, outcome, notes) that completes the pending follow-up and sets the next one,
+  double-submit/stale guard (`pending_id`), closed enquiries cannot get new follow-ups.
+- Enquiry create page: optional first follow-up (travel requirement "next follow-up" covered).
+- Reassigning an enquiry moves its pending follow-up to the new branch/assignee.
+- Dashboard is now a work queue for every role (overdue, due today, done today, open enquiries + top lists).
+- New `Activity` kinds: contact, follow-up scheduled, follow-up cancelled (timeline rendering).
+
+### Migrations
+
+`leads.0004_alter_activity_kind` (choices only), `followups.0001_initial`.
+
+### Test results
+
+- `pytest`: **283 passed** (+29: buckets/day boundaries, due labels, scope of list/filters/actions, reschedule,
+  contact + next, double submit with and without a pending follow-up, invalid/garbage dates, outcome required,
+  cancel, DB uniqueness, closed enquiries, reassignment sync, travel enquiry with next follow-up, dashboard scope,
+  query-count bounds, lead page card). Lint, checks, migrations: pass.
+- Live smoke (owner): dashboard and all four follow-up tabs → 200.
+
+### Benchmark (query plans only, dev laptop)
+
+See `docs/performance.md` (phase 4): lists 0.26–11.2 ms, counts 4.3–15.7 ms at 50k enquiries / 100k follow-ups.
+
+### Travel milestone progress
+
+Done: next follow-up on travel enquiries, due today/overdue views. Next: Confirm Booking, payments, cancellation (phase 5).
+
+### Next step
+
+Phase 5 — Close Won/Lost with atomic deal + audit and DB-enforced single deal per enquiry; travel Confirm Booking,
+manual payments with pending balance, booking cancellation with preserved history; closing cancels the pending follow-up.

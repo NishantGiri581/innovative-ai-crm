@@ -1,6 +1,6 @@
 # Architecture — Innovative Ai CRM
 
-Status: Phase 3 (enquiries, pipelines, Tour & Travel enquiry details). This document grows with each phase.
+Status: Phase 4 (follow-ups). This document grows with each phase.
 
 ## Deployment model
 
@@ -34,6 +34,7 @@ apps/accounts      User (role + branches), login throttle, permissions, staff ma
 apps/audit         AuditEvent model + record_event() service + owner audit page
 apps/customers     Customer, phone normalization, scoped selectors, services (create/update/merge)
 apps/leads         Pipeline + Stage (industry presets), Lead (enquiry), Activity timeline, owner pipeline settings
+apps/followups     FollowUp (one pending per enquiry), overdue/today/upcoming buckets, contact logging
 apps/travel        TravelEnquiry (linked 1:1 to a travel lead), quote recording; bookings/payments from phase 5
 templates/         base layout, partials, per-feature pages
 static/            local CSS and favicon only
@@ -62,6 +63,7 @@ All rules live in `apps/accounts/permissions.py`. Views never filter by role by 
 | Enquiries: reassign branch/staff | yes | within own branches/staff | – (404) |
 | Travel: trip details, record quote | all | own branches | own enquiries |
 | Pipelines: enable presets, edit stages, default | yes | – (403) | – (403) |
+| Follow-ups: lists, counts, schedule, record contact, cancel | all | own branches | own enquiries |
 | Audit history | all | – (403) | – (403) |
 
 Rules:
@@ -133,6 +135,26 @@ Tested by `tests/test_permission_matrix.py` (51 role×page cases), `tests/test_b
   block each other). Open stages must have unique order numbers below the Won/Lost stages; Won/Lost
   positions are fixed. Creating an enquiry share-locks the customer and refuses merged customers.
 
+## Follow-ups (phase 4)
+
+- `FollowUp`: enquiry, due time, channel (call, WhatsApp, visit, meeting, email, other), purpose,
+  status (pending / done / cancelled), outcome and notes when completed. **At most one pending
+  follow-up per enquiry** (partial unique constraint) — scheduling again reschedules it.
+- `branch` and `assigned_to` mirror the enquiry so lists and counts use indexed scoping
+  (`scope_records`); they move with the enquiry on reassignment (pending only — history stays).
+- Buckets (local time zone): **overdue** = pending, due before today; **today** = pending, due
+  today; **upcoming** = next 7 days; **done** = completed today. One aggregate query gives all
+  four counts (dashboard + tab badges).
+- **Record a call / contact** (lead page): channel + outcome + notes, completes the pending
+  follow-up and optionally schedules the next one in the same transaction. The form carries the
+  pending follow-up id it was rendered with; a repeat or stale submit is refused, so a double click
+  cannot complete the follow-up the first click created.
+- New enquiries can get their first follow-up on the create page (used by the travel flow).
+- Due times: not in the past (5-minute grace), at most one year ahead. Closed enquiries cannot get
+  new follow-ups (contacts can still be logged); closing an enquiry (phase 5) cancels its pending one.
+- Dashboard (all roles) is now a work queue: overdue / due today / done today / open enquiries,
+  with the first 8 overdue and today items.
+
 ## Tour & Travel preset
 
 - Stages: New Enquiry → Requirements Collected → Quote Shared → Follow-up → **Booking Confirmed**
@@ -182,7 +204,7 @@ Phase 2: `customer.created`, `customer.updated`, `customer.reassigned`, `custome
 (long text fields such as notes are recorded as “changed”, not copied).
 Phase 3: `lead.created`, `lead.updated`, `lead.reassigned`, `travel.quote_recorded`, `pipeline.enabled`,
 `pipeline.updated`, `pipeline.default_changed`, `pipeline.stage_added`, `pipeline.stage_updated`.
-Stage moves and notes go to the enquiry timeline (`Activity`), not the audit log.
+Stage moves, notes, contacts and follow-up changes go to the enquiry timeline (`Activity`), not the audit log.
 
 ### Accepted low-sensitivity disclosures (reviewed at the phase 3 boundary)
 

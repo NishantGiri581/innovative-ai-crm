@@ -75,8 +75,23 @@ class CRMPasswordChangeView(auth_views.PasswordChangeView):
 
 @login_required
 def dashboard(request):
-    # Placeholder until the owner dashboard (phase 6).
-    context = {"branches": visible_branches(request.user).filter(is_active=True)}
+    """Work-queue dashboard: today's and overdue follow-ups for the user's scope.
+
+    The owner analytics dashboard (filters, conversion, sales totals) arrives in phase 6.
+    """
+    from apps.followups.selectors import bucket_counts, bucket_filter, followups_for
+    from apps.leads.selectors import leads_for
+
+    user = request.user
+    scoped = followups_for(user)
+    related = ("lead__customer", "lead__stage", "lead__travel", "lead__pipeline", "assigned_to")
+    context = {
+        "branches": visible_branches(user).filter(is_active=True),
+        "counts": bucket_counts(scoped),
+        "open_leads": leads_for(user).filter(status="open").count(),
+        "overdue": scoped.filter(bucket_filter("overdue")).select_related(*related).order_by("due_at")[:8],
+        "today": scoped.filter(bucket_filter("today")).select_related(*related).order_by("due_at")[:8],
+    }
     return render(request, "dashboard.html", context)
 
 

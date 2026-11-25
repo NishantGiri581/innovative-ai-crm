@@ -234,3 +234,17 @@ details summary { cursor: pointer; font-weight: 600; color: var(--brand-primary)
 td.row-form { padding: .4rem .75rem; }
 input.narrow { width: 80px; }
 @media (max-width: 860px) { .stage-row { grid-template-columns: 1fr 1fr; } }
+
+/* ---------- Phase 4: follow-ups ---------- */
+.grid-4 { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.stat-link { text-decoration: none; color: inherit; display: block; }
+.stat-link:hover { border-color: var(--brand-primary); }
+.stat-alert { border-left: 4px solid var(--danger); }
+.stat-alert .value { color: var(--danger); }
+.due { display: inline-block; padding: .1rem .5rem; border-radius: 4px; font-weight: 600; font-size: .85rem; }
+.due-overdue { background: var(--danger-bg); color: var(--danger); }
+.due-today { background: var(--warning-bg); color: var(--warning); }
+.due-later { background: var(--brand-primary-light); color: var(--brand-primary-dark); }
+.tabs .count { display: inline-block; min-width: 1.4rem; text-align: center; border-radius: 999px; background: rgba(0,0,0,.08); font-size: .8rem; margin-left: .25rem; }
+.tabs a.tab-overdue .count { background: var(--danger-bg); color: var(--danger); }
+.tabs a[aria-current="page"] .count { background: rgba(255,255,255,.25); color: #fff; }
