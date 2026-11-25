@@ -1,20 +1,17 @@
-"""Write THIRD_PARTY_NOTICES.md for the runtime dependencies of a release.
+"""Write THIRD_PARTY_NOTICES.md from the wheels actually bundled in a release.
 
-Only packages pinned in the locked runtime requirements file are listed (dev tools are excluded):
-    uv run python ops/scripts/third_party_notices.py requirements.txt OUT
+Reads each wheel's METADATA, so the list matches exactly what ships (no dev tools,
+no platform-specific packages that are not bundled):
+    python3 ops/scripts/third_party_notices.py WHEELS_DIR OUT
 """
 
-import re
 import sys
-from importlib.metadata import distributions
+import zipfile
+from email.parser import Parser
+from pathlib import Path
 
 
-def _norm(name: str) -> str:
-    return re.sub(r"[-_.]+", "-", name).lower()
-
-
-def license_of(dist) -> str:
-    meta = dist.metadata
+def license_of(meta) -> str:
     expr = meta.get("License-Expression")
     if expr:
         return expr
@@ -25,24 +22,19 @@ def license_of(dist) -> str:
     return text[0][:80] if text else "UNKNOWN — check upstream"
 
 
-def runtime_names(requirements_path: str) -> set[str]:
-    names = set()
-    with open(requirements_path, encoding="utf-8") as fh:
-        for line in fh:
-            m = re.match(r"^([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]*\])?==", line.strip())
-            if m:
-                names.add(_norm(m.group(1)))
-    return names
+def wheel_metadata(path: Path):
+    with zipfile.ZipFile(path) as zf:
+        name = next(n for n in zf.namelist() if n.endswith(".dist-info/METADATA"))
+        return Parser().parsestr(zf.read(name).decode("utf-8"))
 
 
-def main(requirements_path: str, out_path: str) -> None:
-    wanted = runtime_names(requirements_path)
+def main(wheels_dir: str, out_path: str) -> None:
     rows = sorted(
-        {(d.metadata["Name"], d.version, license_of(d)) for d in distributions() if _norm(d.metadata["Name"]) in wanted}
+        {(m["Name"], m["Version"], license_of(m)) for m in map(wheel_metadata, Path(wheels_dir).glob("*.whl"))},
+        key=lambda r: r[0].lower(),
     )
-    missing = wanted - {_norm(r[0]) for r in rows}
-    if missing:
-        raise SystemExit(f"Not installed, cannot read licence metadata: {sorted(missing)}")
+    if not rows:
+        raise SystemExit(f"No wheels found in {wheels_dir}")
     lines = [
         "# Third-party notices — Innovative Ai CRM",
         "",
