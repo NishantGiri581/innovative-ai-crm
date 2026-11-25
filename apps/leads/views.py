@@ -14,6 +14,8 @@ from apps.accounts.permissions import assignable_staff, is_sales, visible_branch
 from apps.customers.selectors import customers_for
 from apps.followups.forms import ContactForm, OptionalScheduleForm, ScheduleForm
 from apps.followups.selectors import pending_for_lead
+from apps.sales.forms import CloseLostForm
+from apps.sales.views import deal_context
 from apps.travel.forms import QuoteForm, TravelEnquiryForm
 from apps.travel.models import TravelEnquiry
 
@@ -180,7 +182,7 @@ def lead_create(request):
 def _get_lead(request, pk):
     return get_object_or_404(
         leads_for(request.user).select_related(
-            "customer", "stage", "pipeline", "branch", "assigned_to", "created_by", "travel"
+            "customer", "stage", "pipeline", "branch", "assigned_to", "created_by", "travel", "deal", "deal__booking"
         ),
         pk=pk,
     )
@@ -214,6 +216,10 @@ def lead_detail(request, pk):
         "pending_followup": pending_followup,
         "schedule_form": ScheduleForm(lead=lead) if lead.is_open else None,
         "contact_form": ContactForm(allow_next=lead.is_open, pending=pending_followup, lead=lead),
+        "lost_form": CloseLostForm(lead=lead) if lead.is_open else None,
+        "can_manage": can_reassign(request.user),
+        "booking": getattr(getattr(lead, "deal", None), "booking", None) if lead.pipeline.is_travel else None,
+        **deal_context(request, lead),
     }
     return render(request, "leads/lead_detail.html", context)
 

@@ -1,0 +1,112 @@
+{% load sales_tags %}
+{% if lead.is_open %}
+<div class="card" id="close">
+  <h2>Close this enquiry</h2>
+  <div class="actions">
+    {% if lead.pipeline.is_travel %}
+      <a class="btn btn-primary" href="{% url 'travel:confirm_booking' lead.pk %}">Confirm booking</a>
+    {% else %}
+      <a class="btn btn-primary" href="{% url 'sales:close_won' lead.pk %}">Close as won (sale)</a>
+    {% endif %}
+  </div>
+  <details class="stack-top">
+    <summary>Close as lost</summary>
+    <form method="post" action="{% url 'sales:close_lost' lead.pk %}" novalidate class="stack-top">
+      {% csrf_token %}
+      {% include "partials/form_fields.html" with form=lost_form %}
+      <button type="submit" class="btn btn-danger">Close as lost</button>
+    </form>
+  </details>
+</div>
+{% elif lead.status == 'lost' %}
+<div class="card">
+  <h2>Closed — lost</h2>
+  <p class="muted">Closed {{ lead.closed_at|date:"d M Y H:i" }}.</p>
+  {% if can_manage %}
+  <form method="post" action="{% url 'sales:reopen' lead.pk %}">{% csrf_token %}
+    <button type="submit" class="btn btn-secondary">Reopen enquiry</button>
+  </form>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if deal %}
+<div class="card" id="deal">
+  <div class="card-head">
+    <h2>{% if booking %}Booking {{ booking.reference }}{% else %}Sale{% endif %}</h2>
+    {% if booking %}<span class="badge badge-booking-{{ booking.status }}">{{ booking.get_status_display }}</span>
+    {% elif not deal.is_active %}<span class="badge badge-off">Cancelled</span>{% endif %}
+  </div>
+  <div class="grid grid-3 money-row">
+    <div class="stat"><div class="label">{% if booking %}Package amount{% else %}Sale amount{% endif %}</div><div class="value">{{ deal.amount|money }}</div></div>
+    <div class="stat"><div class="label">Received</div><div class="value money-in">{{ received|money }}</div></div>
+    <div class="stat"><div class="label">Pending</div><div class="value {% if pending > 0 and deal.is_active %}money-due{% endif %}">{{ pending|money }}</div></div>
+  </div>
+  <dl class="details stack-top">
+    <dt>{% if booking %}Booked on{% else %}Sale date{% endif %}</dt><dd>{{ deal.won_on|date:"d M Y" }} by {{ deal.closed_by }}</dd>
+    {% if booking %}
+    <dt>Trip</dt><dd>{{ booking.destination }} · {{ booking.trip_start|date:"d M Y" }} – {{ booking.trip_end|date:"d M Y" }} · {{ booking.travellers }} traveller{{ booking.travellers|pluralize }}</dd>
+    {% endif %}
+    {% if deal.notes %}<dt>Notes</dt><dd class="prewrap">{{ deal.notes }}</dd>{% endif %}
+    {% if not deal.is_active %}<dt>Cancelled</dt><dd>{{ deal.cancelled_at|date:"d M Y H:i" }} by {{ deal.cancelled_by }} — {{ deal.cancel_reason }}</dd>{% endif %}
+  </dl>
+
+  <h3 class="stack-top">Payments</h3>
+  <table class="data">
+    <thead><tr><th scope="col">Date</th><th scope="col">Amount</th><th scope="col">Method</th><th scope="col">Reference</th><th scope="col">By</th>{% if can_void %}<th scope="col"><span class="sr-only">Actions</span></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for p in payments %}
+      <tr class="{% if p.is_void %}void-row{% endif %}">
+        <td class="nowrap">{{ p.received_on|date:"d M Y" }}</td>
+        <td class="nowrap">{% if p.is_void %}<s>{{ p.amount|money }}</s> <span class="badge badge-off">Void</span>{% else %}{{ p.amount|money }}{% endif %}</td>
+        <td>{{ p.get_method_display }}</td>
+        <td>{{ p.reference|default:"—" }}{% if p.note %}<br><span class="muted">{{ p.note }}</span>{% endif %}{% if p.is_void %}<br><span class="muted">Voided by {{ p.voided_by }}: {{ p.void_reason }}</span>{% endif %}</td>
+        <td>{{ p.recorded_by }}</td>
+        {% if can_void %}<td>{% if not p.is_void %}
+          <details><summary>Void</summary>
+            <form method="post" action="{% url 'sales:void_payment' p.pk %}" class="stack-top">{% csrf_token %}
+              <label for="void-{{ p.pk }}">Reason</label>
+              <input id="void-{{ p.pk }}" type="text" name="reason" maxlength="200" required>
+              <button type="submit" class="btn btn-danger">Void entry</button>
+            </form>
+          </details>{% endif %}</td>{% endif %}
+      </tr>
+    {% empty %}
+      <tr><td colspan="6" class="empty">No payments recorded yet.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+
+  {% if payment_form %}
+  <details class="stack-top" open>
+    <summary>Record a payment received</summary>
+    <form method="post" action="{% url 'sales:add_payment' deal.pk %}" novalidate class="stack-top">
+      {% csrf_token %}
+      {% include "partials/form_fields.html" with form=payment_form %}
+      <button type="submit" class="btn btn-primary">Save payment</button>
+      <p class="muted small">Manual entry only — no card details are stored and no money is collected by the CRM.</p>
+    </form>
+  </details>
+  {% endif %}
+
+  {% if booking and booking.status != 'cancelled' %}
+  <div class="actions stack-top">
+    {% if booking.status == 'confirmed' %}
+    <form method="post" action="{% url 'travel:complete_trip' lead.pk %}">{% csrf_token %}
+      <button type="submit" class="btn btn-secondary">Mark trip completed</button>
+    </form>
+    {% endif %}
+    {% if can_manage %}
+    <details><summary>Cancel booking</summary>
+      <form method="post" action="{% url 'travel:cancel_booking' lead.pk %}" class="stack-top">{% csrf_token %}
+        <label for="cancel-reason">Reason</label>
+        <input id="cancel-reason" type="text" name="reason" maxlength="200" required>
+        <button type="submit" class="btn btn-danger">Cancel booking</button>
+        <p class="muted small">The booking, sale and all payment entries stay in the history.</p>
+      </form>
+    </details>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endif %}

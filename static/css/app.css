@@ -248,3 +248,12 @@ input.narrow { width: 80px; }
 .tabs .count { display: inline-block; min-width: 1.4rem; text-align: center; border-radius: 999px; background: rgba(0,0,0,.08); font-size: .8rem; margin-left: .25rem; }
 .tabs a.tab-overdue .count { background: var(--danger-bg); color: var(--danger); }
 .tabs a[aria-current="page"] .count { background: rgba(255,255,255,.25); color: #fff; }
+
+/* ---------- Phase 5: deals, bookings, payments ---------- */
+.money-row .value { font-size: 1.35rem; }
+.money-in { color: var(--success); }
+.money-due { color: var(--danger); }
+.void-row td { color: var(--text-muted); }
+.badge-booking-confirmed { background: var(--success-bg); color: var(--success); }
+.badge-booking-completed { background: var(--brand-primary-light); color: var(--brand-primary-dark); }
+.badge-booking-cancelled { background: var(--danger-bg); color: var(--danger); }

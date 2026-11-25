@@ -359,3 +359,50 @@ crm-reviewer: no blockers, 2 important, 6 nits — all fixed:
   create page validates all forms so every error shows at once; `day_start` correct where midnight is skipped by DST
   (found a real bug while testing: `astimezone()` to the same zone is a no-op — fixed with a UTC round-trip).
 - Tests: **292 passed** (+9).
+
+---
+
+## Phase 5 — Close won/lost, deals, payments, Tour & Travel bookings
+
+**Date:** 2026-11-26
+**Status:** Implemented and tested locally (review pending at the time of this entry). User instruction: stop after phase 5.
+
+### Approvals
+
+User (2026-11-25): proceed with phase 5 after phase 4; "phase 5 ke baad ruk jana" (stop after phase 5).
+No new packages, services or network.
+
+### Completed
+
+- `apps/sales`: `Deal` (one per enquiry, DB-enforced), `Payment` (manual entries, void instead of delete, token
+  idempotency), close won (atomic: deal + stage + status + follow-up cancel + timeline + audit), close lost with reason,
+  reopen lost (owner/manager), record payment (overpayment and cancelled-deal checks under lock), void payment
+  (owner/manager), Indian money formatting.
+- `apps/travel`: `TravelBooking` (one per deal), Confirm Booking reusing the shared close-won step, mark trip completed,
+  cancel booking (owner/manager) preserving booking, deal and payments; reference unique (auto-generated if blank).
+- Enquiry page: close card (won / confirm booking / lost / reopen), sale or booking card with amount, received,
+  pending, payment history (void rows struck through), payment form, booking actions; timeline entries for all events.
+
+### Migrations
+
+`leads.0005_alter_activity_kind`, `sales.0001_initial`, `travel.0003_travelbooking`.
+
+### Test results
+
+- `pytest`: **344 passed** (+52). Includes **real two-connection concurrency tests** (close won and confirm booking:
+  exactly one deal/booking, the other request gets "already closed"), the Rahul flow
+  (enquiry → ₹45,000 quote → follow-up → booking → **₹10,000 advance → ₹35,000 pending**), repeat submits, DB uniqueness,
+  invalid dates/amounts, stale forms, lost/reopen rules, void history, cancelled booking keeps payments and blocks new
+  ones, other-branch/other-staff 404s for booking pages, payments and voids, showroom customer → sale → payment flow.
+- Found by tests and fixed: lead page crashed after a booking was cancelled/completed (template filter argument on a
+  missing key).
+
+### Travel milestone progress
+
+Done: Confirm Booking, payments, pending balance, cancellation history. Remaining: CSV import, travel dashboard views,
+scoped exports, assistant questions (phase 6), perf smoke (phase 8), seed_demo + travel demo (phase 10).
+
+### Next step
+
+Stopped after phase 5 as instructed. Phase 6 (owner dashboard, CSV import/export, travel dashboard views, offline
+assistant) awaits the user's go-ahead.

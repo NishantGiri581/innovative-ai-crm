@@ -39,6 +39,7 @@
       {% endif %}
     </div>
 
+    {% include "sales/_close_card.html" %}
     {% include "followups/_lead_card.html" %}
 
     {% if travel is not None or lead.pipeline.is_travel %}
@@ -100,6 +101,12 @@
         {% elif a.kind == 'edited' %}<div class="muted">Changed: {{ a.data.fields|join:", " }}</div>
         {% elif a.kind == 'contact' %}<div>{{ a.data.channel|channel_label }} · <strong>{{ a.data.outcome|outcome_label }}</strong></div>
         {% elif a.kind == 'followup_set' %}<div>Next: <strong>{{ a.data.due }}</strong> · {{ a.data.channel }}{% if a.data.rescheduled_from %} <span class="muted">(was {{ a.data.rescheduled_from }})</span>{% endif %}</div>
+        {% elif a.kind == 'won' %}<div><strong>₹{{ a.data.amount }}</strong> · {{ a.data.from }} → {{ a.data.to }}</div>
+        {% elif a.kind == 'lost' %}<div>Reason: <strong>{{ a.data.reason_label }}</strong></div>
+        {% elif a.kind == 'payment' %}<div>₹{{ a.data.amount }} · {{ a.data.method }} · pending ₹{{ a.data.pending }}</div>
+        {% elif a.kind == 'payment_void' %}<div>₹{{ a.data.amount }} entry voided</div>
+        {% elif a.kind == 'booking' %}<div><strong>{{ a.data.status }}</strong></div>
+        {% elif a.kind == 'reopened' %}<div>Back to <strong>{{ a.data.to }}</strong></div>
         {% elif a.kind == 'created' %}<div class="muted">Source: {{ a.data.source }} · Stage: {{ a.data.stage }}</div>{% endif %}
         {% if a.body %}<div class="prewrap">{{ a.body }}</div>{% endif %}
       </li>

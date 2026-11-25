@@ -1,5 +1,6 @@
 from django.db import models
 from django.db.models import F, Q
+from django.db.models.functions import Upper
 
 
 class Currency(models.TextChoices):
@@ -60,3 +61,38 @@ class TravelEnquiry(models.Model):
     @property
     def has_quote(self) -> bool:
         return self.quoted_amount is not None
+
+
+class TravelBooking(models.Model):
+    """A confirmed booking for a travel enquiry. One per deal (and so one per enquiry).
+
+    The agreed package amount is ``deal.amount``; payments are ``deal.payments``.
+    Cancelling keeps the row, the deal and all payment entries (status changes only).
+    """
+
+    class Status(models.TextChoices):
+        CONFIRMED = "confirmed", "Confirmed"
+        COMPLETED = "completed", "Trip completed"
+        CANCELLED = "cancelled", "Cancelled"
+
+    deal = models.OneToOneField("sales.Deal", on_delete=models.PROTECT, primary_key=True, related_name="booking")
+    reference = models.CharField("booking reference", max_length=40)
+    destination = models.CharField(max_length=120)
+    trip_start = models.DateField()
+    trip_end = models.DateField()
+    travellers = models.PositiveSmallIntegerField(default=1)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.CONFIRMED)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["status", "trip_start"], name="booking_status_start_idx")]
+        constraints = [
+            models.UniqueConstraint(Upper("reference"), name="booking_reference_unique_ci"),
+            models.CheckConstraint(condition=Q(trip_end__gte=F("trip_start")), name="booking_end_after_start"),
+            models.CheckConstraint(
+                condition=Q(travellers__gte=1, travellers__lte=999), name="booking_travellers_range"
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.reference} · {self.destination}"

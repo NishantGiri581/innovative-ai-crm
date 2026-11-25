@@ -94,3 +94,74 @@ class QuoteForm(forms.Form):
         if self.lead_created and value < timezone.localtime(self.lead_created).date():
             raise forms.ValidationError("The quote date cannot be before the enquiry was created.")
         return value
+
+
+class BookingForm(forms.Form):
+    """Confirm Booking: agreed package amount + trip dates + reference (auto if blank)."""
+
+    reference = forms.CharField(
+        label="Booking reference",
+        max_length=40,
+        required=False,
+        help_text="Leave empty to generate one automatically.",
+    )
+    amount = forms.DecimalField(label="Agreed package amount (₹)", max_digits=12, decimal_places=2)
+    trip_start = forms.DateField(label="Trip start", widget=DateInput())
+    trip_end = forms.DateField(label="Trip end", widget=DateInput())
+    travellers = forms.IntegerField(label="Travellers")
+    won_on = forms.DateField(label="Booking date", widget=DateInput())
+    notes = forms.CharField(label="Notes", required=False, max_length=1000, widget=forms.Textarea(attrs={"rows": 2}))
+    lead_version = forms.CharField(required=False, widget=forms.HiddenInput)
+
+    def __init__(self, *args, lead=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.lead = lead
+        money_field(self.fields["amount"], min_value=Decimal("0.01"))
+        limit_number(self.fields["travellers"], min_value=1, max_value=999)
+        if not self.is_bound:
+            self.initial.setdefault("won_on", timezone.localdate())
+            if lead is not None:
+                self.initial["lead_version"] = lead.updated_at.isoformat()
+                travel = getattr(lead, "travel", None)
+                if travel is not None:
+                    if travel.quoted_amount and travel.quote_currency == "INR":
+                        self.initial.setdefault("amount", travel.quoted_amount)
+                    self.initial.setdefault("trip_start", travel.travel_start)
+                    self.initial.setdefault("trip_end", travel.travel_end)
+                    self.initial.setdefault("travellers", travel.travellers)
+
+    def clean_reference(self):
+        value = " ".join(self.cleaned_data.get("reference", "").split()).upper()
+        if value:
+            from .models import TravelBooking
+
+            if TravelBooking.objects.filter(reference__iexact=value).exists():
+                raise forms.ValidationError("Another booking already uses this reference.")
+        return value
+
+    def clean_amount(self):
+        value = self.cleaned_data["amount"]
+        if value <= 0:
+            raise forms.ValidationError("Amount must be more than zero.")
+        return value.quantize(Decimal("0.01"))
+
+    def clean_won_on(self):
+        value = self.cleaned_data["won_on"]
+        if value > timezone.localdate():
+            raise forms.ValidationError("The booking date cannot be in the future.")
+        if self.lead is not None and value < timezone.localtime(self.lead.created_at).date():
+            raise forms.ValidationError("The booking date cannot be before the enquiry was created.")
+        return value
+
+    def clean(self):
+        cleaned = super().clean()
+        start, end = cleaned.get("trip_start"), cleaned.get("trip_end")
+        if start and end and end < start:
+            self.add_error("trip_end", "Trip end cannot be before the trip start.")
+        if start and start < timezone.localdate():
+            self.add_error("trip_start", "A new booking cannot start in the past.")
+        limit = timezone.localdate() + dt.timedelta(days=365 * MAX_YEARS_AHEAD)
+        for name in ("trip_start", "trip_end"):
+            if cleaned.get(name) and cleaned[name] > limit:
+                self.add_error(name, f"Date must be within {MAX_YEARS_AHEAD} years.")
+        return cleaned

@@ -134,6 +134,12 @@ class Activity(models.Model):
         CONTACT = "contact", "Customer contacted"
         FOLLOWUP_SET = "followup_set", "Follow-up scheduled"
         FOLLOWUP_CANCELLED = "followup_cancelled", "Follow-up cancelled"
+        WON = "won", "Closed — won"
+        LOST = "lost", "Closed — lost"
+        REOPENED = "reopened", "Reopened"
+        PAYMENT = "payment", "Payment recorded"
+        PAYMENT_VOID = "payment_void", "Payment entry voided"
+        BOOKING = "booking", "Booking updated"
 
     lead = models.ForeignKey(Lead, on_delete=models.CASCADE, related_name="activities")
     kind = models.CharField(max_length=20, choices=Kind.choices)

@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% load customers_tags sales_tags %}
+{% block title %}Confirm booking{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Confirm booking</h1>
+  <p>{{ lead.customer.name }} · {{ lead.customer.phone|phone }}{% if lead.travel %} · {{ lead.travel.destination }} · {{ lead.travel.travellers }} pax{% if lead.travel.has_quote %} · quoted {{ lead.travel.quoted_amount|money:lead.travel.quote_currency }}{% endif %}{% endif %}</p></div></div>
+<div class="card form">
+  <form method="post" novalidate>
+    {% csrf_token %}
+    {% include "partials/form_fields.html" %}
+    <div class="actions">
+      <button type="submit" class="btn btn-primary">Confirm booking</button>
+      <a class="btn btn-secondary" href="{% url 'leads:detail' lead.pk %}">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

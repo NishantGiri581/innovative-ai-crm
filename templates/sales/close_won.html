@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% load customers_tags %}
+{% block title %}Close as won{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Close as won</h1>
+  <p>{{ lead.customer.name }} · {{ lead.customer.phone|phone }}{% if lead.requirement %} · {{ lead.requirement }}{% endif %}</p></div></div>
+<div class="card form">
+  <form method="post" novalidate>
+    {% csrf_token %}
+    {% include "partials/form_fields.html" %}
+    <div class="actions">
+      <button type="submit" class="btn btn-primary">Record sale</button>
+      <a class="btn btn-secondary" href="{% url 'leads:detail' lead.pk %}">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

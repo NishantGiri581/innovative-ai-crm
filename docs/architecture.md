@@ -1,6 +1,6 @@
 # Architecture — Innovative Ai CRM
 
-Status: Phase 4 (follow-ups). This document grows with each phase.
+Status: Phase 5 (close won/lost, deals, payments, travel bookings). This document grows with each phase.
 
 ## Deployment model
 
@@ -35,7 +35,8 @@ apps/audit         AuditEvent model + record_event() service + owner audit page
 apps/customers     Customer, phone normalization, scoped selectors, services (create/update/merge)
 apps/leads         Pipeline + Stage (industry presets), Lead (enquiry), Activity timeline, owner pipeline settings
 apps/followups     FollowUp (one pending per enquiry), overdue/today/upcoming buckets, contact logging
-apps/travel        TravelEnquiry (linked 1:1 to a travel lead), quote recording; bookings/payments from phase 5
+apps/travel        TravelEnquiry (1:1 with a travel lead), quotes, TravelBooking (1:1 with a deal), booking lifecycle
+apps/sales         Deal (1:1 with a won lead), Payment entries, close won/lost, reopen, Indian money format
 templates/         base layout, partials, per-feature pages
 static/            local CSS and favicon only
 tests/             cross-cutting tests (permission matrix, branch isolation, offline)
@@ -64,6 +65,10 @@ All rules live in `apps/accounts/permissions.py`. Views never filter by role by 
 | Travel: trip details, record quote | all | own branches | own enquiries |
 | Pipelines: enable presets, edit stages, default | yes | – (403) | – (403) |
 | Follow-ups: lists, counts, schedule, record contact, cancel | all | own branches | own enquiries |
+| Close won / lost, confirm booking, mark trip completed | all | own branches | own enquiries |
+| Reopen a lost enquiry | yes | own branches | – (404) |
+| Record a payment | all | own branches | own enquiries |
+| Void a payment entry, cancel a booking | yes | own branches | – (404) |
 | Audit history | all | – (403) | – (403) |
 
 Rules:
@@ -157,6 +162,28 @@ Tested by `tests/test_permission_matrix.py` (51 role×page cases), `tests/test_b
 - Dashboard (all roles) is now a work queue: overdue / due today / done today / open enquiries,
   with the first 8 overdue and today items.
 
+## Closing enquiries, deals and payments (phase 5)
+
+- **Close as won** (`apps/sales/services.py::close_won_in_transaction`, shared with travel):
+  one transaction locks the enquiry row, re-checks it is open (and the page version), creates the
+  `Deal` (amount > 0, sale date not in the future nor before the enquiry), moves the enquiry to the
+  pipeline's won stage, sets `status=won`/`closed_at`, cancels the pending follow-up, writes the
+  timeline entry and the `deal.won` audit event. **One deal per enquiry**: the row lock makes a
+  repeat or concurrent close wait and then see the enquiry closed (it gets the existing deal), and
+  `Deal.lead` is one-to-one, so the database rejects a second deal in any case. Verified with a real
+  two-connection concurrency test.
+- **Close as lost**: reason (price, bought elsewhere, not interested, no response, not available,
+  postponed, other) + notes; cancels the pending follow-up; audit `lead.lost`. Owners/managers can
+  **reopen** a lost enquiry (back to the first open stage). Won enquiries are never reopened — the
+  sale/booking is cancelled instead.
+- **Deal** keeps the credited branch and staff at the time of the win (for reports).
+- **Payments** are manual entries (date, amount, method: cash/UPI/bank/card at counter/cheque/other,
+  optional reference and note). No gateway, no card data, no automatic collection. A one-time token
+  makes double submits idempotent; the deal row is locked and payments above the pending balance or on
+  cancelled deals are refused. **Pending = amount − sum of non-void payments**, always computed from
+  the saved entries. Wrong entries are **voided** (owner/manager, with reason) — never deleted.
+- Money: `DecimalField(12, 2)` everywhere; displayed with Indian grouping (₹12,34,567.00).
+
 ## Tour & Travel preset
 
 - Stages: New Enquiry → Requirements Collected → Quote Shared → Follow-up → **Booking Confirmed**
@@ -171,8 +198,16 @@ Tested by `tests/test_permission_matrix.py` (51 role×page cases), `tests/test_b
   back the date order, traveller count, non-negative money and "quote amount ⇔ quote date".
 - **Record quote** saves the quote and moves the enquiry to *Quote Shared* only if it is earlier
   in the pipeline (never backwards); timeline + audit (`travel.quote_recorded`).
-- Bookings, payments, pending balance, cancellations, CSV import, travel dashboard and assistant
-  questions follow in phases 5–6 (see the milestone table in `Ai.md`).
+- **Confirm booking** (travel enquiries only; "Close as won" redirects here): agreed package amount
+  (prefilled from an INR quote), trip start/end (end ≥ start, start not in the past, within 3 years),
+  travellers, booking date, reference (unique, case-insensitive; generated as `TRVyymm-#####` if
+  blank). Runs the shared close-won step with stage *Booking Confirmed* and creates the
+  `TravelBooking` (one-to-one with the deal) in the same transaction; audit `travel.booking_confirmed`.
+- **Mark trip completed** → booking `completed`, enquiry stage *Trip Completed*.
+- **Cancel booking** (owner/manager, reason required): booking and deal become `cancelled`; the
+  enquiry stays won in history; every payment entry is kept; no new payments can be added.
+  Audit `travel.booking_cancelled` + `deal.cancelled`. Refunds are not recorded in v1.
+- CSV import, travel dashboard views and assistant questions follow in phase 6.
 
 ## Authentication and account recovery
 
@@ -206,6 +241,8 @@ Phase 2: `customer.created`, `customer.updated`, `customer.reassigned`, `custome
 (long text fields such as notes are recorded as “changed”, not copied).
 Phase 3: `lead.created`, `lead.updated`, `lead.reassigned`, `travel.quote_recorded`, `pipeline.enabled`,
 `pipeline.updated`, `pipeline.default_changed`, `pipeline.stage_added`, `pipeline.stage_updated`.
+Phase 5: `deal.won`, `lead.lost`, `lead.reopened`, `payment.recorded`, `payment.voided`, `deal.cancelled`,
+`travel.booking_confirmed`, `travel.trip_completed`, `travel.booking_cancelled`.
 Stage moves, notes, contacts and follow-up changes go to the enquiry timeline (`Activity`), not the audit log.
 
 ### Accepted low-sensitivity disclosures (reviewed at the phase 3 boundary)
