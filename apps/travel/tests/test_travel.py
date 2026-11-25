@@ -252,3 +252,27 @@ def test_travel_form_on_29_february(trip, monkeypatch):
         {"destination": "Goa", "travellers": "2", "travel_start": "2028-03-10", "travel_end": "2028-03-12"}
     )
     assert form.is_valid(), form.errors
+
+
+@pytest.mark.django_db
+def test_quote_on_closed_travel_enquiry_refused(client, trip):
+    lead = make_lead(trip["rahul"], trip["pipeline"], stage_key="lost")
+    TravelEnquiry.objects.create(lead=lead, destination="Goa")
+    client.force_login(trip["sales_a"])
+    _quote(client, lead)
+    assert TravelEnquiry.objects.get(pk=lead.pk).quoted_amount is None
+
+
+@pytest.mark.django_db
+def test_quote_date_before_enquiry_rejected(client, trip):
+    _create(client, trip)
+    lead = Lead.objects.get(customer=trip["rahul"])
+    _quote(client, lead, quote_shared_on=(TODAY - dt.timedelta(days=1)).isoformat())
+    assert TravelEnquiry.objects.get(pk=lead.pk).quoted_amount is None
+
+
+@pytest.mark.django_db
+def test_db_rejects_more_than_999_travellers(trip):
+    lead = make_lead(trip["rahul"], trip["pipeline"])
+    with pytest.raises(IntegrityError):
+        TravelEnquiry.objects.create(lead=lead, destination="Goa", travellers=1000)

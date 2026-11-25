@@ -4,6 +4,7 @@ from django import forms
 from django.contrib import messages
 from django.db import transaction
 from django.db.models import Count, Q
+from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
@@ -71,11 +72,29 @@ def pipeline_detail(request, pk):
 def stage_update(request, pk, stage_pk):
     pipeline = get_object_or_404(Pipeline, pk=pk)
     with transaction.atomic():
-        stage = get_object_or_404(pipeline.stages.select_for_update(), pk=stage_pk)
+        # Lock the pipeline and all its stages: checks below look at sibling stages, and moves/creates
+        # hold share locks on stages, so a switch-off cannot interleave with them.
+        Pipeline.objects.select_for_update().get(pk=pipeline.pk)
+        siblings = list(pipeline.stages.select_for_update().order_by("position", "id"))
+        stage = next((s for s in siblings if s.pk == stage_pk), None)
+        if stage is None:
+            raise Http404
         before = {"name": stage.name, "position": stage.position, "is_active": stage.is_active}
         form = StageEditForm(request.POST, instance=stage, prefix=f"s{stage.pk}")
         if not form.is_valid():
             messages.error(request, "Check the stage name and position.")
+            return redirect("leads:pipeline_detail", pk=pk)
+        position = form.cleaned_data["position"]
+        if stage.kind != Stage.Kind.OPEN and position != before["position"]:
+            messages.error(request, "Won and Lost stages keep their place at the end of the pipeline.")
+            return redirect("leads:pipeline_detail", pk=pk)
+        others = [s for s in siblings if s.pk != stage.pk]
+        if any(s.position == position for s in others):
+            messages.error(request, "Another stage already uses that order number. Choose a different number.")
+            return redirect("leads:pipeline_detail", pk=pk)
+        first_closed = min((s.position for s in others if s.kind != Stage.Kind.OPEN), default=None)
+        if stage.kind == Stage.Kind.OPEN and first_closed is not None and position >= first_closed:
+            messages.error(request, f"Open stages must come before the Won/Lost stages (order below {first_closed}).")
             return redirect("leads:pipeline_detail", pk=pk)
         if before["is_active"] and not form.cleaned_data["is_active"]:
             if stage.kind != Stage.Kind.OPEN:
@@ -85,8 +104,7 @@ def stage_update(request, pk, stage_pk):
             if open_count:
                 messages.error(request, f"Move the {open_count} open enquiries out of “{stage.name}” first.")
                 return redirect("leads:pipeline_detail", pk=pk)
-            others = pipeline.stages.filter(kind=Stage.Kind.OPEN, is_active=True).exclude(pk=stage.pk)
-            if not others.exists():
+            if not any(s.kind == Stage.Kind.OPEN and s.is_active for s in others):
                 messages.error(request, "A pipeline needs at least one active open stage.")
                 return redirect("leads:pipeline_detail", pk=pk)
         form.save()
@@ -128,11 +146,13 @@ def pipeline_set_default(request, pk):
 @owner_required
 @require_POST
 def pipeline_toggle_active(request, pk):
-    pipeline = get_object_or_404(Pipeline, pk=pk)
-    if pipeline.is_default and pipeline.is_active:
-        messages.error(request, "Choose another default pipeline before switching this one off.")
-        return redirect("leads:pipelines")
+    get_object_or_404(Pipeline, pk=pk)
     with transaction.atomic():
+        list(Pipeline.objects.select_for_update().order_by("pk"))  # same lock order as set_default_pipeline
+        pipeline = Pipeline.objects.get(pk=pk)
+        if pipeline.is_default and pipeline.is_active:
+            messages.error(request, "Choose another default pipeline before switching this one off.")
+            return redirect("leads:pipelines")
         pipeline.is_active = not pipeline.is_active
         pipeline.save(update_fields=["is_active"])
         record_event(

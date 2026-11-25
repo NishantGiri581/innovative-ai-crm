@@ -126,7 +126,12 @@ Tested by `tests/test_permission_matrix.py` (51 role×page cases), `tests/test_b
   customer edits), and only the form's fields are written.
 - **Customer visibility** now also includes customers of enquiries in the user's scope (a
   customer from branch A who enquires at branch B is visible to B's manager and the assigned
-  salesperson). Merge and duplicate review stay on the strict branch/assignee scope.
+  salesperson). **Changing** a customer — edit, reassign, merge, duplicate review — and the
+  customer's audit history use the strict branch/assignee scope (`customers_owned_by`).
+- **Stage integrity under concurrency:** switching a stage off locks the pipeline and all its
+  stages; lead moves and creates take a `FOR SHARE` lock on the target stage (shared locks do not
+  block each other). Open stages must have unique order numbers below the Won/Lost stages; Won/Lost
+  positions are fixed. Creating an enquiry share-locks the customer and refuses merged customers.
 
 ## Tour & Travel preset
 

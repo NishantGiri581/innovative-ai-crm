@@ -2,7 +2,35 @@
 
 from django.db import migrations
 
-from apps.leads.presets import PRESETS
+# Frozen copy of apps/leads/presets.py as of this migration. Do not import the live module:
+# later preset edits must not change what this historical migration creates.
+PRESETS = {
+    "showroom": {
+        "name": "Showroom sales",
+        "stages": [("new", "New Enquiry", "open"), ("demo", "Product Demo", "open"),
+                   ("negotiation", "Negotiation", "open"), ("follow_up", "Follow-up", "open"),
+                   ("won", "Sale Closed", "won"), ("lost", "Lost", "lost")],
+    },
+    "coaching": {
+        "name": "Admissions",
+        "stages": [("new", "New Enquiry", "open"), ("counselling", "Counselling Done", "open"),
+                   ("demo_class", "Demo Class", "open"), ("follow_up", "Follow-up", "open"),
+                   ("won", "Admission Confirmed", "won"), ("lost", "Lost", "lost")],
+    },
+    "agency": {
+        "name": "Client projects",
+        "stages": [("new", "New Enquiry", "open"), ("requirement", "Requirement Discussion", "open"),
+                   ("proposal", "Proposal Sent", "open"), ("negotiation", "Negotiation", "open"),
+                   ("won", "Deal Won", "won"), ("lost", "Lost", "lost")],
+    },
+    "travel": {
+        "name": "Tour & Travel",
+        "stages": [("new", "New Enquiry", "open"), ("requirements", "Requirements Collected", "open"),
+                   ("quote_shared", "Quote Shared", "open"), ("follow_up", "Follow-up", "open"),
+                   ("booking_confirmed", "Booking Confirmed", "won"), ("trip_completed", "Trip Completed", "won"),
+                   ("lost", "Lost", "lost")],
+    },
+}
 
 
 def forwards(apps, schema_editor):

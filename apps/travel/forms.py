@@ -91,6 +91,6 @@ class QuoteForm(forms.Form):
         value = self.cleaned_data["quote_shared_on"]
         if value > timezone.localdate():
             raise forms.ValidationError("The quote date cannot be in the future.")
-        if self.lead_created and value < timezone.localtime(self.lead_created).date() - dt.timedelta(days=1):
+        if self.lead_created and value < timezone.localtime(self.lead_created).date():
             raise forms.ValidationError("The quote date cannot be before the enquiry was created.")
         return value

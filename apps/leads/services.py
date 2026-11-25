@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
 from django.utils import timezone
 
 from apps.audit.services import model_changes, record_event
@@ -15,6 +15,20 @@ class LeadActionError(Exception):
     pass
 
 
+def _share_lock(table: str, pk: int, where: str = "") -> bool:
+    """``SELECT ... FOR SHARE`` on one row; True if it exists and matches ``where``.
+
+    Shared locks do not block each other (many enquiries can be created or moved at once),
+    but they conflict with the exclusive lock taken when an owner switches a stage off or a
+    manager merges a customer — so those changes cannot interleave with a move or create.
+    Must run inside a transaction. ``table``/``where`` are fixed strings from this module.
+    """
+    sql = f"SELECT 1 FROM {table} WHERE id = %s {where} FOR SHARE"  # noqa: S608 - constant identifiers only
+    with connection.cursor() as cur:
+        cur.execute(sql, [pk])
+        return cur.fetchone() is not None
+
+
 # ---------------------------------------------------------------- pipelines
 
 
@@ -24,12 +38,16 @@ def enable_preset(preset: str, *, make_default: bool = False) -> Pipeline:
     with transaction.atomic():
         pipeline = Pipeline.objects.select_for_update().filter(preset=preset).first()
         if pipeline is None:
-            pipeline = Pipeline.objects.create(name=data["name"], preset=preset)
-            Stage.objects.bulk_create(
-                Stage(pipeline=pipeline, key=key, name=name, kind=kind, position=(i + 1) * 10)
-                for i, (key, name, kind) in enumerate(data["stages"])
-            )
-        elif not pipeline.is_active:
+            try:
+                with transaction.atomic():
+                    pipeline = Pipeline.objects.create(name=data["name"], preset=preset)
+                    Stage.objects.bulk_create(
+                        Stage(pipeline=pipeline, key=key, name=name, kind=kind, position=(i + 1) * 10)
+                        for i, (key, name, kind) in enumerate(data["stages"])
+                    )
+            except IntegrityError:  # enabled concurrently by another request
+                pipeline = Pipeline.objects.select_for_update().get(preset=preset)
+        if not pipeline.is_active:
             pipeline.is_active = True
             pipeline.save(update_fields=["is_active"])
         if make_default or not Pipeline.objects.filter(is_default=True).exists():
@@ -39,6 +57,8 @@ def enable_preset(preset: str, *, make_default: bool = False) -> Pipeline:
 
 def set_default_pipeline(pipeline: Pipeline) -> None:
     with transaction.atomic():
+        list(Pipeline.objects.select_for_update().order_by("pk"))  # serialise default/on-off changes
+        pipeline.refresh_from_db()
         Pipeline.objects.filter(is_default=True).exclude(pk=pipeline.pk).update(is_default=False)
         if not pipeline.is_default:
             pipeline.is_default = True
@@ -49,6 +69,7 @@ def set_default_pipeline(pipeline: Pipeline) -> None:
 def add_stage(pipeline: Pipeline, name: str) -> Stage:
     """Add an open stage just before the first won/lost stage."""
     with transaction.atomic():
+        Pipeline.objects.select_for_update().get(pk=pipeline.pk)  # serialise stage changes per pipeline
         stages = list(pipeline.stages.select_for_update().order_by("position", "id"))
         first_closed = next((s for s in stages if s.kind != Stage.Kind.OPEN), None)
         last_open = max((s.position for s in stages if s.kind == Stage.Kind.OPEN), default=0)
@@ -72,10 +93,11 @@ def add_stage(pipeline: Pipeline, name: str) -> Stage:
 
 
 def first_open_stage(pipeline: Pipeline) -> Stage:
-    stage = pipeline.stages.filter(kind=Stage.Kind.OPEN, is_active=True).order_by("position", "id").first()
-    if stage is None:
-        raise LeadActionError("This pipeline has no active open stage.")
-    return stage
+    """First active open stage, share-locked so it cannot be switched off mid-create."""
+    for stage in pipeline.stages.filter(kind=Stage.Kind.OPEN, is_active=True).order_by("position", "id"):
+        if _share_lock("leads_stage", stage.pk, "AND is_active"):
+            return stage
+    raise LeadActionError("This pipeline has no active open stage.")
 
 
 def _touch(lead: Lead, now=None):
@@ -96,6 +118,9 @@ def create_lead(request, form, *, customer, pipeline, travel_form=None) -> tuple
         return existing, False
     try:
         with transaction.atomic():
+            # Share-lock the customer: a concurrent merge (exclusive lock) waits or makes this fail.
+            if not _share_lock("customers_customer", customer.pk, "AND merged_into_id IS NULL"):
+                raise LeadActionError("This customer was just merged into another record. Open that record instead.")
             lead = form.save(commit=False)
             form.apply_owner_defaults(lead)
             lead.customer = customer
@@ -203,7 +228,7 @@ def move_stage(request, scoped_qs, lead_id: int, stage_id: int) -> Lead:
         stage = Stage.objects.filter(
             pk=stage_id, pipeline_id=lead.pipeline_id, kind=Stage.Kind.OPEN, is_active=True
         ).first()
-        if stage is None:
+        if stage is None or not _share_lock("leads_stage", stage.pk, "AND is_active"):
             raise LeadActionError("Choose an open stage from this enquiry's pipeline.")
         if stage.pk == lead.stage_id:
             return lead

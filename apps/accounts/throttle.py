@@ -75,12 +75,6 @@ def begin_attempt(username: str, ip: str | None):
     return LoginAttempt.objects.create(username=normalize_username(username), ip_address=ip)
 
 
-def register_failure(username: str, ip: str | None) -> None:
-    from .models import LoginAttempt
-
-    LoginAttempt.objects.create(username=normalize_username(username), ip_address=ip)
-
-
 def register_success(username: str) -> None:
     from .models import LoginAttempt
 

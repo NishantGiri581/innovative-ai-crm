@@ -454,3 +454,88 @@ def test_customer_seen_via_enquiry_cannot_be_edited(client, world, role):
     assert client.post(reverse("customers:update", args=[c_b.pk]), payload).status_code == 404
     c_b.refresh_from_db()
     assert c_b.name == "Vikram Rao" and c_b.branch == world["branch_b"] and c_b.assigned_to == world["sales_b"]
+
+
+# ---------- phase 3 review: remaining gaps ----------
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("role,key", [("manager_a", "lead_b"), ("sales_a", "lead_a2")])
+def test_out_of_scope_reassign_and_edit_posts_404(client, world, role, key):
+    client.force_login(world[role])
+    lead = world[key]
+    if role != "sales_a":
+        r = client.post(
+            reverse("leads:reassign", args=[lead.pk]),
+            {"branch": world["branch_a"].pk, "assigned_to": world["sales_a"].pk},
+        )
+        assert r.status_code == 404
+    r = client.post(
+        reverse("leads:update", args=[lead.pk]),
+        {"source": "phone", "requirement": "x", "version": lead.updated_at.isoformat()},
+    )
+    assert r.status_code == 404
+    lead.refresh_from_db()
+    assert lead.requirement != "x"
+
+
+@pytest.mark.django_db
+def test_last_active_open_stage_cannot_be_switched_off(client, world):
+    client.force_login(world["owner"])
+    p = world["pipeline"]
+    Lead.objects.all().delete()
+    open_stages = list(p.stages.filter(kind="open").order_by("position"))
+    for s in open_stages[1:]:
+        Stage.objects.filter(pk=s.pk).update(is_active=False)
+    last = open_stages[0]
+    client.post(
+        reverse("leads:stage_update", args=[p.pk, last.pk]),
+        {f"s{last.pk}-name": last.name, f"s{last.pk}-position": "10"},
+    )
+    last.refresh_from_db()
+    assert last.is_active
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("position", ["20", "50", "60"])  # 20 = taken by "demo"; 50/60 = at/after Won
+def test_open_stage_position_must_be_unique_and_before_closed(client, world, position):
+    client.force_login(world["owner"])
+    p = world["pipeline"]
+    s = p.stages.get(key="negotiation")
+    client.post(
+        reverse("leads:stage_update", args=[p.pk, s.pk]),
+        {f"s{s.pk}-name": s.name, f"s{s.pk}-position": position, f"s{s.pk}-is_active": "on"},
+    )
+    s.refresh_from_db()
+    assert s.position == 30
+
+
+@pytest.mark.django_db
+def test_closed_stage_position_is_fixed(client, world):
+    client.force_login(world["owner"])
+    p = world["pipeline"]
+    won = p.stages.get(key="won")
+    client.post(
+        reverse("leads:stage_update", args=[p.pk, won.pk]),
+        {f"s{won.pk}-name": "Sold", f"s{won.pk}-position": "5", f"s{won.pk}-is_active": "on"},
+    )
+    won.refresh_from_db()
+    assert won.position == 50 and won.name == "Sale Closed"
+
+
+@pytest.mark.django_db
+def test_cannot_create_enquiry_on_customer_merged_meanwhile(rf, world):
+    """create_lead re-checks the customer under a share lock (merge holds an exclusive lock)."""
+    from apps.customers.models import Customer
+    from apps.leads import services
+    from apps.leads.forms import LeadForm
+
+    dup = make_customer("Rahul S", "+919876543210", world["branch_a"], world["sales_a"])
+    form = LeadForm(_create_payload(branch=world["branch_a"].pk), user=world["sales_a"], customer=dup)
+    assert form.is_valid(), form.errors
+    Customer.objects.filter(pk=dup.pk).update(merged_into=world["c_a"])  # merge commits first
+    request = rf.post("/")
+    request.user = world["sales_a"]
+    with pytest.raises(services.LeadActionError, match="merged"):
+        services.create_lead(request, form, customer=dup, pipeline=world["pipeline"])
+    assert not Lead.objects.filter(customer=dup).exists()

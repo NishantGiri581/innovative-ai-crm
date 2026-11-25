@@ -45,6 +45,7 @@ class TravelEnquiry(models.Model):
                 name="travel_end_after_start",
             ),
             models.CheckConstraint(condition=Q(travellers__gte=1), name="travel_travellers_gte_1"),
+            models.CheckConstraint(condition=Q(travellers__lte=999), name="travel_travellers_lte_999"),
             models.CheckConstraint(condition=Q(budget__isnull=True) | Q(budget__gte=0), name="travel_budget_gte_0"),
             models.CheckConstraint(
                 condition=(Q(quoted_amount__isnull=True) & Q(quote_shared_on__isnull=True))

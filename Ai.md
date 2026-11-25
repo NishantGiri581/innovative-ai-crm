@@ -266,3 +266,26 @@ travel dashboard views and scoped exports (phase 6), assistant questions, perf s
 
 Phase 4 — Follow-ups: due today / overdue lists, completion with notes, next follow-up, call logging; travel
 "next follow-up" on enquiries.
+
+---
+
+## Phase 3 boundary review fixes + CI/CD (2026-11-25)
+
+- **crm-reviewer (phase 3):** 1 blocker, 3 important, several nits. Fixed:
+  - Blocker: customers visible only via an enquiry could be edited/reassigned → edits, merge, duplicate review and
+    customer history now use the strict scope `customers_owned_by`; Edit button hidden otherwise.
+  - Travel date limit crashed on 29 February → uses `timedelta(days=365*3)`.
+  - Stage switch-off vs concurrent move/create → pipeline + stages locked on edit; moves/creates `FOR SHARE` the stage.
+  - Enquiry created on a customer being merged → customer share-locked and re-checked in `create_lead`.
+  - Nits: stage order numbers unique and before Won/Lost, Won/Lost positions fixed; pipeline row lock for add stage,
+    default and on/off; concurrent preset enable handled; `travellers <= 999` DB constraint (`travel.0002`);
+    quote date not before the enquiry; data migration uses a frozen copy of presets; dead `register_failure` removed;
+    stray empty curl cookie file `-b` (committed in the phase 3 commit, no cookies inside) removed.
+  - Not changed (decided): closed enquiries stay editable until phase 5 defines booking amounts.
+- Tests: **254 passed** (+14). Lint, checks, migrations consistent.
+- **CI/CD files:** `ci.yml` (now also `workflow_dispatch`/`workflow_call`), new `release.yml` (tag `vX.Y.Z` → CI →
+  offline bundle → checksum verify → artifact → **draft** release; never deploys), `ops/scripts/build_release.sh`,
+  `ops/scripts/third_party_notices.py`, `docs/release.md`. Version set to 0.3.0.
+  Local bundle build verified: 5 runtime wheels for Linux cp312, hashed requirements, notices, `SHA256SUMS`.
+  **Not verified:** any GitHub Actions run (push blocked: token lacks `workflow` scope; device-flow authorization
+  requested from the user), offline install from the bundle on Ubuntu.
