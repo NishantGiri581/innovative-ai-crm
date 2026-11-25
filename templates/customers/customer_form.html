@@ -1,0 +1,37 @@
+{% extends "base.html" %}{% load customers_tags %}
+{% block title %}{% if customer %}Edit {{ customer.name }}{% else %}Add customer{% endif %}{% endblock %}
+{% block content %}
+<div class="page-head"><div>
+  <h1>{% if customer %}Edit {{ customer.name }}{% else %}Add customer{% endif %}</h1>
+  {% if not customer %}<p>Tip: search the phone number on the Customers page first.</p>{% endif %}
+</div></div>
+
+{% if matches or hidden_matches %}
+<div class="card notice warn" role="alert">
+  <h2>Possible duplicate</h2>
+  {% if matches %}
+  <p>These customers already have this phone number:</p>
+  <ul class="plain">
+    {% for m in matches %}
+    <li><a href="{% url 'customers:detail' m.pk %}">{{ m.name }}</a> · {{ m.phone|phone }} · {{ m.branch.name }} · {{ m.assigned_to }}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% if hidden_matches %}
+  <p>{{ hidden_matches }} other customer{{ hidden_matches|pluralize }} with this number belong{{ hidden_matches|pluralize:"s," }} to another branch or staff member.</p>
+  {% endif %}
+  <p>If it is the same person, open the existing record instead. For a family member sharing the number, tick the box below and save.</p>
+</div>
+{% endif %}
+
+<div class="card form">
+  <form method="post" novalidate>
+    {% csrf_token %}
+    {% include "partials/form_fields.html" %}
+    <div class="actions">
+      <button type="submit" class="btn btn-primary">{% if customer %}Save changes{% else %}Add customer{% endif %}</button>
+      <a class="btn btn-secondary" href="{% if customer %}{% url 'customers:detail' customer.pk %}{% else %}{% url 'customers:list' %}{% endif %}">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,67 @@
+{% extends "base.html" %}{% load customers_tags %}
+{% block title %}{{ customer.name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ customer.name }}</h1>
+    <p><a href="tel:{{ customer.phone }}">{{ customer.phone|phone }}</a>{% if customer.city %} · {{ customer.city }}{% endif %} · {{ customer.branch.name }}</p>
+  </div>
+  <div class="actions">
+    <a class="btn btn-primary" href="{% url 'customers:update' customer.pk %}">Edit</a>
+  </div>
+</div>
+
+{% if possible_duplicates or hidden_duplicates %}
+<div class="card notice warn" role="status">
+  <p><strong>Same phone number found on other records.</strong>
+  {% for d in possible_duplicates %}<a href="{% url 'customers:detail' d.pk %}">{{ d.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}
+  {% if hidden_duplicates %}{% if possible_duplicates %} and {% endif %}{{ hidden_duplicates }} in another branch or with another staff member{% endif %}.
+  {% if can_merge and possible_duplicates %}<a href="{% url 'customers:duplicates' %}">Review duplicates</a>{% endif %}</p>
+</div>
+{% endif %}
+
+<div class="grid grid-2">
+  <div class="card">
+    <h2>Details</h2>
+    <dl class="details">
+      <dt>Phone</dt><dd>{{ customer.phone|phone }}</dd>
+      <dt>Alternate phone</dt><dd>{{ customer.alt_phone|phone|default:"—" }}</dd>
+      <dt>Email</dt><dd>{{ customer.email|default:"—" }}</dd>
+      <dt>City</dt><dd>{{ customer.city|default:"—" }}</dd>
+      <dt>Address</dt><dd>{{ customer.address|default:"—"|linebreaksbr }}</dd>
+      <dt>Branch</dt><dd>{{ customer.branch.name }}</dd>
+      <dt>Assigned to</dt><dd>{{ customer.assigned_to }}</dd>
+      <dt>Added</dt><dd>{{ customer.created_at|date:"d M Y H:i" }} by {{ customer.created_by }}</dd>
+    </dl>
+  </div>
+  <div class="card">
+    <h2>Notes</h2>
+    {% if customer.notes %}<p class="prewrap">{{ customer.notes }}</p>{% else %}<p class="muted">No notes.</p>{% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <h2>Enquiries</h2>
+  <p class="muted">Enquiries and follow-ups for this customer will appear here.</p>
+</div>
+
+{% if merged_from %}
+<div class="card">
+  <h2>Merged records</h2>
+  <ul class="plain">{% for m in merged_from %}<li>#{{ m.pk }} {{ m.name }} · {{ m.phone|phone }} · merged {{ m.merged_at|date:"d M Y" }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+{% if history %}
+<div class="card">
+  <h2>History</h2>
+  <table class="data">
+    <thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">What</th></tr></thead>
+    <tbody>{% for e in history %}
+      <tr><td class="nowrap">{{ e.created_at|date:"d M Y H:i" }}</td><td>{{ e.actor_label|default:"system" }}</td>
+        <td><code>{{ e.action }}</code>{% for field, pair in e.changes.items %}<div><strong>{{ field }}</strong>: {{ pair.0|default:"—" }} → {{ pair.1|default:"—" }}</div>{% endfor %}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+</div>
+{% endif %}
+{% endblock %}

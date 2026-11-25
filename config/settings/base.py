@@ -17,9 +17,11 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "django.contrib.postgres",
     "apps.organizations",
     "apps.accounts",
     "apps.audit",
+    "apps.customers",
 ]
 
 MIDDLEWARE = [
@@ -94,6 +96,10 @@ CRM_LOGIN_MAX_FAILURES_PER_USERNAME = 5
 CRM_LOGIN_MAX_FAILURES_PER_IP = 30
 CRM_LOGIN_LOCKOUT_SECONDS = 15 * 60
 CRM_TRUST_X_FORWARDED_FOR = env_bool("CRM_TRUST_X_FORWARDED_FOR", False)
+
+# Phone numbers without a leading + are treated as national numbers of this country.
+# v1 supports India (+91, 10-digit national numbers).
+CRM_DEFAULT_COUNTRY_CODE = "91"
 
 LANGUAGE_CODE = "en-in"
 TIME_ZONE = env("CRM_TIME_ZONE", "Asia/Kolkata")

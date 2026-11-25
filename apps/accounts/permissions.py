@@ -110,10 +110,17 @@ def can_manage_staff(user) -> bool:
 
 
 def assignable_staff(user, branch: Branch | None = None) -> QuerySet:
-    """Active staff that ``user`` may assign records to, optionally within a branch."""
-    qs = visible_staff(user).filter(is_active=True).exclude(role="owner")
+    """Active staff that ``user`` may assign records to, optionally within a branch.
+
+    Owners work across all branches, so an Owner may also assign records to an Owner
+    (e.g. a small showroom where the owner serves customers). Managers and sales staff
+    cannot assign to owners.
+    """
+    qs = visible_staff(user).filter(is_active=True)
+    if not is_owner(user):
+        qs = qs.exclude(role="owner")
     if branch is not None:
-        qs = qs.filter(branches=branch)
+        qs = qs.filter(Q(branches=branch) | Q(role="owner"))
     if is_sales(user):
         qs = qs.filter(pk=user.pk)
     return qs.distinct()

@@ -1,0 +1,69 @@
+{% extends "base.html" %}{% load customers_tags %}
+{% block title %}Customers{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Customers</h1><p>Search by phone number first to avoid duplicates.</p></div>
+  <a class="btn btn-primary" href="{% url 'customers:create' %}">Add customer</a>
+</div>
+
+<form class="card lookup" method="get" role="search">
+  <div class="filters">
+    <div class="field grow">
+      <label for="q">Phone number or name</label>
+      <input id="q" type="search" name="q" value="{{ q }}" placeholder="e.g. 98765 43210 or Rahul" autofocus>
+    </div>
+    {% if branches|length > 1 %}
+    <div class="field"><label for="branch">Branch</label>
+      <select id="branch" name="branch"><option value="">All branches</option>
+        {% for b in branches %}<option value="{{ b.pk }}" {% if b.pk|stringformat:'s' == branch_id %}selected{% endif %}>{{ b.name }}</option>{% endfor %}
+      </select></div>
+    {% endif %}
+    {% if staff %}
+    <div class="field"><label for="assigned">Assigned to</label>
+      <select id="assigned" name="assigned"><option value="">Anyone</option>
+        {% for s in staff %}<option value="{{ s.pk }}" {% if s.pk|stringformat:'s' == assignee_id %}selected{% endif %}>{{ s }}</option>{% endfor %}
+      </select></div>
+    {% endif %}
+    <button class="btn btn-primary" type="submit">Search</button>
+    {% if q or branch_id or assignee_id %}<a class="btn btn-secondary" href="{% url 'customers:list' %}">Clear</a>{% endif %}
+  </div>
+</form>
+
+{% if q and not page.object_list %}
+  <div class="card notice" role="status">
+    {% if hidden_matches %}
+      <p><strong>This number is already registered</strong> with another branch or staff member. You can’t see that record.
+        Ask your manager before adding it again, or add a new enquiry through them.</p>
+    {% else %}
+      <p><strong>No customer found</strong> for “{{ q }}”.</p>
+    {% endif %}
+    {% if lookup_phone %}
+      <a class="btn btn-primary" href="{% url 'customers:create' %}?phone={{ q|urlencode }}">Add new customer with this number</a>
+    {% else %}
+      <a class="btn btn-primary" href="{% url 'customers:create' %}">Add new customer</a>
+    {% endif %}
+  </div>
+{% else %}
+<div class="card table-wrap">
+  <table class="data">
+    <thead><tr><th scope="col">Name</th><th scope="col">Phone</th><th scope="col">City</th><th scope="col">Branch</th><th scope="col">Assigned to</th><th scope="col">Updated</th></tr></thead>
+    <tbody>
+    {% for c in page %}
+      <tr>
+        <td><a href="{% url 'customers:detail' c.pk %}">{{ c.name }}</a></td>
+        <td class="nowrap">{{ c.phone|phone }}{% if c.alt_phone %}<br><span class="muted">{{ c.alt_phone|phone }}</span>{% endif %}</td>
+        <td>{{ c.city|default:"—" }}</td>
+        <td>{{ c.branch.name }}</td>
+        <td>{{ c.assigned_to }}</td>
+        <td class="muted nowrap">{{ c.updated_at|date:"d M Y" }}</td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="6" class="empty">No customers yet. <a href="{% url 'customers:create' %}">Add the first one</a>.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+<p class="muted">{{ page.paginator.count }} customer{{ page.paginator.count|pluralize }}</p>
+{% include "partials/pagination.html" %}
+{% endif %}
+{% endblock %}

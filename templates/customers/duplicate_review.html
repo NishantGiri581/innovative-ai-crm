@@ -1,0 +1,41 @@
+{% extends "base.html" %}{% load customers_tags %}
+{% block title %}Duplicate review{% endblock %}
+{% block content %}
+<div class="page-head"><div>
+  <h1>Duplicate review</h1>
+  <p>Customers in your branches that share a phone number. Merge only when they are the same person.</p>
+</div></div>
+
+{% for phone_number, members in groups %}
+<section class="card" aria-labelledby="grp-{{ forloop.counter }}">
+  <h2 id="grp-{{ forloop.counter }}">{{ phone_number|phone }} <span class="muted">({{ members|length }} records)</span></h2>
+  <div class="table-wrap">
+  <table class="data">
+    <thead><tr><th scope="col">Name</th><th scope="col">Phones</th><th scope="col">Branch</th><th scope="col">Assigned</th><th scope="col">Added</th><th scope="col">Merge</th></tr></thead>
+    <tbody>
+    {% for c in members %}
+      <tr>
+        <td><a href="{% url 'customers:detail' c.pk %}">{{ c.name }}</a></td>
+        <td class="nowrap">{{ c.phone|phone }}{% if c.alt_phone %}<br><span class="muted">{{ c.alt_phone|phone }}</span>{% endif %}</td>
+        <td>{{ c.branch.name }}</td><td>{{ c.assigned_to }}</td>
+        <td class="muted nowrap">{{ c.created_at|date:"d M Y" }}</td>
+        <td>
+          {% if not forloop.first %}
+          <form method="post" action="{% url 'customers:merge' %}">{% csrf_token %}
+            <input type="hidden" name="primary" value="{{ members.0.pk }}">
+            <input type="hidden" name="duplicate" value="{{ c.pk }}">
+            <button type="submit" class="btn btn-secondary">Merge into {{ members.0.name }}</button>
+          </form>
+          {% else %}<span class="badge">Oldest — kept</span>{% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% empty %}
+<div class="card empty">No duplicate phone numbers found.</div>
+{% endfor %}
+{% include "partials/pagination.html" %}
+{% endblock %}

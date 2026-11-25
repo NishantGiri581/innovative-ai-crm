@@ -20,6 +20,10 @@
     <nav class="nav">
       <div class="nav-section">Work</div>
       <a href="{% url 'dashboard' %}" {% if url_name == 'dashboard' %}aria-current="page"{% endif %}>Dashboard</a>
+      <a href="{% url 'customers:list' %}" {% if url_name|slice:':10' == 'customers:' and url_name != 'customers:duplicates' %}aria-current="page"{% endif %}>Customers</a>
+      {% if user.role != 'sales' %}
+      <a href="{% url 'customers:duplicates' %}" {% if url_name == 'customers:duplicates' %}aria-current="page"{% endif %}>Duplicate review</a>
+      {% endif %}
       <div class="nav-section">Team</div>
       {% if user.role != 'sales' %}
       <a href="{% url 'staff:list' %}" {% if url_name|slice:':6' == 'staff:' %}aria-current="page"{% endif %}>Staff</a>

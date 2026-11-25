@@ -179,3 +179,18 @@ dl.details dd { margin: 0; }
 }
 @media print { .sidebar, .topbar, .actions { display: none; } .layout { display: block; } }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+
+/* ---------- Phase 2: customers ---------- */
+.grid-2 { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); margin-bottom: 1rem; }
+.filters .field.grow { flex: 1 1 280px; }
+.filters .field.grow input { width: 100%; min-width: 0; }
+.lookup { margin-bottom: 1rem; padding-bottom: .25rem; }
+.lookup input[type=search] { font-size: 1.1rem; min-height: 46px; }
+.notice { border-left: 4px solid var(--brand-primary); margin-bottom: 1rem; }
+.notice.warn { border-left-color: #d97706; background: #fffbeb; }
+.notice p:last-child { margin-bottom: 0; }
+.notice .btn { margin-top: .25rem; }
+ul.plain { list-style: none; padding: 0; margin: .25rem 0 .75rem; }
+ul.plain li { padding: .2rem 0; }
+.nowrap { white-space: nowrap; }
+.prewrap { white-space: pre-wrap; margin: 0; }

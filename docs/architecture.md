@@ -1,6 +1,6 @@
 # Architecture — Innovative Ai CRM
 
-Status: Phase 1 (foundation, login, roles). This document grows with each phase.
+Status: Phase 2 (customers). This document grows with each phase.
 
 ## Deployment model
 
@@ -32,6 +32,7 @@ config/            settings (base/dev/test/prod), urls, wsgi, tiny .env loader (
 apps/organizations Business (singleton) and Branch
 apps/accounts      User (role + branches), login throttle, permissions, staff management
 apps/audit         AuditEvent model + record_event() service + owner audit page
+apps/customers     Customer, phone normalization, scoped selectors, services (create/update/merge)
 templates/         base layout, partials, per-feature pages
 static/            local CSS and favicon only
 tests/             cross-cutting tests (permission matrix, branch isolation, offline)
@@ -51,6 +52,9 @@ All rules live in `apps/accounts/permissions.py`. Views never filter by role by 
 | Create / edit staff, change roles | yes | – (403) | – (403) |
 | Reset a staff password | yes (not self) | – (403) | – (403) |
 | CRM records (customers, leads, follow-ups — later phases) | all | records in assigned branches | records assigned to them |
+| Customers: list, search, profile, edit | all | customers in assigned branches | customers assigned to them |
+| Customers: choose branch / assignee | any branch, staff of that branch | own branches, own-branch staff | own branches, always self |
+| Duplicate review and merge | all | within own branches | – (403) |
 | Audit history | all | – (403) | – (403) |
 
 Rules:
@@ -65,7 +69,31 @@ Rules:
   Owner rows are locked (`select_for_update`) before this rule is validated, so two owners
   cannot demote each other concurrently.
 
-Tested by `tests/test_permission_matrix.py` (51 role×page cases) and `tests/test_branch_isolation.py`.
+Tested by `tests/test_permission_matrix.py` (51 role×page cases), `tests/test_branch_isolation.py` and
+`apps/customers/tests/test_customers.py` (customer list/search/detail/edit per role, tampering, merge scope).
+
+## Customers (phase 2)
+
+- **Phone normalization** (`apps/customers/phone.py`): stored as `+<country><number>` digits only.
+  Numbers without `+` are Indian national numbers (10 digits; leading `0` or `91` accepted),
+  so `98765 43210`, `098765-43210`, `+91 98765 43210` and `0091 9876543210` are the same customer.
+  Other countries must be entered with `+` and country code.
+- **Find or add:** the Customers search box takes a phone or name. If a phone has no visible
+  match, the page says whether the number exists in another branch/staff scope (count only —
+  no name or details) and offers *Add new customer with this number*.
+- **Duplicates:** creating or editing a customer whose phone or alternate phone matches an
+  existing active customer requires an explicit confirmation (shared family numbers are common).
+  Visible matches are listed by name; out-of-scope matches are shown as a count only.
+- **Double-submit safety:** the create form carries a one-time `creation_token` (unique column).
+  A repeated submit returns the customer created the first time.
+- **Merge:** owners and managers merge duplicates within their scope. Both rows are locked
+  (`select_for_update`); blanks on the kept record are filled from the duplicate; notes are
+  appended; the duplicate is kept as `merged_into` history, hidden from lists, and its URL
+  redirects to the kept record. Enquiries will be moved in the same transaction from phase 3.
+- **Sales staff** always own the customers they create; tampered `assigned_to`/`branch`
+  values are ignored or rejected.
+- Search uses `pg_trgm` GIN indexes (`TrigramExtension` in the first customers migration;
+  `pg_trgm` is a trusted extension, so the database owner can create it). See `docs/performance.md`.
 
 ## Authentication and account recovery
 
@@ -92,6 +120,8 @@ Sensitive keys (`password`, `token`, `secret`, …) are stripped from `changes`.
 Phase 1 actions: `setup.completed`, `auth.login`, `auth.password_changed`,
 `auth.owner_password_reset_console`, `staff.created`, `staff.updated`, `staff.role_changed`,
 `staff.password_reset`, `branch.created`, `branch.updated`, `business.updated`.
+Phase 2: `customer.created`, `customer.updated`, `customer.reassigned`, `customer.merged`
+(long text fields such as notes are recorded as “changed”, not copied).
 
 ## Production security settings (`config/settings/prod.py`)
 

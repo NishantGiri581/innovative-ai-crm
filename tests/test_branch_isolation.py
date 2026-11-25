@@ -57,7 +57,9 @@ def test_assignable_staff_excludes_other_branches_and_owner(org):
         org["sales_a2"],
     }
     assert list(assignable_staff(org["sales_a"])) == [org["sales_a"]]
-    assert org["owner"] not in assignable_staff(org["owner"])
+    assert org["owner"] in assignable_staff(org["owner"])
+    assert org["owner"] in assignable_staff(org["owner"], org["branch_b"])
+    assert org["owner"] not in assignable_staff(org["manager_a"])
 
 
 @pytest.mark.django_db
