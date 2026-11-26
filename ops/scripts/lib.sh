@@ -99,17 +99,28 @@ svc_direct() {
     postgresql:start|postgresql:restart) pg_ctlcluster "$(pg_version)" main start || true ;;
     postgresql:stop) pg_ctlcluster "$(pg_version)" main stop || true ;;
     innovative-crm:start|innovative-crm:restart)
-      pkill -f 'gunicorn config.wsgi' 2>/dev/null || true; sleep 1
+      stop_gunicorn
       sudo -u "$APP_USER" env -i PATH=/usr/bin:/bin HOME="$DATA_DIR" bash -c \
         "set -a; source '$ENV_FILE'; set +a; cd '$CURRENT' && exec .venv/bin/gunicorn config.wsgi:application \
          --bind 127.0.0.1:8001 --workers \${GUNICORN_WORKERS:-2} --timeout 60 --daemon \
          --pid '$DATA_DIR/gunicorn.pid' --error-logfile '$DATA_DIR/error.log'"
       ;;
-    innovative-crm:stop) pkill -f 'gunicorn config.wsgi' 2>/dev/null || true ;;
+    innovative-crm:stop) stop_gunicorn ;;
     caddy:start|caddy:restart|caddy:reload) caddy stop >/dev/null 2>&1 || true; caddy start --config /etc/caddy/Caddyfile >/dev/null ;;
     *:enable|*:disable) : ;;
     *) die "svc: unsupported $name $action without systemd" ;;
   esac
+}
+
+# Container fallback only: stop Gunicorn and wait until it has really exited (it releases port 8001 only at the
+# end of its graceful shutdown; starting the next one earlier makes it fail to bind).
+stop_gunicorn() {
+  pkill -f 'gunicorn config.wsgi' 2>/dev/null || true
+  for _ in $(seq 1 40); do
+    pgrep -f 'gunicorn config.wsgi' >/dev/null || return 0   # (zombies have no command line: not matched)
+    sleep 0.5
+  done
+  pkill -9 -f 'gunicorn config.wsgi' 2>/dev/null || true
 }
 
 pg_version() { ls /usr/lib/postgresql | sort -n | tail -1; }
