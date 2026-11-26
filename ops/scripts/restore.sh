@@ -35,7 +35,6 @@ fi
 WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT; chmod 0700 "$WORK"
 gpg --batch --quiet --pinentry-mode loopback --passphrase-file "$PASS" --decrypt "$FILE" | tar -C "$WORK" -xf - \
   || die "Could not decrypt the backup (wrong passphrase or damaged file)."
-chmod 0644 "$WORK/database.dump"
 log "Backup from release $(cat "$WORK/VERSION")"
 
 count_rows() {  # $1 = database
@@ -47,7 +46,8 @@ if [[ "$MODE" == verify ]]; then
   SCRATCH="${DB_NAME}_restore_check"
   sudo -u postgres dropdb --if-exists "$SCRATCH"
   sudo -u postgres createdb -O "$APP_USER" "$SCRATCH"
-  sudo -u postgres pg_restore --no-owner --role="$APP_USER" --exit-on-error -d "$SCRATCH" "$WORK/database.dump"
+  # Root reads the dump and streams it, so the decrypted data never has to be readable by another user.
+  sudo -u postgres pg_restore --no-owner --role="$APP_USER" --exit-on-error -d "$SCRATCH" < "$WORK/database.dump"
   log "Restored into $SCRATCH: $(count_rows "$SCRATCH")"
   [[ $KEEP -eq 1 ]] || sudo -u postgres dropdb "$SCRATCH"
   log "Verify OK"
@@ -60,7 +60,7 @@ svc stop innovative-crm
 sudo -u postgres dropdb --if-exists "${DB_NAME}_previous"
 sudo -u postgres psql -qc "ALTER DATABASE $DB_NAME RENAME TO ${DB_NAME}_previous"
 sudo -u postgres createdb -O "$APP_USER" "$DB_NAME"
-if ! sudo -u postgres pg_restore --no-owner --role="$APP_USER" --exit-on-error -d "$DB_NAME" "$WORK/database.dump"; then
+if ! sudo -u postgres pg_restore --no-owner --role="$APP_USER" --exit-on-error -d "$DB_NAME" < "$WORK/database.dump"; then
   log "Restore failed — putting the previous database back"
   sudo -u postgres dropdb "$DB_NAME"
   sudo -u postgres psql -qc "ALTER DATABASE ${DB_NAME}_previous RENAME TO $DB_NAME"
