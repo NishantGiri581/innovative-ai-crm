@@ -800,3 +800,5 @@ v1.0.0 on GitHub, with CI green throughout.** Open items (not blockers) carried 
 target needs a real reference server; one human legal skim of `THIRD_PARTY_NOTICES.md`'s three link-sourced
 native-library entries before the owner publishes the draft (release checklist item 6); no dependency
 vulnerability scan / SBOM / signed checksums / tag protection yet (`docs/release.md`, recorded as recommendations).
+
+**Published** (no longer a draft) at the user's instruction: https://github.com/NishantGiri581/innovative-ai-crm/releases/tag/v1.0.0
