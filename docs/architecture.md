@@ -23,7 +23,7 @@ Status: Phase 6 (business dashboard, travel views, CSV import/export, offline as
 | sqlparse | 0.6.1 | BSD-3-Clause |
 | PostgreSQL | 16 on Ubuntu 24.04 (dev: 15) | PostgreSQL License |
 
-Dev-only: pytest, pytest-django, ruff (MIT/BSD). Full notices file is produced in phase 9.
+Dev-only: pytest, pytest-django, ruff (MIT/BSD). Every release bundle carries `THIRD_PARTY_NOTICES.md` with full licence texts (licence gate in `ops/scripts/third_party_notices.py`).
 
 ## Code layout
 
