@@ -89,6 +89,12 @@ svc() {
     systemctl "$action" "$name"
     return
   fi
+  # Daemons started here must not inherit the ops lock (fd 9), or they would hold it forever.
+  svc_direct "$action" "$name" 9>&-
+}
+
+svc_direct() {
+  local action=$1 name=$2
   case "$name:$action" in
     postgresql:start|postgresql:restart) pg_ctlcluster "$(pg_version)" main start || true ;;
     postgresql:stop) pg_ctlcluster "$(pg_version)" main stop || true ;;
