@@ -1,0 +1,28 @@
+[Unit]
+Description=Innovative Ai CRM (Gunicorn)
+After=network.target postgresql.service
+Requires=postgresql.service
+
+[Service]
+Type=simple
+User=crm
+Group=crm
+WorkingDirectory=/opt/innovative-crm/current
+EnvironmentFile=/etc/innovative-crm/crm.env
+# Bound to localhost only: Caddy is the only way in from the LAN.
+ExecStart=/opt/innovative-crm/current/.venv/bin/gunicorn config.wsgi:application \
+    --bind 127.0.0.1:8001 --workers ${GUNICORN_WORKERS} --timeout 60 --graceful-timeout 30 \
+    --max-requests 2000 --max-requests-jitter 200 --access-logfile - --error-logfile -
+Restart=on-failure
+RestartSec=3
+# Hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/innovative-crm
+CapabilityBoundingSet=
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

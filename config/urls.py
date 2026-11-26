@@ -1,9 +1,11 @@
 from django.urls import include, path
 
 from apps.accounts.views import dashboard
+from config.health import healthz
 
 urlpatterns = [
     path("", dashboard, name="dashboard"),
+    path("healthz", healthz, name="healthz"),
     path("accounts/", include("apps.accounts.urls")),
     path("customers/", include("apps.customers.urls")),
     path("enquiries/", include("apps.leads.urls")),

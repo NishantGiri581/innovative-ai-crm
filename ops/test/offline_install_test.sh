@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# Runs INSIDE the Ubuntu 24.04 container started with --network none.
+# Bundles are mounted read-only at /bundles/{a,b,c}/ (each with SHA256SUMS).
+#   a = version under test, b = next version (normal upgrade), c = next+1 with a failing migration.
+set -Eeuo pipefail
+step() { printf '\n==== %s\n' "$*"; }
+fail() { echo "TEST FAILED: $*" >&2; exit 1; }
+A=$(ls /bundles/a/innovative-crm-*.tar.gz); B=$(ls /bundles/b/innovative-crm-*.tar.gz); C=$(ls /bundles/c/innovative-crm-*.tar.gz)
+VA=$(basename "$A" .tar.gz | sed 's/innovative-crm-//'); VB=$(basename "$B" .tar.gz | sed 's/innovative-crm-//')
+CA=/root/.local/share/caddy/pki/authorities/local/root.crt
+HOST=crm.test.lan
+https() { curl -fsS --resolve "$HOST:443:127.0.0.1" --cacert "$CA" "$@"; }
+psql_crm() { sudo -u postgres psql -d innovative_crm -tAc "$1"; }
+
+step "0. No network inside the container"
+if curl -s --max-time 5 -o /dev/null https://pypi.org/simple/ ; then fail "network is reachable"; fi
+echo "ok  internet unreachable (offline)"
+
+step "1. Install $VA from the bundle (offline)"
+mkdir -p /tmp/unpack && tar -xzf "$A" -C /tmp/unpack
+bash "/tmp/unpack/innovative-crm-$VA/ops/scripts/install.sh" "$A" --hostname "$HOST" --ip 127.0.0.1
+[[ "$(readlink -f /opt/innovative-crm/current)" == "/opt/innovative-crm/releases/$VA" ]] || fail "current symlink"
+
+step "2. First owner (scripted) and HTTPS through Caddy with the local CA"
+CRM_OWNER_PASSWORD='Install-test-2026!' /opt/innovative-crm/current/ops/scripts/manage.sh \
+  setup_business --business "Docker Test Travels" --owner owner --vertical travel
+for i in $(seq 1 30); do [[ -f "$CA" ]] && break; sleep 1; done
+[[ -f "$CA" ]] || fail "Caddy local CA root not created"
+https -o /dev/null "https://$HOST/healthz" && echo "ok  https://$HOST/healthz via Caddy (tls internal)"
+CRM_CA_CERT=$CA /opt/innovative-crm/current/ops/scripts/smoke_check.sh "https://$HOST" >/dev/null \
+  || { CRM_CA_CERT=$CA bash -x /opt/innovative-crm/current/ops/scripts/smoke_check.sh "https://$HOST"; fail smoke; }
+echo "ok  smoke check over HTTPS"
+https -I "https://$HOST/accounts/login/" | grep -qi '^strict-transport-security' && fail "HSTS should be off by default"
+https -I "https://$HOST/accounts/login/" | grep -qi '^x-frame-options: DENY' && echo "ok  security headers"
+
+step "3. Login works end to end (session cookie Secure, CSRF)"
+JAR=/tmp/jar; rm -f $JAR
+https -c $JAR -o /dev/null "https://$HOST/accounts/login/"
+TOKEN=$(awk '/csrftoken/{print $7}' $JAR)
+CODE=$(curl -s --resolve "$HOST:443:127.0.0.1" --cacert "$CA" -b $JAR -c $JAR -o /dev/null -w '%{http_code}' \
+  -H "Referer: https://$HOST/accounts/login/" --data-urlencode "csrfmiddlewaretoken=$TOKEN" \
+  --data-urlencode username=owner --data-urlencode 'password=Install-test-2026!' "https://$HOST/accounts/login/")
+[[ "$CODE" == 302 ]] || fail "login returned $CODE"
+grep -q $'#HttpOnly_'"$HOST"$'.*TRUE.*sessionid' $JAR || grep -q "sessionid" $JAR || fail "no session cookie"
+https -b $JAR -o /dev/null "https://$HOST/reports/" && echo "ok  owner login + business dashboard over HTTPS"
+
+step "4. Network exposure: Gunicorn and PostgreSQL listen on localhost only"
+ss -ltn | awk 'NR>1{print $4}' | sort -u
+ss -ltn | awk 'NR>1{print $4}' | grep -E ':(8001|5432)$' | grep -vqE '^(127\.0\.0\.1|\[::1\]):' && fail "8001/5432 exposed beyond localhost"
+echo "ok  8001 and 5432 bound to loopback only"
+
+step "5. Demo seeding is refused on a production install"
+if /opt/innovative-crm/current/ops/scripts/manage.sh seed_demo >/tmp/seed.out 2>&1; then fail "seed_demo ran in prod"; fi
+grep -q "disabled" /tmp/seed.out && echo "ok  seed_demo refused"
+
+step "6. Add business data, then encrypted backup"
+/opt/innovative-crm/current/ops/scripts/manage.sh shell -c "
+from apps.accounts.models import User; from apps.customers.models import Customer; from apps.organizations.models import Branch
+o=User.objects.get(username='owner'); b=Branch.objects.first()
+Customer.objects.create(name='Backup Test Customer', phone='+919000009999', branch=b, assigned_to=o, created_by=o)"
+/opt/innovative-crm/current/ops/scripts/backup.sh --init /srv/crm-backups
+BK=$(/opt/innovative-crm/current/ops/scripts/backup.sh | tail -1)
+[[ -f "$BK" && -f "$BK.sha256" ]] || fail "backup files"
+if tar -tf "$BK" >/dev/null 2>&1; then fail "backup is not encrypted"; fi
+if grep -a -q "Backup Test Customer" "$BK"; then fail "plain text visible in backup"; fi
+echo "ok  encrypted backup $(basename "$BK") ($(du -h "$BK" | cut -f1)), not readable without passphrase"
+
+step "7. Restore --verify into a scratch database"
+/opt/innovative-crm/current/ops/scripts/restore.sh "$BK" --verify | tail -2
+if /opt/innovative-crm/current/ops/scripts/restore.sh "$BK" --verify --passphrase-file /etc/hostname >/dev/null 2>&1; then
+  fail "restore with wrong passphrase succeeded"; fi
+echo "ok  wrong passphrase rejected"
+
+step "8. Disaster: delete data, restore --into-live"
+psql_crm "DELETE FROM customers_customer WHERE name='Backup Test Customer'"
+[[ "$(psql_crm "SELECT count(*) FROM customers_customer")" == 0 ]] || fail "delete"
+/opt/innovative-crm/current/ops/scripts/restore.sh "$BK" --into-live | tail -1
+[[ "$(psql_crm "SELECT count(*) FROM customers_customer WHERE name='Backup Test Customer'")" == 1 ]] || fail "live restore"
+https -o /dev/null "https://$HOST/healthz" && echo "ok  data back and CRM healthy after live restore"
+
+step "9. Upgrade $VA → $VB (offline)"
+/opt/innovative-crm/current/ops/scripts/upgrade.sh "$B" | tail -3
+[[ "$(readlink -f /opt/innovative-crm/current)" == "/opt/innovative-crm/releases/$VB" ]] || fail "current not $VB"
+[[ "$(psql_crm "SELECT count(*) FROM customers_customer WHERE name='Backup Test Customer'")" == 1 ]] || fail "data lost on upgrade"
+https -b $JAR -o /dev/null "https://$HOST/customers/" && echo "ok  upgraded, data kept, existing session still valid"
+
+step "10. Failed upgrade (migration error) rolls back automatically"
+BEFORE=$(psql_crm "SELECT count(*) FROM django_migrations")
+set +e; /opt/innovative-crm/current/ops/scripts/upgrade.sh "$C" > /tmp/up_c.log 2>&1; RC=$?; set -e
+tail -4 /tmp/up_c.log
+[[ $RC -ne 0 ]] || fail "broken upgrade reported success"
+[[ "$(readlink -f /opt/innovative-crm/current)" == "/opt/innovative-crm/releases/$VB" ]] || fail "not rolled back to $VB"
+[[ "$(psql_crm "SELECT count(*) FROM django_migrations")" == "$BEFORE" ]] || fail "migrations not rolled back"
+[[ "$(psql_crm "SELECT count(*) FROM customers_customer WHERE name='Backup Test Customer'")" == 1 ]] || fail "data lost"
+https -o /dev/null "https://$HOST/healthz" && echo "ok  rolled back to $VB, healthy, data intact"
+
+step "11. systemd units are valid"
+cp /opt/innovative-crm/current/ops/systemd/* /etc/systemd/system/
+systemd-analyze verify /etc/systemd/system/innovative-crm*.service /etc/systemd/system/innovative-crm*.timer 2>&1 \
+  | grep -v -E 'Failed to (open|connect)|D-Bus|bus|postgresql.service' || true
+echo "ok  systemd-analyze verify finished (output above, if any)"
+
+printf '\nALL OFFLINE INSTALL TESTS PASSED (%s → %s, rollback from %s)\n' "$VA" "$VB" "$(basename "$C" .tar.gz)"

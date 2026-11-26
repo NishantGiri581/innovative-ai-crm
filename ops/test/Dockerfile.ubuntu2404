@@ -1,0 +1,9 @@
+# Target OS for the offline-install acceptance test: Ubuntu 24.04 LTS (amd64) with ONLY the documented
+# OS prerequisites from docs/installation.md. The CRM itself is installed later with --network none.
+FROM --platform=linux/amd64 ubuntu:24.04
+ENV DEBIAN_FRONTEND=noninteractive TZ=Asia/Kolkata
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      python3.12 python3.12-venv postgresql-16 caddy gnupg curl ca-certificates sudo tzdata \
+      systemd iproute2 \
+ && rm -rf /var/lib/apt/lists/*

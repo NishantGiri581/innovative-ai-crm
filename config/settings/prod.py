@@ -1,6 +1,6 @@
 """Production settings for Ubuntu LTS behind Caddy (HTTPS on the office LAN)."""
 
-from config.env import env_bool, env_int, env_list
+from config.env import env, env_bool, env_int, env_list
 
 from .base import *  # noqa: F403
 
@@ -16,6 +16,12 @@ CSRF_COOKIE_SECURE = True
 SECURE_HSTS_SECONDS = env_int("DJANGO_SECURE_HSTS_SECONDS", 0)
 SECURE_HSTS_INCLUDE_SUBDOMAINS = False
 SECURE_HSTS_PRELOAD = False
+
+STATIC_ROOT = env("DJANGO_STATIC_ROOT", str(BASE_DIR / "staticfiles"))  # noqa: F405
+# Behind the bundled Caddy (Gunicorn bound to 127.0.0.1 only), the proxy's X-Forwarded-For is trustworthy.
+CRM_TRUST_X_FORWARDED_FOR = env_bool("CRM_TRUST_X_FORWARDED_FOR", True)
+# Local health checks (upgrade/smoke scripts on the server itself) may use plain HTTP.
+SECURE_REDIRECT_EXEMPT = [r"^healthz$"]
 
 STORAGES = {
     "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},

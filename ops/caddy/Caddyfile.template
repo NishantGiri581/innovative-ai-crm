@@ -1,0 +1,41 @@
+# Innovative Ai CRM — Caddy site for the office LAN.
+# install.sh writes this to /etc/caddy/Caddyfile, replacing __CRM_SITES__ with the configured
+# host name(s) / LAN IP, e.g. "crm.office.lan, 192.168.1.20".
+#
+# `tls internal` = Caddy's own local certificate authority (no internet, no public CA).
+# Client devices must trust Caddy's root certificate once — see docs/installation.md.
+{
+	# No automatic HTTPS certificates from the internet; no telemetry; admin API on localhost only.
+	admin localhost:2019
+	skip_install_trust
+}
+
+__CRM_SITES__ {
+	tls internal
+
+	encode gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy same-origin
+		-Server
+	}
+
+	handle_path /static/* {
+		root * /var/lib/innovative-crm/static
+		header Cache-Control "public, max-age=2592000, immutable"
+		file_server
+	}
+
+	handle {
+		reverse_proxy 127.0.0.1:8001 {
+			header_up X-Forwarded-Proto https
+		}
+	}
+
+	# Upload limit matches the CSV import limit (1 MB) with headroom.
+	request_body {
+		max_size 5MB
+	}
+}

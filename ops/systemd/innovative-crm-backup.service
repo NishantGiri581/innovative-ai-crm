@@ -1,0 +1,7 @@
+[Unit]
+Description=Innovative Ai CRM encrypted backup
+After=postgresql.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/innovative-crm/current/ops/scripts/backup.sh

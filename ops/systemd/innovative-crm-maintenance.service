@@ -1,0 +1,13 @@
+[Unit]
+Description=Innovative Ai CRM daily maintenance (old login attempts, stale import previews, expired sessions)
+After=postgresql.service
+
+[Service]
+Type=oneshot
+User=crm
+Group=crm
+WorkingDirectory=/opt/innovative-crm/current
+EnvironmentFile=/etc/innovative-crm/crm.env
+ExecStart=/opt/innovative-crm/current/.venv/bin/python manage.py purge_login_attempts
+ExecStart=/opt/innovative-crm/current/.venv/bin/python manage.py purge_import_previews
+ExecStart=/opt/innovative-crm/current/.venv/bin/python manage.py clearsessions

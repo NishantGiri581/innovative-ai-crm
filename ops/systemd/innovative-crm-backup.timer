@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily encrypted backup of Innovative Ai CRM
+
+[Timer]
+OnCalendar=*-*-* 22:30:00
+Persistent=true
+RandomizedDelaySec=10m
+
+[Install]
+WantedBy=timers.target
