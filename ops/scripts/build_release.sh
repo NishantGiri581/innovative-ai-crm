@@ -30,6 +30,9 @@ fi
 
 ARCH="${CRM_BUNDLE_ARCH:-x86_64}"
 [[ "$ARCH" == x86_64 || "$ARCH" == aarch64 ]] || { echo "CRM_BUNDLE_ARCH must be x86_64 or aarch64" >&2; exit 1; }
+# Some ARM64 wheels (e.g. psycopg-binary 3.3) are published only for glibc 2.28+; Ubuntu 24.04 has 2.39.
+EXTRA_PLATFORMS=()
+[[ "$ARCH" == aarch64 ]] && EXTRA_PLATFORMS=(--platform manylinux_2_28_aarch64)
 NAME="innovative-ai-crm-$VERSION"
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
@@ -47,7 +50,7 @@ uv export --frozen --no-dev --format requirements-txt --no-emit-project -o "$STA
 uvx --quiet --python 3.12 --from pip pip download --quiet --no-deps --require-hashes \
   -r "$STAGE/$NAME/requirements.txt" \
   --only-binary=:all: --implementation cp --python-version 3.12 \
-  --platform "manylinux_2_17_$ARCH" --platform "manylinux2014_$ARCH" --platform any \
+  --platform "manylinux_2_17_$ARCH" --platform "manylinux2014_$ARCH" ${EXTRA_PLATFORMS[@]+"${EXTRA_PLATFORMS[@]}"} --platform any \
   -d "$STAGE/$NAME/wheels"
 
 # 3. Notices and release notes.
