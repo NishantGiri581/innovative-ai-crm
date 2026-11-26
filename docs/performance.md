@@ -142,3 +142,28 @@ reads and writes with 3–10 s think time.
 **Reference server: not available yet.** The user approved laptop/Docker runs only (2026-11-26); those results
 are below and are **not capacity evidence** (server and load generator share one laptop). The 1,000-user target
 stays open until the same kit is run against the reference server.
+
+### 2026-11-26 — Laptop run (not capacity evidence)
+
+Environment: Apple M1, 8 GB RAM, shared with other Docker projects (~1 GB). Docker VM 8 CPUs / 4 GB. Server
+container (arm64 Ubuntu 24.04, PostgreSQL 16 **default config**, Gunicorn 9 sync workers, Caddy HTTPS) limited to
+4 CPUs / 1.7 GB; k6 container 3 CPUs / 1 GB. Data: 50,000 customers, 20 branches, 500 sales staff; one login per
+virtual user; 1 min ramp, 3 min hold, 3–10 s think time. Commit 25cda0d.
+
+| Users | req/s | read p50 ms | read p95 ms | read p99 ms | write p95 ms | login p95 ms | failed requests | checks ok | server CPU peak (of 400%) | server RAM peak |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 50 | 7.2 | 40 | 103 | 247 | 80 | 980 | 0.00% | 99.89% | 99% | 703 MiB |
+| 100 | 14.6 | 33 | 91 | 283 | 78 | 765 | 0.00% | 99.97% | 201% | 736 MiB |
+
+Notes:
+- Stopped at 100 users on the user's instruction ("abhi user add mat karo"); 250/500 not run. An earlier attempt
+  at 1,000 users (against an already removed server) drove the laptop into swap, so this machine cannot test that
+  level at all while other projects run.
+- 100 users used about half of the 4 server CPUs at ~15 req/s with p95 under 100 ms; latency did not rise from 50
+  to 100 users. A straight-line guess is not a capacity claim.
+- Login p95 (0.8–1 s) is PBKDF2 password hashing, once per session, by design.
+- 3 of 529 writes (0.6%) were rejected by the app's own form checks (stale page / changed in the meantime or a
+  validation message); k6 does not keep the response, so the exact message is not known — to be checked on the
+  reference server run with response logging.
+- A discarded first run is not included: k6 reset cookies every iteration, so 90% of its requests were login
+  pages (fixed with `noCookiesReset`).

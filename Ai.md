@@ -574,3 +574,69 @@ crm-reviewer: 3 blockers, 7 important, nits. Fixed:
   failing migration. The test now fails if the rollback restore fails or the upgrade fails for the wrong reason.
 - Not verified here: systemd hardening under a real systemd (container has none) — needs one start on Ubuntu.
 - **Status:** Phase 7 complete (local commits, not pushed).
+
+---
+
+## Phase 8 — Performance: representative data, query bounds, load test kit
+
+**Date:** 2026-11-26
+**Status:** Complete for the laptop scope; committed locally, not pushed. 1,000-user target still needs a reference server.
+
+### Approvals
+
+User (2026-11-26): k6 via the `grafana/k6` Docker image (nothing added to the CRM bundle); laptop/Docker only for
+now (no reference server); then "500 tak hi karo" (cap at 500), then "abhi user add mat karo aur next phase work karo"
+— the run was stopped after the 100-user level.
+
+### Completed
+
+- `manage.py generate_load_data`: repeatable fictional dataset (default 50,000 customers, 24 months; ~57k travel
+  enquiries, ~100k follow-ups, ~11k deals/bookings, ~21k payments, ~208k timeline entries in ~76 s on the M1).
+  Guards: DEBUG or `CRM_ALLOW_DEMO_SEED`, and only a completely empty database (no business/branches/staff).
+  Password from `CRM_LOAD_PASSWORD` or `--password-stdin` (prompt on a terminal); never printed or stored.
+- `manage.py perf_profile`: median page time / query count / SQL time per role, over HTTPS (works with prod
+  settings); same guard.
+- `tests/test_performance_smoke.py` (+ `tests/test_load_generator.py`): generated data (1,500 customers), per-role
+  query bounds on every main page and the travel pages, with a check that list pages are full (20+ rows) so the
+  bounds mean something; travel write flow quote → contact + next follow-up → confirm booking → payment asserted
+  by effect; guards, password, auto-timestamp restore and perf_profile tested.
+- `loadtests/`: k6 user journey (one distinct login per virtual user, reads + ~15% writes, 3–10 s think time,
+  thresholds), `run_local.sh` (arm64 bundle, real `install.sh` in Ubuntu 24.04 on an internal Docker network with
+  no internet, data generation, k6 at each level, CPU/RAM sampling, summary), README incl. the reference-server
+  procedure.
+- Ops: `CRM_BUNDLE_ARCH=aarch64` for load-test bundles only (output in `dist/aarch64/`, `ARCH` marker that
+  `install.sh` refuses on another CPU; customer bundle unchanged except the marker); Dockerfile `TARGET_PLATFORM`;
+  login throttle limits env-configurable (defaults unchanged); `loadtests/` excluded from bundles.
+
+### Profiling (50,000 customers, in-process, M1 laptop)
+
+Every page under 80 ms except the owner business dashboard incl. travel views (236 ms, 33 queries, none over
+22 ms; phase 6's 457 ms was an artefact of all rows being "now"). Query counts do not grow with data. Details in
+`docs/performance.md`. No code change needed.
+
+### Review (crm-reviewer) — no blockers, 6 important, 9 nits, all fixed
+
+One login per VU (was ~9 sessions per user + all writes on the same top row); per-IP login limit raised on the
+test install only; generator refuses any non-empty install; perf_profile over HTTPS + tests; full-page assertion
+in the smoke suite; arch-marked bundles. Nits: ordered timestamps, lost-reason labels, cancelled booking stage,
+password never on command lines, cleanup stops helpers, loadtests/ out of the bundle, extra tests.
+
+### Bugs found while running the kit (fixed)
+
+- Container-fallback restart started Gunicorn before the old one released port 8001 (silent failure).
+- k6 resets cookies every iteration by default: the first 50-VU run was 90% login-page responses — discarded;
+  `noCookiesReset` + checks that fail on the login page.
+- psycopg-binary 3.3 ARM64 wheels are `manylinux_2_28` only (aarch64 builds accept it).
+- A first full run at 1,000 VUs (against a removed server) drove the 8 GB laptop into swap (load 20+): the reason
+  for the 500 cap.
+
+### Test results
+
+- `pytest`: **469 passed**. One unexplained failure of `test_wrong_password_shows_generic_error` happened once
+  during the swap episode; passed in isolation and in the next full run.
+- Docker offline install test: **passed** (run 9, after the lib.sh changes).
+- Load test (laptop, not capacity evidence; details in `docs/performance.md`): **50 users** — 0% failed, read
+  p95 103 ms, write p95 80 ms; **100 users** — 0% failed, read p95 91 ms, write p95 78 ms, server CPU ~50% of 4 cores.
+  Stopped at 100 on the user's instruction; 250/500/1,000 not run. 3 of 529 writes rejected by app form checks
+  (message not captured) — open item.
+- **Status:** Phase 8 complete for the laptop scope. Open: the 1,000-user target needs a reference server.
