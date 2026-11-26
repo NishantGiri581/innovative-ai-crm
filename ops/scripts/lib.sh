@@ -163,6 +163,12 @@ stage_release() {
   if [[ -e "$dest" ]]; then log "Replacing unused release folder $dest (earlier attempt)" >&2; rm -rf "$dest"; fi
   rm -rf "$stage"; mkdir -m 0700 "$stage"
   tar --no-same-owner -xzf "$bundle" -C "$stage"
+  local bundle_arch
+  bundle_arch=$(cat "$stage/innovative-ai-crm-$version/ARCH" 2>/dev/null || echo x86_64)
+  if [[ "$bundle_arch" != "$(uname -m)" ]]; then
+    rm -rf "$stage"
+    die "This bundle was built for $bundle_arch, but this server is $(uname -m). Use the matching bundle."
+  fi
   mv "$stage/innovative-ai-crm-$version" "$dest"; rmdir "$stage"
   "$PY" -m venv "$dest/.venv"
   # --no-index: never contact PyPI; --require-hashes: every wheel must match the locked hash.

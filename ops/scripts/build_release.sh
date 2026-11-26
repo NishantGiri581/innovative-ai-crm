@@ -36,12 +36,16 @@ EXTRA_PLATFORMS=()
 NAME="innovative-ai-crm-$VERSION"
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
-mkdir -p "$STAGE/$NAME" dist
+OUT_DIR=dist
+[[ "$ARCH" == x86_64 ]] || OUT_DIR="dist/$ARCH"   # test-only bundles never land next to customer bundles
+mkdir -p "$STAGE/$NAME" "$OUT_DIR"
 
 # 1. Application code exactly as committed (no .env, no local files).
 export COPYFILE_DISABLE=1
 git archive --format=tar HEAD | tar -x -C "$STAGE/$NAME"
-rm -rf "$STAGE/$NAME/.github" "$STAGE/$NAME/.claude"
+rm -rf "$STAGE/$NAME/.github" "$STAGE/$NAME/.claude" "$STAGE/$NAME/loadtests"
+# Wheel architecture of this bundle; install.sh refuses a bundle built for another CPU.
+echo "$ARCH" > "$STAGE/$NAME/ARCH"
 
 # 2. Locked runtime requirements with hashes, and Linux wheels for offline install.
 uv export --frozen --no-dev --format requirements-txt --no-emit-project -o "$STAGE/$NAME/requirements.txt" >/dev/null
@@ -71,12 +75,12 @@ PREV_TAG="$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || true)"
 # 4. Archive + checksums (no macOS extended attributes / resource forks in the archive).
 export COPYFILE_DISABLE=1
 if tar --version 2>/dev/null | grep -q bsdtar; then
-  tar --no-mac-metadata --no-xattrs -C "$STAGE" -czf "dist/$NAME.tar.gz" "$NAME"
+  tar --no-mac-metadata --no-xattrs -C "$STAGE" -czf "$OUT_DIR/$NAME.tar.gz" "$NAME"
 else
-  tar -C "$STAGE" -czf "dist/$NAME.tar.gz" "$NAME"
+  tar -C "$STAGE" -czf "$OUT_DIR/$NAME.tar.gz" "$NAME"
 fi
-cp "$STAGE/$NAME/RELEASE_NOTES.md" "dist/RELEASE_NOTES-$VERSION.md"
-cd dist
+cp "$STAGE/$NAME/RELEASE_NOTES.md" "$OUT_DIR/RELEASE_NOTES-$VERSION.md"
+cd "$OUT_DIR"
 if command -v sha256sum >/dev/null; then sha256sum "$NAME.tar.gz" > SHA256SUMS; else shasum -a 256 "$NAME.tar.gz" > SHA256SUMS; fi
-echo "Built dist/$NAME.tar.gz"
+echo "Built $OUT_DIR/$NAME.tar.gz ($ARCH)"
 cat SHA256SUMS

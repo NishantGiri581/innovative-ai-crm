@@ -73,13 +73,13 @@ class Command(BaseCommand):
             self.stdout.write(f"{role:8} {label:38} {ms:10.1f} {queries:8d} {sql_ms:8.1f}")
 
     def _measure(self, client, url, runs):
-        client.get(url)  # warm-up (template and plan caches)
+        client.get(url, secure=True)  # warm-up (template and plan caches); secure: prod redirects plain HTTP
         times, sql = [], []
         queries = 0
         for _ in range(runs):
             with CaptureQueriesContext(connection) as ctx:
                 start = time.perf_counter()
-                response = client.get(url)
+                response = client.get(url, secure=True)
                 times.append((time.perf_counter() - start) * 1000)
             if response.status_code != 200:
                 raise CommandError(f"{url} returned {response.status_code}")

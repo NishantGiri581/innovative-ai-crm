@@ -1,6 +1,6 @@
 """Turn a loadtests/results/<stamp>/ folder into a markdown table (stdlib only).
 
-    python3 loadtests/summarize.py loadtests/results/20261126-140000
+python3 loadtests/summarize.py loadtests/results/20261126-140000
 """
 
 import json

@@ -27,7 +27,7 @@ Options: `--customers`, `--branches`, `--sales`, `--months`, `--seed`. The dev d
 ## 2. Load test on the real stack (Docker)
 
 ```bash
-loadtests/run_local.sh                                   # 50, 100, 250, 500, 1000 users, 3 min each
+loadtests/run_local.sh                                   # 50, 100, 250, 500 users, 3 min each
 VUS_LEVELS="50 250" HOLD=2m loadtests/run_local.sh       # shorter
 ```
 
@@ -40,21 +40,31 @@ Copy the summary table into `docs/performance.md`.
 Container limits (override with env): server `SERVER_CPUS=4 SERVER_MEM=1700m` (Gunicorn workers `LOAD_WORKERS`, default 2 × CPUs + 1), k6
 `K6_CPUS=3 K6_MEM=1000m`.
 
+Each virtual user logs in as a different staff member, so the data is generated with one branch (and manager) per
+25 users and at least as many sales staff as users. The test install raises `CRM_LOGIN_MAX_FAILURES_PER_IP`,
+because every simulated user comes from the k6 container's one IP. 1,000 users is not attempted on an 8 GB laptop
+that also runs other Docker projects (it swapped the machine to a halt); use `VUS_LEVELS=1000` only with more RAM.
+
 **Laptop results are not capacity evidence**: the load generator, the server and Docker's VM share the same
 machine.
 
 ## 3. On a reference server (capacity acceptance)
 
 1. Install the normal x86_64 bundle with `install.sh` on the reference server (dedicated, not a customer's).
-2. Append `CRM_ALLOW_DEMO_SEED=true` to `/etc/innovative-crm/crm.env`, then
-   `printf '%s\n' "$PW" | sudo .../manage.sh generate_load_data --password-stdin` and restart the CRM.
-3. From a **separate machine** on the same LAN:
-   `docker run --rm -i -e BASE=https://crm.office.lan -e PASSWORD="$PW" -e VUS=1000 grafana/k6 run - < loadtests/k6/crm.js`
-4. Record server specs, PostgreSQL settings and the k6 summary in `docs/performance.md`. Wipe the server afterwards.
+2. Do **not** run `setup_business` (the generator only runs on an empty database). Append
+   `CRM_ALLOW_DEMO_SEED=true` and `CRM_LOGIN_MAX_FAILURES_PER_IP=100000` to `/etc/innovative-crm/crm.env`, then
+   `sudo .../manage.sh generate_load_data --password-stdin --branches 40 --sales 1000` (it asks for the password)
+   and restart the CRM.
+3. From a **separate machine** on the same LAN, with the password in the environment (not on the command line):
+   `read -rs PASSWORD; export PASSWORD; docker run --rm -i -e PASSWORD -e BASE=https://crm.office.lan -e VUS=1000
+   -e MANAGERS=40 -e SALES=1000 grafana/k6 run - < loadtests/k6/crm.js`
+4. Record server specs, PostgreSQL settings and the k6 summary in `docs/performance.md`.
+5. Remove both lines from `crm.env` again, and wipe the server before any real use.
 
 ## What a virtual user does
 
-Logs in once as `load.owner` (1 in 50), `load.managerNN` (1 in 10) or `load.salesNNN`, then repeats with 3–10 s
+Logs in once as its own user — VU 1 `load.owner`, every 25th VU a `load.managerNN`, the rest `load.salesNNN` —
+then repeats with 3–10 s
 think time: home dashboard, follow-ups (today/overdue), customer search by phone digits and name, enquiry list →
 detail, pipeline board, assistant travel questions, business dashboard (owner/manager), and writes — add a note,
 record a call with the next follow-up, create a travel enquiry (~15% of actions). Pass criteria (k6 thresholds):

@@ -99,8 +99,9 @@ SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = "same-origin"
 
 # Login throttling (apps.accounts.throttle)
-CRM_LOGIN_MAX_FAILURES_PER_USERNAME = 5
-CRM_LOGIN_MAX_FAILURES_PER_IP = 30
+CRM_LOGIN_MAX_FAILURES_PER_USERNAME = env_int("CRM_LOGIN_MAX_FAILURES_PER_USERNAME", 5)
+# Raised only on a dedicated load-test install, where every simulated user logs in from one IP.
+CRM_LOGIN_MAX_FAILURES_PER_IP = env_int("CRM_LOGIN_MAX_FAILURES_PER_IP", 30)
 CRM_LOGIN_LOCKOUT_SECONDS = 15 * 60
 CRM_TRUST_X_FORWARDED_FOR = env_bool("CRM_TRUST_X_FORWARDED_FOR", False)
 

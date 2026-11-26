@@ -32,12 +32,30 @@ def load_data(django_db_setup, django_db_blocker):
 
         os.environ["CRM_LOAD_PASSWORD"] = PASSWORD
         try:
-            call_command("generate_load_data", customers=600, branches=3, sales=9, months=12, seed=7, verbosity=0)
+            call_command("generate_load_data", customers=1500, branches=3, sales=9, months=12, seed=7, verbosity=0)
         finally:
             os.environ.pop("CRM_LOAD_PASSWORD", None)
+        _fill_followup_pages()
     yield
     with django_db_blocker.unblock():
         call_command("flush", interactive=False, verbosity=0)
+
+
+def _fill_followup_pages():
+    """Make the "today" and "overdue" follow-up pages full (25+ rows) for load.sales001, so a per-row query
+    on those pages shows up in the query counts."""
+    import datetime as dt
+
+    from django.utils import timezone
+
+    now = timezone.localtime()
+    pending = list(
+        FollowUp.objects.filter(status="pending", assigned_to__username="load.sales001").values_list("pk", flat=True)
+    )
+    assert len(pending) >= 60, len(pending)
+    today = now.replace(hour=23, minute=0) if now.hour < 23 else now
+    FollowUp.objects.filter(pk__in=pending[:30]).update(due_at=today)
+    FollowUp.objects.filter(pk__in=pending[30:60]).update(due_at=now - dt.timedelta(days=2))
 
 
 def users():
@@ -51,7 +69,7 @@ def users():
 @pytest.mark.django_db
 def test_generated_data_is_representative(load_data):
     statuses = dict(Lead.objects.values_list("status").annotate(n=Count("id")))
-    assert Customer.objects.count() == 600
+    assert Customer.objects.count() == 1500
     assert statuses["open"] > 50 and statuses["won"] > 20 and statuses["lost"] > 50
     # Every open enquiry has exactly one pending follow-up; closed ones none.
     open_leads = Lead.objects.filter(status="open")
@@ -93,29 +111,30 @@ def test_generator_disabled_on_live_settings(settings, monkeypatch):
         call_command("generate_load_data", customers=1, branches=1, sales=1, verbosity=0)
 
 
-# (url name, kwargs builder, query string, roles, max queries)
+# (url name, kwargs builder, query string, roles, max queries, minimum rows on the page — proves the page is full).
+# Searches return few rows per salesperson; they render the same rows as the unfiltered lists, which must be full.
 PAGES = [
-    ("dashboard", None, "", ("owner", "manager", "sales"), 12),
-    ("customers:list", None, "", ("owner", "manager", "sales"), 10),
-    ("customers:list", None, "q=Sharma", ("owner", "manager", "sales"), 10),
-    ("customers:list", None, "q=70000001", ("owner", "manager", "sales"), 10),
-    ("leads:list", None, "", ("owner", "manager", "sales"), 12),
-    ("leads:list", None, "status=won", ("owner", "manager", "sales"), 12),
-    ("leads:list", None, "q=Goa", ("owner", "manager", "sales"), 12),
-    ("leads:board", None, "", ("owner", "manager", "sales"), 15),
-    ("followups:list", None, "tab=today", ("owner", "manager", "sales"), 12),
-    ("followups:list", None, "tab=overdue", ("owner", "manager", "sales"), 12),
-    ("reports:dashboard", None, "", ("owner", "manager"), 40),
-    ("assistant:home", None, "q=departures", ("owner", "manager", "sales"), 8),
-    ("assistant:home", None, "q=balances", ("owner", "manager", "sales"), 8),
-    ("assistant:home", None, "q=overdue", ("owner", "manager", "sales"), 8),
+    ("dashboard", None, "", ("owner", "manager", "sales"), 12, 0),
+    ("customers:list", None, "", ("owner", "manager", "sales"), 10, 20),
+    ("customers:list", None, "q=Sharma", ("owner", "manager", "sales"), 10, 0),
+    ("customers:list", None, "q=70000001", ("owner", "manager", "sales"), 10, 0),
+    ("leads:list", None, "", ("owner", "manager", "sales"), 12, 20),
+    ("leads:list", None, "status=won", ("owner", "manager", "sales"), 12, 20),
+    ("leads:list", None, "q=Goa", ("owner", "manager", "sales"), 12, 0),
+    ("leads:board", None, "", ("owner", "manager", "sales"), 15, 0),
+    ("followups:list", None, "tab=today", ("owner", "manager", "sales"), 12, 20),
+    ("followups:list", None, "tab=overdue", ("owner", "manager", "sales"), 12, 20),
+    ("reports:dashboard", None, "", ("owner", "manager"), 40, 0),
+    ("assistant:home", None, "q=departures", ("owner", "manager", "sales"), 8, 0),
+    ("assistant:home", None, "q=balances", ("owner", "manager", "sales"), 8, 0),
+    ("assistant:home", None, "q=overdue", ("owner", "manager", "sales"), 8, 0),
 ]
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize(("name", "kwargs", "query", "roles", "limit"), PAGES)
+@pytest.mark.parametrize(("name", "kwargs", "query", "roles", "limit", "min_rows"), PAGES)
 def test_page_query_count_bounded_on_generated_data(
-    load_data, client, django_assert_max_num_queries, name, kwargs, query, roles, limit
+    load_data, client, django_assert_max_num_queries, name, kwargs, query, roles, limit, min_rows
 ):
     people = users()
     url = reverse(name) + (f"?{query}" if query else "")
@@ -124,6 +143,9 @@ def test_page_query_count_bounded_on_generated_data(
         with django_assert_max_num_queries(limit):
             response = client.get(url)
         assert response.status_code == 200, (role, url)
+        if min_rows:
+            rows = len(response.context["page"].object_list)
+            assert rows >= min_rows, f"{role} {url}: only {rows} rows — page not full, query bound proves little"
 
 
 def _visible_lead(user, **filters):

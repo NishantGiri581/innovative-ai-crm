@@ -12,6 +12,9 @@ bash "/tmp/unpack/innovative-ai-crm-$VERSION/ops/scripts/install.sh" "$BUNDLE" -
 echo "Installed $VERSION"
 # A dedicated test install: allow the load-data generator (never set this on a customer server).
 echo "CRM_ALLOW_DEMO_SEED=true" >> /etc/innovative-crm/crm.env
+# Every simulated user logs in from the k6 container's single IP; the per-IP login limit (30 attempts in the
+# window, counted before the password check) would lock out valid logins. Test install only.
+echo "CRM_LOGIN_MAX_FAILURES_PER_IP=100000" >> /etc/innovative-crm/crm.env
 # install.sh sizes Gunicorn from nproc (the whole Docker VM); match the CPUs this container is limited to.
 if [[ -n "${LOAD_WORKERS:-}" ]]; then
   sed -i "s/^GUNICORN_WORKERS=.*/GUNICORN_WORKERS=$LOAD_WORKERS/" /etc/innovative-crm/crm.env

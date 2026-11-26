@@ -10,7 +10,8 @@ database constraints as data entered through the app.
 
 Safety (same rules as seed_demo):
 * Runs only with DEBUG or CRM_ALLOW_DEMO_SEED=true (a dedicated test/demo install), never on a live server.
-* Refuses to run if the database already has customers.
+* Refuses to run unless the database is completely empty (no business, branches, staff or customers): it is
+  never applied to an install that is being set up for real use, even if the flag was left on.
 * All names and numbers are fictional; phones are in the +91 7xxxxxxxxx block reserved for load data.
 * Staff logins: load.owner, load.manager01.., load.sales001.. — all with the password from CRM_LOAD_PASSWORD
   or --password-stdin (never printed or stored), so a load-test tool can log in as any of them.
@@ -20,6 +21,7 @@ from __future__ import annotations
 
 import contextlib
 import datetime as dt
+import getpass
 import os
 import random
 import sys
@@ -35,10 +37,10 @@ from django.utils import timezone
 from apps.accounts.models import User
 from apps.customers.models import Customer
 from apps.followups.models import FollowUp
-from apps.leads.models import Activity, Lead, Pipeline, Stage
+from apps.leads.models import Activity, Lead, Stage
 from apps.leads.services import enable_preset
 from apps.organizations.models import Branch, Business
-from apps.sales.models import Deal, Payment
+from apps.sales.models import Deal, LostReason, Payment
 from apps.travel.models import TravelBooking, TravelEnquiry
 
 LOAD_PHONE_PREFIX = "+917"
@@ -124,9 +126,12 @@ class Command(BaseCommand):
             raise CommandError("Load data generation is disabled here (needs DEBUG or CRM_ALLOW_DEMO_SEED=true).")
         if Customer.objects.exists():
             raise CommandError("This database already has customers. Use an empty test database.")
-        password = (
-            sys.stdin.readline().rstrip("\n") if opts["password_stdin"] else os.environ.get("CRM_LOAD_PASSWORD", "")
-        )
+        if Business.objects.exists() or Branch.objects.exists() or User.objects.exists():
+            raise CommandError(
+                "This database already has a business, branches or staff. generate_load_data only runs on a freshly "
+                "migrated, empty test database (do not run setup_business first)."
+            )
+        password = self._read_password(opts)
         if len(password) < 10:
             raise CommandError("Set CRM_LOAD_PASSWORD (10+ characters) for the generated staff logins.")
         for key in ("customers", "branches", "sales", "months"):
@@ -148,6 +153,13 @@ class Command(BaseCommand):
             )
         )
 
+    def _read_password(self, opts):
+        if not opts["password_stdin"]:
+            return os.environ.get("CRM_LOAD_PASSWORD", "")
+        if sys.stdin.isatty():
+            return getpass.getpass("Password for the generated load.* logins: ")
+        return sys.stdin.readline().rstrip("\r\n")
+
     # ------------------------------------------------------------------ generation
 
     def _generate(self, opts, password_hash):
@@ -156,14 +168,8 @@ class Command(BaseCommand):
         today = timezone.localdate()
         span_days = opts["months"] * 30
 
-        business = Business.current() or Business.objects.create(name="Load Test Holidays")
-        if business.vertical != "travel":
-            business.vertical = "travel"
-            business.save(update_fields=["vertical"])
-        pipeline = Pipeline.objects.filter(preset="travel").first() or enable_preset("travel", make_default=True)
-        if not pipeline.is_default:
-            Pipeline.objects.filter(is_default=True).update(is_default=False)
-            Pipeline.objects.filter(pk=pipeline.pk).update(is_default=True)
+        business = Business.objects.create(name="Load Test Holidays", vertical="travel")
+        pipeline = enable_preset("travel", make_default=True)
         stages = {s.key: s for s in Stage.objects.filter(pipeline=pipeline)}
 
         branches = Branch.objects.bulk_create(
@@ -236,8 +242,8 @@ class Command(BaseCommand):
             n = 2 if rng.random() < opts["second_enquiry"] else 1
             for k in range(n):
                 created = cust.created_at + dt.timedelta(days=k * rng.uniform(30, 200))
-                if created > now:
-                    created = now - dt.timedelta(minutes=rng.randint(1, 600))
+                if created > now:  # keep it between the customer's creation and now
+                    created = cust.created_at + (now - cust.created_at) * rng.uniform(0.5, 0.95)
                 age_days = (now - created).days
                 if age_days > 45:
                     status = weighted(rng, [("won", 22), ("lost", 50), ("open", 28)])
@@ -246,8 +252,14 @@ class Command(BaseCommand):
                 dest, per_person = rng.choice(TRIPS)
                 travellers = rng.choice([1, 2, 2, 2, 3, 4, 4, 5, 6, 8])
                 budget = Decimal(per_person * travellers * rng.uniform(0.8, 1.3)).quantize(Decimal("1"))
-                start = created.date() + dt.timedelta(days=rng.randint(10, 120))
+                closed_at = None
+                if status != "open":
+                    closed_at = min(created + dt.timedelta(days=rng.uniform(2, 30)), now)
+                # Trips start after the booking is confirmed (and after the enquiry for open/lost ones).
+                start_from = timezone.localtime(closed_at).date() if closed_at else created.date()
+                start = start_from + dt.timedelta(days=rng.randint(5, 110))
                 end = start + dt.timedelta(days=rng.randint(2, 9))
+                cancelled = status == "won" and rng.random() < 0.05
                 if status == "open":
                     stage_key = weighted(
                         rng, [("new", 30), ("requirements", 25), ("quote_shared", 25), ("follow_up", 20)]
@@ -255,17 +267,18 @@ class Command(BaseCommand):
                 elif status == "lost":
                     stage_key = "lost"
                 else:
-                    stage_key = "trip_completed" if end < today else "booking_confirmed"
+                    # A cancelled booking keeps its stage (as cancel_booking does).
+                    stage_key = "trip_completed" if end < today and not cancelled else "booking_confirmed"
                 quoted = (
                     status == "won"
                     or stage_key in ("quote_shared", "follow_up")
                     or (status == "lost" and rng.random() < 0.5)
                 )
-                quote_on = min(created.date() + dt.timedelta(days=rng.randint(0, 6)), today) if quoted else None
-                closed_at = None
-                if status != "open":
-                    closed_at = min(created + dt.timedelta(days=rng.uniform(2, 30)), now)
                 last = closed_at or min(created + dt.timedelta(days=rng.uniform(0, 20)), now)
+                quote_on = None
+                if quoted:  # between the enquiry and its close (or last activity), never in the future
+                    latest = timezone.localtime(last).date()
+                    quote_on = min(created.date() + dt.timedelta(days=rng.randint(0, 6)), latest)
                 branch = cust.branch
                 assignee = cust.assigned_to if rng.random() < 0.85 else rng.choice(sales_by_branch[branch.pk])
                 lead = Lead(
@@ -299,7 +312,7 @@ class Command(BaseCommand):
                         updated_at=last,
                     )
                 )
-                plan.append((lead, status, quoted_amount, quote_on, start, end, travellers, dest))
+                plan.append((lead, status, quoted_amount, quote_on, start, end, travellers, dest, cancelled))
         Lead.objects.bulk_create(leads, batch_size=BATCH)
         for lead, te in zip(leads, travel, strict=True):
             te.lead_id = lead.pk
@@ -308,7 +321,7 @@ class Command(BaseCommand):
         # --- deals, bookings, payments, follow-ups and timeline
         deals, bookings, deal_rows = [], [], []
         followups, activities = [], []
-        for lead, status, quoted_amount, quote_on, start, end, travellers, dest in plan:
+        for lead, status, quoted_amount, quote_on, start, end, travellers, dest, cancelled in plan:
             created = lead.created_at
             activities.append(Activity(lead=lead, kind="created", actor=lead.created_by, created_at=created))
             if quote_on:
@@ -317,8 +330,8 @@ class Command(BaseCommand):
                         lead=lead,
                         kind="quote",
                         actor=lead.assigned_to,
-                        data={"amount": str(quoted_amount)},
-                        created_at=timezone.make_aware(dt.datetime.combine(quote_on, dt.time(12))),
+                        data={"amount": str(quoted_amount), "currency": "INR", "shared_on": str(quote_on)},
+                        created_at=self._on_day(quote_on, created, lead.last_activity_at),
                     )
                 )
             # Done follow-ups between creation and the last activity.
@@ -343,6 +356,7 @@ class Command(BaseCommand):
             if status == "open":
                 # One pending follow-up: mostly upcoming, a few days of overdue backlog.
                 due = now + dt.timedelta(hours=rng.uniform(-24 * 7, 24 * 21))
+                set_at = min(lead.last_activity_at, due - dt.timedelta(hours=1))
                 followups.append(
                     FollowUp(
                         lead=lead,
@@ -353,7 +367,7 @@ class Command(BaseCommand):
                         purpose="Follow up on trip plan",
                         status="pending",
                         created_by=lead.assigned_to,
-                        created_at=lead.last_activity_at,
+                        created_at=max(set_at, created),
                     )
                 )
             elif status == "lost":
@@ -362,13 +376,12 @@ class Command(BaseCommand):
                         lead=lead,
                         kind="lost",
                         actor=lead.assigned_to,
-                        data={"reason": rng.choice(LOST_REASONS)},
+                        data=self._lost_data(rng.choice(LOST_REASONS)),
                         created_at=lead.closed_at,
                     )
                 )
             else:
                 won_on = timezone.localtime(lead.closed_at).date()
-                cancelled = rng.random() < 0.05
                 deal = Deal(
                     lead=lead,
                     customer_id=lead.customer_id,
@@ -379,13 +392,21 @@ class Command(BaseCommand):
                     closed_by=lead.assigned_to,
                     created_at=lead.closed_at,
                     status="cancelled" if cancelled else "active",
-                    cancelled_at=lead.closed_at + dt.timedelta(days=1) if cancelled else None,
+                    cancelled_at=min(lead.closed_at + dt.timedelta(days=1), now) if cancelled else None,
                     cancelled_by=lead.assigned_to if cancelled else None,
                     cancel_reason="Customer cancelled the trip" if cancelled else "",
                 )
                 deals.append(deal)
                 deal_rows.append((deal, start, end, travellers, dest, cancelled))
-                activities.append(Activity(lead=lead, kind="won", actor=lead.assigned_to, created_at=lead.closed_at))
+                activities.append(
+                    Activity(
+                        lead=lead,
+                        kind="won",
+                        actor=lead.assigned_to,
+                        data={"amount": str(quoted_amount), "from": "Quote Shared", "to": lead.stage.name},
+                        created_at=lead.closed_at,
+                    )
+                )
         Deal.objects.bulk_create(deals, batch_size=BATCH)
 
         payments = []
@@ -426,13 +447,22 @@ class Command(BaseCommand):
             "timeline entries": len(activities),
         }
 
+    @staticmethod
+    def _on_day(day, earliest, latest):
+        """Midday on `day`, kept between `earliest` and `latest` (and never in the future)."""
+        when = timezone.make_aware(dt.datetime.combine(day, dt.time(12)))
+        return min(max(when, earliest), latest, timezone.now())
+
+    @staticmethod
+    def _lost_data(reason):
+        return {"reason": reason, "reason_label": LostReason(reason).label, "from": "Follow-up"}
+
     def _payment(self, deal, on, amount):
-        created = timezone.make_aware(dt.datetime.combine(on, dt.time(13)))
         return Payment(
             deal=deal,
             received_on=on,
             amount=amount,
             method=self.rng.choice(METHODS),
             recorded_by=deal.assigned_to,
-            created_at=max(created, deal.created_at),
+            created_at=self._on_day(on, deal.created_at, timezone.now()),
         )
