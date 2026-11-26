@@ -34,6 +34,9 @@ MANAGE_RELEASE="$NEW" manage showmigrations --plan | grep -F '[ ]' || log "(none
 MIGRATED=0; BACKUP=""
 rollback() {
   trap - ERR INT TERM HUP
+  # The trap can fire inside `MANAGE_RELEASE="$NEW" manage ...`, where that variable is still exported:
+  # drop it, or the restore below would migrate with the NEW (failed) release's code.
+  unset MANAGE_RELEASE
   log "ROLLING BACK to $OLD_VERSION"
   svc stop innovative-crm || true
   activate_release "$PREVIOUS"

@@ -12,6 +12,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/lib.sh"
 need_root
 ops_lock
+unset MANAGE_RELEASE   # always the installed release (`current`), never one inherited from a caller
 
 FILE=""; MODE=""; PASS=""; KEEP=0; SAFETY=1
 while [[ $# -gt 0 ]]; do
