@@ -45,6 +45,8 @@ export const options = {
     checks: ['rate>0.99'],
     'http_req_duration{kind:read}': ['p(95)<1000'],
     'http_req_duration{kind:write}': ['p(95)<1500'],
+    // Login is deliberately slow (PBKDF2 password hashing) and happens once per session.
+    'http_req_duration{kind:login}': ['p(95)<3000'],
   },
   summaryTrendStats: ['avg', 'med', 'p(90)', 'p(95)', 'p(99)', 'max'],
 };
@@ -93,7 +95,7 @@ function login() {
   const res = page.submitForm({
     formSelector: 'form',
     fields: { username: user.username, password: PASSWORD },
-    params: { tags: { name: 'login', kind: 'write' }, headers: { Referer: page.url } },
+    params: { tags: { name: 'login', kind: 'login' }, headers: { Referer: page.url } },
   });
   const ok = check(res, { 'logged in': (r) => r.status === 200 && r.url.indexOf('/accounts/login/') === -1 });
   state.user = ok ? user : null;

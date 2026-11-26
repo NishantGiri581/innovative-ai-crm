@@ -40,13 +40,14 @@ def main(folder):
         failed = metric(metrics, "http_req_failed", "value")
         checks = metric(metrics, "checks", "value")
         rows.append(
-            "| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |".format(
+            "| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |".format(
                 vus,
                 fmt(metric(metrics, "http_reqs", "rate"), 1),
                 fmt(metric(metrics, "http_req_duration{kind:read}", "med")),
                 fmt(metric(metrics, "http_req_duration{kind:read}", "p(95)")),
                 fmt(metric(metrics, "http_req_duration{kind:read}", "p(99)")),
                 fmt(metric(metrics, "http_req_duration{kind:write}", "p(95)")),
+                fmt(metric(metrics, "http_req_duration{kind:login}", "p(95)")),
                 "—" if failed is None else f"{failed * 100:.2f}%",
                 "—" if checks is None else f"{checks * 100:.2f}%",
                 fmt(cpu) + "%" if cpu is not None else "—",
@@ -56,10 +57,10 @@ def main(folder):
     env = (out / "environment.txt").read_text() if (out / "environment.txt").exists() else ""
     print("Environment:\n\n```\n" + env.strip() + "\n```\n")
     print(
-        "| VUs | req/s | read p50 ms | read p95 ms | read p99 ms | write p95 ms | failed | checks ok "
+        "| VUs | req/s | read p50 ms | read p95 ms | read p99 ms | write p95 ms | login p95 ms | failed | checks ok "
         "| server CPU peak | server RAM peak |"
     )
-    print("|---|---|---|---|---|---|---|---|---|---|")
+    print("|---|---|---|---|---|---|---|---|---|---|---|")
     print("\n".join(rows))
 
 

@@ -88,7 +88,7 @@ for VUS in $VUS_LEVELS; do
     "$K6_IMAGE" run --quiet --summary-export "/out/summary-$VUS.json" /scripts/crm.js > "$OUT/k6-$VUS.txt" 2>&1
   RC=$?
   set -e
-  kill "$STATS_PID" 2>/dev/null || true
+  kill "$STATS_PID" 2>/dev/null || true; wait "$STATS_PID" 2>/dev/null || true
   echo "   k6 exit $RC (99 = thresholds crossed)"
   tail -45 "$OUT/k6-$VUS.txt" | grep -E "http_req_duration|http_req_failed|http_reqs|checks|crm_write|vus_max|✗" || true
 done

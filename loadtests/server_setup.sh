@@ -23,4 +23,4 @@ printf '%s\n' "$CRM_LOAD_PASSWORD" | /opt/innovative-crm/current/ops/scripts/man
 source /opt/innovative-crm/current/ops/scripts/lib.sh
 svc restart innovative-crm
 wait_healthy 60
-echo "Server ready: $(nproc) CPUs, $(free -m | awk '/Mem:/{print $2}') MB RAM, workers=$(sed -n 's/^GUNICORN_WORKERS=//p' /etc/innovative-crm/crm.env), PostgreSQL $(pg_version) (default config)"
+echo "Server ready: CPU/RAM limits set by docker run (nproc here shows the whole VM: $(nproc) CPUs), workers=$(sed -n 's/^GUNICORN_WORKERS=//p' /etc/innovative-crm/crm.env), PostgreSQL $(pg_version) (default config)"
