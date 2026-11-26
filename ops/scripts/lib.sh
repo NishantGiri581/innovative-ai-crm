@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Shared helpers for the Innovative Ai CRM ops scripts. Sourced, not executed.
 set -euo pipefail
+# Make `set -e` apply inside $(...) too — otherwise a failing step in a function whose output is
+# captured (e.g. stage_release) would be ignored and the install would carry on.
+shopt -s inherit_errexit
 
 APP_ROOT=/opt/innovative-crm
 RELEASES="$APP_ROOT/releases"
@@ -87,13 +90,14 @@ stage_release() {
   [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "Unexpected bundle file name: $(basename "$bundle")"
   dest="$RELEASES/$version"
   [[ -e "$dest" ]] && die "Release $version is already installed at $dest."
-  mkdir -p "$RELEASES"
-  tar -xzf "$bundle" -C "$RELEASES"
+  install -d -m 0755 "$RELEASES"
+  tar --no-same-owner -xzf "$bundle" -C "$RELEASES"
   mv "$RELEASES/innovative-ai-crm-$version" "$dest"
   "$PY" -m venv "$dest/.venv"
   # --no-index: never contact PyPI; --require-hashes: every wheel must match the locked hash.
   "$dest/.venv/bin/pip" install --quiet --no-index --find-links "$dest/wheels" --require-hashes -r "$dest/requirements.txt"
   chown -R root:"$APP_USER" "$dest"
-  chmod -R o-rwx "$dest"
+  chmod -R u=rwX,g=rX,o= "$dest"
+  chmod 0755 "$dest"
   echo "$dest"
 }

@@ -19,8 +19,7 @@ if [[ "${1:-}" == "--init" ]]; then
   install -d -m 0700 "$DIR"
   PASS="$CONF_DIR/backup.passphrase"
   if [[ ! -f "$PASS" ]]; then
-    umask 077
-    "$PY" -c 'import secrets; print(secrets.token_urlsafe(32))' > "$PASS"
+    ( umask 077; "$PY" -c 'import secrets; print(secrets.token_urlsafe(32))' > "$PASS" )
   fi
   chmod 0400 "$PASS"
   cat > "$BACKUP_CONF" <<CONF

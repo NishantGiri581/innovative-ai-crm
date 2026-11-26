@@ -31,12 +31,15 @@ trap 'rm -rf "$STAGE"' EXIT
 mkdir -p "$STAGE/$NAME" dist
 
 # 1. Application code exactly as committed (no .env, no local files).
+export COPYFILE_DISABLE=1
 git archive --format=tar HEAD | tar -x -C "$STAGE/$NAME"
 rm -rf "$STAGE/$NAME/.github" "$STAGE/$NAME/.claude"
 
 # 2. Locked runtime requirements with hashes, and Linux wheels for offline install.
 uv export --frozen --no-dev --format requirements-txt --no-emit-project -o "$STAGE/$NAME/requirements.txt" >/dev/null
-python3 -m pip download --quiet --no-deps --require-hashes \
+# Resolve environment markers for the TARGET interpreter (CPython 3.12 on Linux), not the build machine:
+# run pip under Python 3.12 so markers such as python_version < "3.13" select the right wheels.
+uvx --quiet --python 3.12 --from pip pip download --quiet --no-deps --require-hashes \
   -r "$STAGE/$NAME/requirements.txt" \
   --only-binary=:all: --implementation cp --python-version 3.12 \
   --platform manylinux_2_17_x86_64 --platform manylinux2014_x86_64 --platform any \
@@ -57,8 +60,13 @@ PREV_TAG="$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || true)"
   echo "See docs/installation.md and docs/release.md inside this bundle. Always take a backup before upgrading."
 } > "$STAGE/$NAME/RELEASE_NOTES.md"
 
-# 4. Archive + checksums.
-tar -C "$STAGE" -czf "dist/$NAME.tar.gz" "$NAME"
+# 4. Archive + checksums (no macOS extended attributes / resource forks in the archive).
+export COPYFILE_DISABLE=1
+if tar --version 2>/dev/null | grep -q bsdtar; then
+  tar --no-mac-metadata --no-xattrs -C "$STAGE" -czf "dist/$NAME.tar.gz" "$NAME"
+else
+  tar -C "$STAGE" -czf "dist/$NAME.tar.gz" "$NAME"
+fi
 cp "$STAGE/$NAME/RELEASE_NOTES.md" "dist/RELEASE_NOTES-$VERSION.md"
 cd dist
 if command -v sha256sum >/dev/null; then sha256sum "$NAME.tar.gz" > SHA256SUMS; else shasum -a 256 "$NAME.tar.gz" > SHA256SUMS; fi

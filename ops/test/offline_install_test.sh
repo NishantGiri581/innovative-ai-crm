@@ -3,6 +3,7 @@
 # Bundles are mounted read-only at /bundles/{a,b,c}/ (each with SHA256SUMS).
 #   a = version under test, b = next version (normal upgrade), c = next+1 with a failing migration.
 set -Eeuo pipefail
+echo "127.0.0.1 $(hostname)" >> /etc/hosts  # container has no DNS; silences sudo's host lookup warning
 step() { printf '\n==== %s\n' "$*"; }
 fail() { echo "TEST FAILED: $*" >&2; exit 1; }
 A=$(ls /bundles/a/innovative-ai-crm-*.tar.gz); B=$(ls /bundles/b/innovative-ai-crm-*.tar.gz); C=$(ls /bundles/c/innovative-ai-crm-*.tar.gz)

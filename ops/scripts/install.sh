@@ -49,8 +49,7 @@ if [[ ! -f "$ENV_FILE" ]]; then
   SITES="$HOSTNAME_LIST${IPS:+,$IPS}"
   ORIGINS=$(echo "$SITES" | tr ',' '\n' | sed 's/^ *//;s/ *$//' | sed 's#^#https://#' | paste -sd, -)
   WORKERS=$(( $(nproc) * 2 + 1 ))
-  umask 077
-  cat > "$ENV_FILE" <<CONF
+  ( umask 077; cat > "$ENV_FILE" <<CONF
 DJANGO_SETTINGS_MODULE=config.settings.prod
 DJANGO_SECRET_KEY=$SECRET
 DJANGO_ALLOWED_HOSTS=$SITES,localhost,127.0.0.1
@@ -65,11 +64,12 @@ CRM_TRUST_X_FORWARDED_FOR=true
 CRM_TIME_ZONE=Asia/Kolkata
 GUNICORN_WORKERS=$WORKERS
 CONF
+  )
   chown root:"$APP_USER" "$ENV_FILE"; chmod 0640 "$ENV_FILE"
 fi
 
 log "Installing release from the bundle (offline)"
-RELEASE=$(stage_release "$BUNDLE" | tail -1)
+RELEASE=$(stage_release "$BUNDLE")
 ln -sfn "$RELEASE" "$CURRENT"
 
 log "Database migrations and static files"

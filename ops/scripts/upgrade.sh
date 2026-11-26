@@ -25,7 +25,7 @@ log "Pre-upgrade backup (required)"
 BACKUP=$("$HERE/backup.sh" | tail -1)
 [[ -f "$BACKUP" ]] || die "Backup failed — upgrade aborted, nothing changed."
 
-NEW=$(stage_release "$BUNDLE" | tail -1)
+NEW=$(stage_release "$BUNDLE")
 log "Staged $NEW"
 log "Pending migrations:"
 MANAGE_RELEASE="$NEW" manage showmigrations --plan | grep -F '[ ]' || log "(none)"
