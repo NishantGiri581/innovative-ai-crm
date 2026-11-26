@@ -37,7 +37,8 @@ network (no internet)**, runs `generate_load_data`, then runs k6 at each level. 
 `loadtests/results/<timestamp>/` (git-ignored): `SUMMARY.md`, k6 output, JSON summaries and server CPU/RAM samples.
 Copy the summary table into `docs/performance.md`.
 
-Container limits (override with env): server `SERVER_CPUS=4 SERVER_MEM=2560m`, k6 `K6_CPUS=3 K6_MEM=1200m`.
+Container limits (override with env): server `SERVER_CPUS=4 SERVER_MEM=1700m` (Gunicorn workers `LOAD_WORKERS`, default 2 × CPUs + 1), k6
+`K6_CPUS=3 K6_MEM=1000m`.
 
 **Laptop results are not capacity evidence**: the load generator, the server and Docker's VM share the same
 machine.

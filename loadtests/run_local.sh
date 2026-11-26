@@ -20,10 +20,11 @@ VUS_LEVELS=${VUS_LEVELS:-"50 100 250 500 1000"}
 HOLD=${HOLD:-3m}
 RAMP=${RAMP:-1m}
 SERVER_CPUS=${SERVER_CPUS:-4}
-SERVER_MEM=${SERVER_MEM:-2560m}
+SERVER_MEM=${SERVER_MEM:-1700m}
 K6_CPUS=${K6_CPUS:-3}
-K6_MEM=${K6_MEM:-1200m}
+K6_MEM=${K6_MEM:-1000m}
 LOAD_CUSTOMERS=${LOAD_CUSTOMERS:-50000}
+LOAD_WORKERS=${LOAD_WORKERS:-$((SERVER_CPUS * 2 + 1))}   # same formula as install.sh, for the CPUs given
 K6_IMAGE=${K6_IMAGE:-grafana/k6:latest}
 NET=crm-load-net
 NAME=crm-load-server
@@ -63,7 +64,7 @@ docker run -d --name "$NAME" --platform "$PLATFORM" --network "$NET" --network-a
   --cpus "$SERVER_CPUS" --memory "$SERVER_MEM" \
   -v "$WORK/bundle:/bundle:ro" -v "$ROOT/loadtests/server_setup.sh:/setup.sh:ro" \
   "innovative-crm-ubuntu2404-prereqs:$ARCH" sleep infinity >/dev/null
-docker exec -e CRM_LOAD_PASSWORD="$PASSWORD" -e LOAD_CUSTOMERS="$LOAD_CUSTOMERS" "$NAME" bash /setup.sh | tee "$OUT/server.txt"
+docker exec -e CRM_LOAD_PASSWORD="$PASSWORD" -e LOAD_CUSTOMERS="$LOAD_CUSTOMERS" -e LOAD_WORKERS="$LOAD_WORKERS" "$NAME" bash /setup.sh | tee "$OUT/server.txt"
 
 {
   echo "Date: $(date -Iseconds)"

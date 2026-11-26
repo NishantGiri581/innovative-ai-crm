@@ -12,6 +12,10 @@ bash "/tmp/unpack/innovative-ai-crm-$VERSION/ops/scripts/install.sh" "$BUNDLE" -
 echo "Installed $VERSION"
 # A dedicated test install: allow the load-data generator (never set this on a customer server).
 echo "CRM_ALLOW_DEMO_SEED=true" >> /etc/innovative-crm/crm.env
+# install.sh sizes Gunicorn from nproc (the whole Docker VM); match the CPUs this container is limited to.
+if [[ -n "${LOAD_WORKERS:-}" ]]; then
+  sed -i "s/^GUNICORN_WORKERS=.*/GUNICORN_WORKERS=$LOAD_WORKERS/" /etc/innovative-crm/crm.env
+fi
 # manage.sh runs commands with a clean environment, so the password goes in on stdin.
 printf '%s\n' "$CRM_LOAD_PASSWORD" | /opt/innovative-crm/current/ops/scripts/manage.sh generate_load_data --password-stdin \
   --customers "${LOAD_CUSTOMERS:-50000}" --branches "${LOAD_BRANCHES:-10}" --sales "${LOAD_SALES:-100}"
