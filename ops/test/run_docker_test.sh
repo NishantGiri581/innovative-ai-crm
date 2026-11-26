@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Host-side driver for the offline install acceptance test (needs Docker and internet ONCE for the image + wheels).
 #   ops/test/run_docker_test.sh
+#   CRM_BUNDLE_A=/path/to/dir ops/test/run_docker_test.sh   # test a prebuilt bundle (dir with tar.gz + SHA256SUMS)
 # Builds three bundles (current version, +patch, +patch with a failing migration), builds the Ubuntu 24.04
 # prerequisites image, then runs ops/test/offline_install_test.sh in a container with --network none.
 set -euo pipefail
@@ -39,8 +40,16 @@ PY
 }
 
 echo "== Building bundles in $WORK"
-rm -rf dist && ops/scripts/build_release.sh "$VERSION" >/dev/null
-mkdir -p "$WORK/a" && cp dist/innovative-ai-crm-"$VERSION".tar.gz dist/SHA256SUMS "$WORK/a/"
+mkdir -p "$WORK/a"
+if [[ -n "${CRM_BUNDLE_A:-}" ]]; then
+  # Test the exact bundle that will be released (CI passes the build job's artifact).
+  cp "$CRM_BUNDLE_A/innovative-ai-crm-$VERSION.tar.gz" "$CRM_BUNDLE_A/SHA256SUMS" "$WORK/a/" \
+    || { echo "CRM_BUNDLE_A has no innovative-ai-crm-$VERSION.tar.gz + SHA256SUMS" >&2; exit 1; }
+  ( cd "$WORK/a" && if command -v sha256sum >/dev/null; then sha256sum -c SHA256SUMS; else shasum -a 256 -c SHA256SUMS; fi ) || { echo "CRM_BUNDLE_A checksum mismatch" >&2; exit 1; }
+else
+  rm -rf dist && ops/scripts/build_release.sh "$VERSION" >/dev/null
+  cp dist/innovative-ai-crm-"$VERSION".tar.gz dist/SHA256SUMS "$WORK/a/"
+fi
 build_from_clone "$VB" "$WORK/b"
 build_from_clone "$VC" "$WORK/c" broken
 ls -l "$WORK"/{a,b,c}

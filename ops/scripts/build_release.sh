@@ -51,7 +51,7 @@ echo "$ARCH" > "$STAGE/$NAME/ARCH"
 uv export --frozen --no-dev --format requirements-txt --no-emit-project -o "$STAGE/$NAME/requirements.txt" >/dev/null
 # Resolve environment markers for the TARGET interpreter (CPython 3.12 on Linux), not the build machine:
 # run pip under Python 3.12 so markers such as python_version < "3.13" select the right wheels.
-uvx --quiet --python 3.12 --from pip pip download --quiet --no-deps --require-hashes \
+uvx --quiet --python 3.12 --from pip==26.3 pip download --quiet --no-deps --require-hashes \
   -r "$STAGE/$NAME/requirements.txt" \
   --only-binary=:all: --implementation cp --python-version 3.12 \
   --platform "manylinux_2_17_$ARCH" --platform "manylinux2014_$ARCH" ${EXTRA_PLATFORMS[@]+"${EXTRA_PLATFORMS[@]}"} --platform any \

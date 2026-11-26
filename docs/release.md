@@ -5,10 +5,19 @@
 | Workflow | Trigger | What it does | Deploys? |
 |---|---|---|---|
 | `ci.yml` | push to `main`, pull requests, manual | Lint, Django checks, `check --deploy` (prod settings), migration consistency, migrations on PostgreSQL 16, full test suite | No |
-| `release.yml` | push of tag `vX.Y.Z` (or manual dry run) | Re-runs CI, runs the **offline install acceptance test** (Ubuntu 24.04, no network: install, HTTPS, backup/restore, upgrade, failed-upgrade rollback), builds the bundle (licence gate included), verifies checksums, uploads it as an artifact and (for tags) creates a **draft** GitHub Release | **No** |
+| `release.yml` | push of tag `vX.Y.Z` (or manual dry run) | Four jobs, each depending on the last: `test` (re-runs CI) → `build` (builds the bundle once, licence gate included, read-only token) → `acceptance` (**offline install acceptance test** of that exact bundle: Ubuntu 24.04, no network — install, HTTPS, backup/restore, upgrade, failed-upgrade rollback) → `publish` (tags only: creates a **draft** GitHub Release from the same bundle bytes that passed acceptance) | **No** |
 
-All third-party actions are pinned to commit SHAs (the tag is in a comment). To update one, resolve the new tag
-with `gh api repos/OWNER/ACTION/commits/TAG --jq .sha` and replace the SHA in both workflows.
+Only the `publish` job can write to the repo (`contents: write`, to create the draft release); every other job
+is `contents: read`, and `actions/checkout` runs with `persist-credentials: false` so no token sits around while
+third-party tools (pip, etc.) run. `publish` also runs under the `release` GitHub Environment — configure it once
+in **Settings → Environments → release** with required reviewers, so a tag push drafts a release only after a
+person approves that run.
+
+All third-party actions are pinned to commit SHAs, with the exact version in a comment (e.g. `# v4.4.0`, not a
+moving major tag). To update one, resolve the new tag with `gh api repos/OWNER/ACTION/commits/TAG --jq .sha` —
+confirm it against `gh api repos/OWNER/ACTION/tags --jq '.[] | select(.commit.sha=="<sha>") | .name'` — and
+replace the SHA + comment everywhere it appears. `pip` (used by `build_release.sh` to download wheels) is
+pinned the same way (`--from pip==X.Y`).
 
 Everything also runs locally without GitHub:
 
@@ -30,7 +39,7 @@ ops/scripts/build_release.sh 0.3.0     # needs a clean working tree and matching
 | 3 | CI green on `main` | lint, checks, migrations on PostgreSQL 16, full tests incl. performance smoke | GitHub |
 | 4 | Offline install acceptance | `ops/test/run_docker_test.sh` locally **and** the `acceptance` job in `release.yml` | Developer / GitHub |
 | 5 | Licence gate passes | `build_release.sh` stops on an unknown/disallowed licence or an unreviewed native library | Build |
-| 6 | Licences linked, not reproduced | Review the "Licences referenced by link" list in `THIRD_PARTY_NOTICES.md` (MIT Kerberos, com_err, Cyrus SASL — inside psycopg-binary) | Owner / legal |
+| 6 | Licence gate output reviewed once | `THIRD_PARTY_NOTICES.md` reproduces every licence in full (vendored from upstream in `ops/licenses/`), incl. the native libraries inside psycopg-binary (MIT Kerberos, com_err, Cyrus SASL, OpenLDAP, OpenSSL, libpq) and the LGPL-2.1 source-availability statement; skim it once per release for anything new | Owner / legal |
 | 7 | Release notes read | `RELEASE_NOTES.md` in the draft release: migrations, upgrade notes, known issues | Developer |
 | 8 | Draft reviewed and published | Bundle, `SHA256SUMS`, notes; publish by hand | Owner |
 | 9 | Customer upgrades | Per customer, approved each time: `docs/installation.md` §6 | Installer |
@@ -38,12 +47,21 @@ ops/scripts/build_release.sh 0.3.0     # needs a clean working tree and matching
 Known open items before claiming the 1,000-user target: a load test on the reference server (`loadtests/README.md`
 §3); laptop numbers are in `docs/performance.md` and are not capacity evidence.
 
+Known gaps in the pipeline (recommendations, not blockers — revisit before a 1.0 release):
+- No dependency vulnerability scan (`pip-audit` or similar) runs in CI yet.
+- No SBOM is generated or shipped with the bundle.
+- `SHA256SUMS` is not signed; nothing proves *who* built a bundle, only that it is intact.
+- `v*` tags are not protected by a branch/tag ruleset — anyone who can push a tag can trigger `release.yml`
+  (the `release` environment's required reviewers are the actual gate on publishing).
+- `postgres:16` (CI service) and `ubuntu:24.04` (acceptance test image) are pinned by tag, not digest.
+
 ### Steps
 
 1. Update `version` in `pyproject.toml`, run `uv lock`, commit, and make sure CI is green on `main`.
 2. Tag and push: `git tag v0.3.0 && git push origin v0.3.0`.
-3. Wait for the *Release* workflow (CI → acceptance → build); review the draft release (notes, bundle,
-   `SHA256SUMS`, `THIRD_PARTY_NOTICES.md`), then publish.
+3. Watch the *Release* workflow (`test` → `build` → `acceptance` → `publish`); `publish` waits for approval
+   in the `release` environment if reviewers are configured. Review the draft release (notes, bundle,
+   `SHA256SUMS`, `THIRD_PARTY_NOTICES.md`), then publish it by hand.
 
 ## Bundle contents (`innovative-ai-crm-X.Y.Z.tar.gz`)
 

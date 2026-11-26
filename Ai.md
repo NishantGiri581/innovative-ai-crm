@@ -640,3 +640,64 @@ password never on command lines, cleanup stops helpers, loadtests/ out of the bu
   Stopped at 100 on the user's instruction; 250/500/1,000 not run. 3 of 529 writes rejected by app form checks
   (message not captured) — open item.
 - **Status:** Phase 8 complete for the laptop scope. Open: the 1,000-user target needs a reference server.
+
+---
+
+## Phase 9 — Release readiness: CI/CD hardening, full licence notices
+
+**Date:** 2026-11-27
+**Status:** Implemented and reviewed; committed locally, not pushed.
+
+### Approvals
+
+Continuation of phase 8/9 work under existing approvals (no new packages or network calls added to the shipped
+product; `pip`/action downloads happen only at build/CI time, as before).
+
+### Completed
+
+- GitHub Actions in `ci.yml` and `release.yml` pinned to commit SHAs with the exact version in a comment
+  (e.g. `# v4.4.0`, not a moving major tag).
+- `release.yml` split into four jobs: `test` → `build` (builds the bundle once, read-only token,
+  `persist-credentials: false`) → `acceptance` (offline install test of **that exact bundle**, via a new
+  `CRM_BUNDLE_A` override in `run_docker_test.sh`) → `publish` (tags only, `contents: write` isolated to this
+  job, gated by a `release` GitHub Environment for required reviewers). `pip` (used to download wheels) pinned
+  to an exact version.
+- `ops/scripts/third_party_notices.py` rewritten: full licence texts for every bundled package AND every native
+  library inside binary wheels (psycopg-binary's bundled libpq, OpenSSL 3, MIT Kerberos ×4, com_err, Cyrus SASL,
+  OpenLDAP ×2 — 14 `.so` files), using the real upstream NOTICE/COPYRIGHT files (`ops/licenses/`), not SPDX
+  templates. Adds the GPL-3.0 text whenever an LGPL-3.0 package ships (LGPL-3.0 §4(b)) and a written
+  source-availability statement for the LGPL-2.1 libraries (§6). Per-package licence allowlist (vague trove
+  classifiers and LGPL are reviewed per package, not globally); a required-soname check so a future OpenSSL/libssl
+  major-version bump can't inherit today's licence label unreviewed. The build fails closed on anything
+  unreviewed — no more "REVIEW" warnings that still let the build through.
+- `docs/release.md`: release checklist and pipeline description updated to match; known pipeline gaps (no
+  dependency vulnerability scan, no SBOM, unsigned checksums, unprotected tags, floating service-image tags)
+  recorded as open recommendations, not blockers.
+- `tests/test_third_party_notices.py`: 10 tests on small fake wheels — full texts + native libs included, GPL-3.0
+  pulled in by LGPL-3.0, refused for an unreviewed licence / missing licence file / unreviewed native lib /
+  wrong-major-version soname / LGPL not pre-approved for an arbitrary package, classifier fallback, top-level
+  `LICENSE` file found, every vendored text file actually exists.
+
+### Review (crm-reviewer) — no blockers, 4 important, 8 nits, all fixed
+
+I1 notices claimed "full" while 3 native libraries were link-only (now vendored in full). I2 LGPL obligations
+incomplete (GPL-3.0 text + LGPL-2.1 source statement added). I3 the `contents: write` token was exposed to the
+whole `build` job incl. an unpinned `pip` (split into a separate `publish` job with no third-party code; pip
+pinned). I4 the acceptance test tested a different bundle than the one that would ship (now tests the exact
+build-job artifact). Nits: exact-version comments, real upstream copyright files (not SPDX template years),
+per-package licence allowlist, required-soname check, clearer error on a wheel with no METADATA, CI concurrency
+group per calling workflow, more test coverage. Verified OK by the reviewer: release gating, token scoping (bar
+I3), SHA pin consistency, runner suitability of the Docker test, `build_release.sh` behaviour, offline guarantee.
+
+### Test results
+
+- `pytest`: **479 passed** (+10 licence-gate tests since phase 8's 469).
+- Generated `THIRD_PARTY_NOTICES.md` checked against the real bundled wheels (0.7.0): no warnings, every claim
+  in the file verified true (full texts present, GPL-3.0 and the LGPL-2.1 source note both appear).
+- Docker offline install test and the full load test were not re-run in this phase (no code touching the
+  install/upgrade/backup scripts or the app changed).
+
+### Next step
+
+Phase 10 — Demo: `docs/demo.md` walkthrough of the Tour & Travel demo (Hinglish, incl. an offline step), using
+the `seed_demo` data already delivered in phase 6.
