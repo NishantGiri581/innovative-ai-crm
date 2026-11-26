@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # First installation of Innovative Ai CRM on Ubuntu 24.04 LTS from an offline release bundle.
 #
-#   sudo ./install.sh /path/to/innovative-crm-X.Y.Z.tar.gz --hostname crm.office.lan [--ip 192.168.1.20]
+#   sudo ./install.sh /path/to/innovative-ai-crm-X.Y.Z.tar.gz --hostname crm.office.lan [--ip 192.168.1.20]
 #
 # Needs: the OS prerequisites from docs/installation.md already installed (no internet needed here),
 # the bundle and its SHA256SUMS in the same folder. Safe to stop and re-run before the first login.

@@ -66,8 +66,8 @@ wait_healthy() {
   return 1
 }
 
-bundle_version() {  # innovative-crm-1.2.3.tar.gz -> 1.2.3
-  basename "$1" | sed -E 's/^innovative-crm-([0-9]+\.[0-9]+\.[0-9]+)\.tar\.gz$/\1/'
+bundle_version() {  # innovative-ai-crm-1.2.3.tar.gz -> 1.2.3
+  basename "$1" | sed -E 's/^innovative-ai-crm-([0-9]+\.[0-9]+\.[0-9]+)\.tar\.gz$/\1/'
 }
 
 verify_bundle() {
@@ -89,7 +89,7 @@ stage_release() {
   [[ -e "$dest" ]] && die "Release $version is already installed at $dest."
   mkdir -p "$RELEASES"
   tar -xzf "$bundle" -C "$RELEASES"
-  mv "$RELEASES/innovative-crm-$version" "$dest"
+  mv "$RELEASES/innovative-ai-crm-$version" "$dest"
   "$PY" -m venv "$dest/.venv"
   # --no-index: never contact PyPI; --require-hashes: every wheel must match the locked hash.
   "$dest/.venv/bin/pip" install --quiet --no-index --find-links "$dest/wheels" --require-hashes -r "$dest/requirements.txt"

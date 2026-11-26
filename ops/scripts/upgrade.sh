@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Upgrade to a new release bundle, with a backup first and automatic rollback on failure.
 #
-#   sudo upgrade.sh /path/to/innovative-crm-X.Y.Z.tar.gz
+#   sudo upgrade.sh /path/to/innovative-ai-crm-X.Y.Z.tar.gz
 #
 # Steps: verify checksum → encrypted backup → stage release offline → stop app → migrate →
 # collectstatic → switch `current` → start → health + smoke check.

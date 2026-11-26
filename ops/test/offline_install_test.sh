@@ -5,8 +5,8 @@
 set -Eeuo pipefail
 step() { printf '\n==== %s\n' "$*"; }
 fail() { echo "TEST FAILED: $*" >&2; exit 1; }
-A=$(ls /bundles/a/innovative-crm-*.tar.gz); B=$(ls /bundles/b/innovative-crm-*.tar.gz); C=$(ls /bundles/c/innovative-crm-*.tar.gz)
-VA=$(basename "$A" .tar.gz | sed 's/innovative-crm-//'); VB=$(basename "$B" .tar.gz | sed 's/innovative-crm-//')
+A=$(ls /bundles/a/innovative-ai-crm-*.tar.gz); B=$(ls /bundles/b/innovative-ai-crm-*.tar.gz); C=$(ls /bundles/c/innovative-ai-crm-*.tar.gz)
+VA=$(basename "$A" .tar.gz | sed 's/innovative-ai-crm-//'); VB=$(basename "$B" .tar.gz | sed 's/innovative-ai-crm-//')
 CA=/root/.local/share/caddy/pki/authorities/local/root.crt
 HOST=crm.test.lan
 https() { curl -fsS --resolve "$HOST:443:127.0.0.1" --cacert "$CA" "$@"; }
@@ -18,7 +18,7 @@ echo "ok  internet unreachable (offline)"
 
 step "1. Install $VA from the bundle (offline)"
 mkdir -p /tmp/unpack && tar -xzf "$A" -C /tmp/unpack
-bash "/tmp/unpack/innovative-crm-$VA/ops/scripts/install.sh" "$A" --hostname "$HOST" --ip 127.0.0.1
+bash "/tmp/unpack/innovative-ai-crm-$VA/ops/scripts/install.sh" "$A" --hostname "$HOST" --ip 127.0.0.1
 [[ "$(readlink -f /opt/innovative-crm/current)" == "/opt/innovative-crm/releases/$VA" ]] || fail "current symlink"
 
 step "2. First owner (scripted) and HTTPS through Caddy with the local CA"

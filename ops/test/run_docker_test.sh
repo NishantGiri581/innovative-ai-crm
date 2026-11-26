@@ -35,12 +35,12 @@ PY
     uv lock -q && git -c user.name=test -c user.email=test@localhost commit -qam "test bundle $v" && git add -A \
       && git -c user.name=test -c user.email=test@localhost commit -qm "probe" --allow-empty
     ops/scripts/build_release.sh "$v" >/dev/null )
-  mkdir -p "$out"; cp "$WORK/clone-$v"/dist/innovative-crm-"$v".tar.gz "$WORK/clone-$v"/dist/SHA256SUMS "$out/"
+  mkdir -p "$out"; cp "$WORK/clone-$v"/dist/innovative-ai-crm-"$v".tar.gz "$WORK/clone-$v"/dist/SHA256SUMS "$out/"
 }
 
 echo "== Building bundles in $WORK"
 rm -rf dist && ops/scripts/build_release.sh "$VERSION" >/dev/null
-mkdir -p "$WORK/a" && cp dist/innovative-crm-"$VERSION".tar.gz dist/SHA256SUMS "$WORK/a/"
+mkdir -p "$WORK/a" && cp dist/innovative-ai-crm-"$VERSION".tar.gz dist/SHA256SUMS "$WORK/a/"
 build_from_clone "$VB" "$WORK/b"
 build_from_clone "$VC" "$WORK/c" broken
 ls -l "$WORK"/{a,b,c}
