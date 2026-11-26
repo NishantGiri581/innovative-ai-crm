@@ -1,6 +1,6 @@
 [project]
 name = "innovative-ai-crm"
-version = "0.7.0"
+version = "1.0.0"
 description = "Innovative Ai CRM - lightweight self-hosted CRM"
 requires-python = ">=3.12,<3.15"
 dependencies = [
