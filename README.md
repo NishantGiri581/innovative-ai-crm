@@ -1,11 +1,23 @@
 # Innovative Ai CRM
 
-A lightweight, self-hosted CRM for showrooms, coaching institutes and agencies.
+A lightweight, self-hosted CRM for showrooms, coaching institutes, agencies and Tour & Travel businesses.
 Runs fully offline on an office LAN: Django 5.2 LTS, PostgreSQL, server-rendered pages,
 local CSS only. No cloud services, external APIs or telemetry.
 
-> Status: **Phase 1 of 10** — foundation, login, roles, branches, staff management, audit.
-> See [Ai.md](Ai.md) for the project journal and [docs/architecture.md](docs/architecture.md).
+> Status: **Phase 10 of 10** — all planned phases implemented and reviewed locally. Not yet pushed/tagged/released;
+> the 1,000-concurrent-user target still needs a run on a real reference server (see `docs/performance.md`).
+> See [Ai.md](Ai.md) for the full project journal.
+
+## Documentation
+
+| Doc | For |
+|---|---|
+| [docs/architecture.md](docs/architecture.md) | How the app is built: roles/permissions, data model, concurrency |
+| [docs/installation.md](docs/installation.md) | Installing on a customer's Ubuntu 24.04 server (offline, HTTPS, backups) |
+| [docs/release.md](docs/release.md) | Cutting and publishing a versioned release bundle |
+| [docs/performance.md](docs/performance.md) | Query profiling and load-test results |
+| [docs/demo.md](docs/demo.md) | A live demo script using `seed_demo`'s fictional data (Hinglish) |
+| [loadtests/README.md](loadtests/README.md) | Running the k6 load-test kit |
 
 ## Local development (macOS / Linux)
 
@@ -50,5 +62,13 @@ The same steps run in `.github/workflows/ci.yml`.
 | `manage.py setup_business` | First install: business, first branch, first Owner |
 | `manage.py reset_owner_password <user>` | Owner lost their password (server console) |
 | `manage.py purge_login_attempts` | Clean old failed-login records (daily) |
+| `manage.py purge_import_previews` | Clean stale CSV import previews (daily) |
+| `manage.py seed_demo` | Load fictional demo data for exploring the CRM — see [docs/demo.md](docs/demo.md) |
+| `manage.py generate_load_data` | Bulk fictional dataset for performance/load testing (test installs only) |
+| `manage.py perf_profile` | Time the main pages per role on the current database |
 
-Production install, backup/restore, demo and performance docs are added in later phases.
+## Production
+
+For installing on a customer's own server (offline, Ubuntu 24.04, HTTPS, encrypted backups, upgrades), see
+[docs/installation.md](docs/installation.md). For cutting a versioned release bundle, see
+[docs/release.md](docs/release.md).

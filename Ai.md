@@ -701,3 +701,61 @@ I3), SHA pin consistency, runner suitability of the Docker test, `build_release.
 
 Phase 10 — Demo: `docs/demo.md` walkthrough of the Tour & Travel demo (Hinglish, incl. an offline step), using
 the `seed_demo` data already delivered in phase 6.
+
+---
+
+## Phase 10 — Demo: live walkthrough script
+
+**Date:** 2026-11-27
+**Status:** Implemented; committed locally, not pushed. This is the last of the 10 planned phases.
+
+### Approvals
+
+User: "haan shuru karo" (go ahead) after confirming only 1 phase (10) was left.
+
+### Completed
+
+- `docs/demo.md`: a step-by-step, Hinglish live-demo script built on the fictional data `seed_demo` (phase 6)
+  already generates (26 customers, 26 enquiries across the Showroom and Tour & Travel presets, 6 sales, 4
+  bookings, 7 payments, 18 follow-ups). Every customer name, product, destination and amount quoted in the doc
+  was verified against a real `seed_demo` run on a scratch database (`innovative_crm_demodoc`, dropped after),
+  not guessed — including the exact pending-balance figures the Assistant returns (Nisha Kulkarni ₹37,800.00,
+  Divya Iyer ₹84,000.00) and the exact sidebar sections per role (`templates/base.html`): Work / Reports (hidden
+  for sales) / Team / **Owner-only** (Pipelines, Business settings, **Audit history** — confirmed `@owner_required`,
+  not manager). Follow-up timing is described relative ("overdue by 2 days", "due today") rather than with
+  absolute dates, since `seed_demo`'s dates are computed from `now()` at seed time, not fixed.
+- Scenes cover: dashboard, customer duplicate-phone gate, pipeline board, completing an overdue follow-up,
+  closing a sale with a payment, the full Tour & Travel lifecycle (quote → live Confirm Booking demo → payment
+  → pending balance), a cancelled booking that keeps its payment history, the business dashboard and its two CSV
+  export buttons, a CSV import with the exact accepted header, the rule-based Assistant (all 6 questions, the
+  "Rule-based · offline" badge, free-text keyword matching), and a role-switch tour (owner → manager → sales).
+- **The offline step**: disconnect Wi-Fi/internet mid-demo and keep using the CRM (add a note, ask the
+  Assistant), tying back to the phase 7 offline-install guarantee and the marketing claim on the landing page
+  published earlier this session.
+- `README.md`: was still "Phase 1 of 10" since phase 1 — updated to reflect all 10 phases, with a documentation
+  table linking every doc (`architecture.md`, `installation.md`, `release.md`, `performance.md`, `demo.md`,
+  `loadtests/README.md`) and the real management commands (`seed_demo`, `generate_load_data`, `perf_profile`,
+  `purge_import_previews` were missing from the table).
+
+### Review
+
+No `crm-reviewer` pass: this phase added no application code, tests, or runtime behaviour — only documentation.
+Every concrete claim in `docs/demo.md` was instead fact-checked directly against the running app and the real
+`seed_demo` output (see above), which is the equivalent check for a docs-only phase.
+
+### Test results
+
+- `pytest`: **479 passed** (unchanged from phase 9 — no code touched).
+- `ruff check` / `ruff format --check`: clean.
+
+### Project status
+
+All 10 planned phases are now implemented and committed locally. Nothing has been pushed to GitHub or tagged as
+a release. Open items before a real release/1.0, carried from earlier phases:
+- The 1,000-concurrent-user load target needs a run on an actual reference server (laptop results in
+  `docs/performance.md` are not capacity evidence).
+- The release pipeline's recommended-but-not-blocking gaps (`docs/release.md`): no dependency vulnerability
+  scan, no SBOM, unsigned checksums, `v*` tags not protected by a ruleset.
+- Three native-library licences inside `psycopg-binary` (MIT Kerberos, com_err, Cyrus SASL) should get one
+  human legal skim per release even though their full texts are now vendored (`docs/release.md` checklist item 6).
+- systemd unit hardening (phase 7) has only been checked with `systemd-analyze verify`, not a real systemd start.
