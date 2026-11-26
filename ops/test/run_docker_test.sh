@@ -18,7 +18,7 @@ build_from_clone() {  # version dir [broken]
   ( cd "$WORK/clone-$v"
     sed -i.bak "s/^version = \".*\"/version = \"$v\"/" pyproject.toml && rm pyproject.toml.bak
     if [[ -n "$broken" ]]; then
-      last=$(ls apps/leads/migrations/0*.py | sort | tail -1 | xargs basename .py)
+      last=$(basename "$(ls apps/leads/migrations/0*.py | sort | tail -1)" .py)
       cat > apps/leads/migrations/0999_upgrade_test_failure.py <<PY
 from django.db import migrations
 

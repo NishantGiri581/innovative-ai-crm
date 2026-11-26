@@ -102,7 +102,43 @@ Causes: per-row lookups (staff branches, phone matches, scope checks) and Django
 query per check constraint per row. Fix: batch all lookups before the loop, skip ModelForm model-validation for
 import rows (the database enforces the same constraints on insert), and bulk-insert at confirm.
 
+### 2026-11-26 — Phase 8: representative data, every main page per role
+
+**Data:** `manage.py generate_load_data` (repeatable, seed 2026): 10 branches, 111 staff, 50,000 customers,
+57,527 travel enquiries over 24 months (older mostly closed, recent mostly open), 100,728 follow-ups (one pending
+per open enquiry, a week of overdue backlog), 11,466 deals + bookings, 20,884 payments, 208,424 timeline entries.
+Generated in 76 s. **Method:** `manage.py perf_profile` — each page rendered in-process (Django test client, no
+network/Gunicorn) as each role, median of 7 warm runs. Same M1 laptop, PostgreSQL 15 (Homebrew, default config).
+
+| Page | Owner ms (queries) | Manager ms (queries) | Sales ms (queries) |
+|---|---|---|---|
+| Home dashboard | 38 (7) | 44 (8) | 22 (7) |
+| Customers list | 17 (7) | 27 (7) | 18 (6) |
+| Customer search: name / phone digits | 14 / 25 (7) | 23 / 22 (7/6) | 26 / 15 (6/5) |
+| Enquiries (open) / search "Goa" | 24 / 43 (8) | 25 / 79 (8) | 14 / 13 (7) |
+| Pipeline board | 27 (11) | 27 (11) | 18 (11) |
+| Follow-ups due today / overdue | 34 / 33 (8) | 31 / 48 (8) | 17 / 21 (7) |
+| Business dashboard incl. travel views | **236 (33)** | 117 (33) | — (no access) |
+| Assistant: departures / pending balances | 6 / 16 (5) | 9 / 15 (5) | 10 / 16 (5) |
+| Travel enquiry with booking + payments | 25 (12) | 26 (12) | 19 (9) |
+| Customer profile | 23 (12) | 26 (12) | 17 (11) |
+
+Findings:
+- With history spread over 24 months the owner's travel views fall from 457 ms (phase 6, every row created
+  "now") to a 236 ms page in total; no single query is over 22 ms. No change needed.
+- Slowest staff-facing page: a manager's free-text enquiry search (79 ms) — `requirement ILIKE` has no trigram
+  index; acceptable at this size (re-check when a branch passes ~20k enquiries).
+- Query counts do not depend on data size (same counts at 600 and 50,000 customers). They are enforced per role
+  by `tests/test_performance_smoke.py` on generated data (pages, travel enquiry detail, quote → contact →
+  confirm booking → payment writes).
+
 ## Load testing
 
-Not started. Planned for phase 8 with k6 at 50 / 100 / 250 / 500 / 1,000 virtual users on an
-approved reference server.
+Kit: `loadtests/` (see its README). k6 (`grafana/k6` Docker image, approved 2026-11-26) drives the real install
+(Ubuntu 24.04, PostgreSQL 16, Gunicorn, Caddy HTTPS) in a container on an internal Docker network with no
+internet, loaded with `generate_load_data`. Each virtual user is one logged-in staff member doing a normal mix of
+reads and writes with 3–10 s think time.
+
+**Reference server: not available yet.** The user approved laptop/Docker runs only (2026-11-26); those results
+are below and are **not capacity evidence** (server and load generator share one laptop). The 1,000-user target
+stays open until the same kit is run against the reference server.

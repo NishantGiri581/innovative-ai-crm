@@ -108,6 +108,9 @@ BEFORE=$(psql_crm "SELECT count(*) FROM django_migrations")
 set +e; /opt/innovative-crm/current/ops/scripts/upgrade.sh "$C" > /tmp/up_c.log 2>&1; RC=$?; set -e
 tail -4 /tmp/up_c.log
 [[ $RC -ne 0 ]] || fail "broken upgrade reported success"
+grep -q "Intentional failure to test upgrade rollback" /tmp/up_c.log || { cat /tmp/up_c.log; fail "upgrade did not fail in the test migration"; }
+if grep -q "RESTORE FAILED\|Restore failed" /tmp/up_c.log; then cat /tmp/up_c.log; fail "automatic restore during rollback failed"; fi
+[[ $RC -eq 1 ]] || { cat /tmp/up_c.log; fail "rollback exit code $RC (expected 1)"; }
 [[ "$(readlink -f /opt/innovative-crm/current)" == "/opt/innovative-crm/releases/$VB" ]] || fail "not rolled back to $VB"
 [[ "$(psql_crm "SELECT count(*) FROM django_migrations")" == "$BEFORE" ]] || fail "migrations not rolled back"
 [[ "$(psql_crm "SELECT count(*) FROM customers_customer WHERE name='Backup Test Customer'")" == 1 ]] || fail "data lost"
