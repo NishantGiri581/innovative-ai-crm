@@ -509,8 +509,7 @@ crm-reviewer: no permission leaks, no blockers; 6 important + nits. All fixed:
 ## Phase 7 — Offline installation, operations, backups, upgrades
 
 **Date:** 2026-11-26
-**Status:** Implemented; committed locally, not pushed. Docker offline acceptance test and boundary review in progress
-at the time of this entry.
+**Status:** Complete; committed locally, not pushed. Boundary review done and fixed; Docker acceptance test passed.
 
 ### Completed
 
@@ -562,5 +561,16 @@ crm-reviewer: 3 blockers, 7 important, nits. Fixed:
 
 ### Test results
 
-- `pytest`: **442 passed** locally.
-- Docker offline test: _pending_.
+- `pytest`: **442 passed** locally at the phase 7 boundary.
+- Docker offline acceptance test (`ops/test/run_docker_test.sh`, Ubuntu 24.04 amd64, `--network none`):
+  **ALL PASSED** (run 8, 2026-11-26): install, owner setup, HTTPS via Caddy local CA, smoke check, static files
+  readable by other users / app data not, login, loopback-only ports, seed_demo refused, encrypted backup,
+  restore verify + wrong passphrase, live restore, upgrade 0.7.0 → 0.7.1 with session kept, downgrade refused,
+  failing-migration upgrade 0.7.2 rolled back (code, static, DB) with data intact, systemd units verified.
+- Bugs found by runs 4–8 after the review (all fixed): upgrade static check (B1, confirmed); Caddy started by
+  the container fallback inherited the ops lock (next backup hung); test fixture built the broken migration with
+  a bad parent (`xargs basename` argument order on macOS); **rollback restore always failed** — the ERR trap
+  fired inside `MANAGE_RELEASE="$NEW" manage migrate`, so `restore.sh` inherited `MANAGE_RELEASE` and re-ran the
+  failing migration. The test now fails if the rollback restore fails or the upgrade fails for the wrong reason.
+- Not verified here: systemd hardening under a real systemd (container has none) — needs one start on Ubuntu.
+- **Status:** Phase 7 complete (local commits, not pushed).
