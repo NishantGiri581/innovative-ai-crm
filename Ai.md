@@ -502,4 +502,4 @@ crm-reviewer: no permission leaks, no blockers; 6 important + nits. All fixed:
   GET-only; exports refuse invalid filters; staff filter includes inactive staff; by-staff rows use full names and add up
   to the summary; labels "(all time)" / "(incl. later-cancelled sales)"; quote currency column in export; formula
   escaping also covers leading spaces, newline and full-width `＝＋－＠`; `record_scope_q` docstring corrected.
-- Tests: **439 passed** (+26) incl. `record_scope_q` ≡ `scope_records` for every role and inactive users.
+- Tests: **440 passed** locally and in GitHub CI (+27) incl. `record_scope_q` ≡ `scope_records` for every role and inactive users.
