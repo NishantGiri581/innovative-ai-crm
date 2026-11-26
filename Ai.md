@@ -503,3 +503,41 @@ crm-reviewer: no permission leaks, no blockers; 6 important + nits. All fixed:
   to the summary; labels "(all time)" / "(incl. later-cancelled sales)"; quote currency column in export; formula
   escaping also covers leading spaces, newline and full-width `＝＋－＠`; `record_scope_q` docstring corrected.
 - Tests: **440 passed** locally and in GitHub CI (+27) incl. `record_scope_q` ≡ `scope_records` for every role and inactive users.
+
+---
+
+## Phase 7 — Offline installation, operations, backups, upgrades
+
+**Date:** 2026-11-26
+**Status:** Implemented; committed locally, not pushed. Docker offline acceptance test and boundary review in progress
+at the time of this entry.
+
+### Completed
+
+- `ops/scripts`: `build_release.sh` (offline bundle: app + wheels resolved for Python 3.12 + SHA256SUMS + release
+  notes + third-party notices), `install.sh` (Ubuntu 24.04, no internet: PostgreSQL 16 local, venv from bundled wheels,
+  `crm.env` secrets 0600, systemd units, Caddy), `upgrade.sh` (DB backup → migrate → `current` symlink switch (`ln -sfn`) →
+  health check, rollback on failure), `backup.sh` (GPG-encrypted `pg_dump` + `crm.env`, checksum, retention),
+  `restore.sh` (`--verify` into a scratch DB, `--into-live` with the previous DB kept), `manage.sh`, `smoke_check.sh`.
+- `ops/systemd`: app service (Gunicorn on 127.0.0.1:8001), daily backup and maintenance timers.
+- `ops/caddy/Caddyfile.template`: LAN HTTPS with Caddy's local CA (`tls internal`), HSTS off by default.
+- `config/health.py`: `/healthz` (DB check, "ok"/"error" only). Prod: `CRM_TRUST_X_FORWARDED_FOR=true` behind Caddy
+  (deferred from phase 3), `STATIC_ROOT` from env, `/healthz` exempt from the HTTPS redirect.
+- `docs/installation.md` (supported versions, hardware, UPS, install, device trust per OS, backups, upgrades,
+  operations), `docs/release.md`.
+- `ops/test`: Docker acceptance test on Ubuntu 24.04 with `--network none`: install, owner setup, HTTPS via Caddy,
+  login, loopback-only listeners, seed_demo refused, encrypted backup, restore verify, upgrade, failed-upgrade rollback.
+
+### Bugs found by the Docker test (fixed)
+
+- Bundle missing `typing-extensions` (wheels resolved for the host Python); macOS xattrs in tarballs; captured steps
+  could fail silently (`inherit_errexit`); folder permissions; sudo host lookup.
+- HTTPS smoke check forced `Host: localhost` and depended on LAN DNS + the system trust store: now uses the real host
+  name, connects to this server (`--resolve`, `CRM_SMOKE_IP`), and verifies against Caddy's root CA.
+- `restore.sh`: postgres could not read the dump inside root's 0700 work dir; the dump is now streamed to
+  `pg_restore` by root (and is no longer chmod 0644).
+
+### Test results
+
+- `pytest`: **442 passed** locally.
+- Docker offline test: _pending_.
