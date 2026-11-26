@@ -156,3 +156,45 @@ def test_export_escapes_formula_and_is_scoped_and_audited(client, biz):
     sales = _csv(client.get(reverse("reports:export_sales")))
     assert len(sales) == 2 and sales[1][5] == "45000.00" and sales[1][6] == "10000.00" and sales[1][7] == "35000.00"
     assert AuditEvent.objects.filter(action="export.sales").exists()
+
+
+@pytest.mark.django_db
+def test_manager_cannot_filter_by_other_branch_staff(client, biz):
+    client.force_login(biz["manager_a"])
+    r = client.get(reverse("reports:dashboard"), {"staff": biz["sales_b"].pk})
+    assert r.context["form"].errors  # not a valid choice → falls back to own scope
+    assert r.context["summary"]["sales_value"] == Decimal("45000.00")
+
+
+@pytest.mark.django_db
+def test_export_with_invalid_range_is_refused(client, biz):
+    client.force_login(biz["owner"])
+    r = client.get(reverse("reports:export_sales"), {"date_from": "2026-12-31", "date_to": "2026-01-01"})
+    assert r.status_code == 302 and not AuditEvent.objects.filter(action="export.sales").exists()
+
+
+@pytest.mark.django_db
+def test_range_boundaries_use_local_midnight(client, biz):
+    from apps.reports.forms import day_bounds
+
+    lo, hi = day_bounds(TODAY, TODAY)
+    assert timezone.localtime(lo).hour == 0 and (hi - lo).days == 1
+    Payment.objects.create(
+        deal=biz["deal"], amount=Decimal("1"), received_on=TODAY - dt.timedelta(days=1), recorded_by=biz["sales_a"]
+    )
+    client.force_login(biz["owner"])
+    s = client.get(reverse("reports:dashboard"), {"date_from": TODAY.isoformat(), "date_to": TODAY.isoformat()})
+    assert s.context["summary"]["received"] == Decimal("10000.00")
+
+
+@pytest.mark.django_db
+def test_by_staff_table_adds_up_to_summary(client, biz):
+    client.force_login(biz["owner"])
+    ctx = client.get(reverse("reports:dashboard")).context
+    assert sum((r["value"] or 0) for r in ctx["by_staff"]) == ctx["summary"]["sales_value"]
+    assert all(r["name"] != "—" for r in ctx["by_staff"])
+
+
+@pytest.mark.parametrize("value", [" =1+1", "＝1+1", "\n=cmd"])
+def test_formula_escaping_extra_cases(value):
+    assert safe_cell(value).startswith("'")

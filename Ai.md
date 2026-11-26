@@ -473,7 +473,7 @@ User (2026-11-26): "sample demo data daal do … and phase start karo". No new p
 
 ### Test results
 
-- `pytest`: **409 passed** (+48): owner dashboard shows **₹35,000 pending** for the Goa booking, scope/filters for
+- `pytest`: **413 passed** (+52; 409 was a miscount corrected after review): owner dashboard shows **₹35,000 pending** for the Goa booking, scope/filters for
   managers, sales 403, cancelled excluded, range validation, query bounds; export scope + formula escaping + audit;
   import validation (9 kinds of row problems), confirm + retry + same-file block, **two-connection concurrent confirm
   imports once**, bad files/encoding/size, permissions; assistant scoping, both travel questions, keyword matching,
@@ -482,3 +482,24 @@ User (2026-11-26): "sample demo data daal do … and phase start karo". No new p
 ### Benchmark
 
 See `docs/performance.md` (phase 6): manager travel views 1,299 → 168 ms after fixing a nested-subquery plan.
+
+
+### Phase 6 boundary review fixes (2026-11-26)
+
+crm-reviewer: no permission leaks, no blockers; 6 important + nits. All fixed:
+- Import reads CSV by position (`csv.reader`): blank/duplicate header cells can no longer shift values; duplicate column
+  names (after aliases) are rejected; extra cells ignored.
+- Import validates name/city/notes length and email format per row (no DataError 500 at confirm); over-long
+  "looking for" is flagged before being shortened.
+- Discard is an atomic conditional update (cannot overwrite a batch confirmed meanwhile); audited.
+- Partial unique index `import_file_confirmed_once`: two batches of the same file confirmed at the same moment import
+  once (two-connection test).
+- Validation batched: **2,000-row travel file — preview 5.1 s / 8,995 queries → 0.5 s / 5 queries; confirm
+  5.7 s → 1.1 s / 19 queries** (bulk inserts; per-row ModelForm constraint queries removed — DB still enforces them).
+- `seed_demo --reset` refuses when non-demo customers exist (needs `--i-know-this-is-real-data`); credentials file is
+  written only after the data commits and is created with 0600.
+- Nits: stale preview purge command (`purge_import_previews`, 7 days); assistant whole-word weighted matching and
+  GET-only; exports refuse invalid filters; staff filter includes inactive staff; by-staff rows use full names and add up
+  to the summary; labels "(all time)" / "(incl. later-cancelled sales)"; quote currency column in export; formula
+  escaping also covers leading spaces, newline and full-width `＝＋－＠`; `record_scope_q` docstring corrected.
+- Tests: **439 passed** (+26) incl. `record_scope_q` ≡ `scope_records` for every role and inactive users.

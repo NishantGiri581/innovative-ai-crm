@@ -91,3 +91,18 @@ def test_branch_reassignment_takes_effect_immediately(client, org):
     assert client.get(reverse("staff:detail", args=[org["sales_b"].pk])).status_code == 404
     manager.branches.add(org["branch_b"])
     assert client.get(reverse("staff:detail", args=[org["sales_b"].pk])).status_code == 200
+
+
+@pytest.mark.django_db
+def test_record_scope_q_matches_scope_records(org):
+    from apps.accounts.permissions import record_scope_q
+
+    AuditEvent.objects.create(action="x", branch=org["branch_a"], actor=org["sales_a"])
+    AuditEvent.objects.create(action="x", branch=org["branch_b"], actor=org["sales_b"])
+    qs = AuditEvent.objects.all()
+    inactive = org["sales_a2"]
+    inactive.is_active = False
+    for user in (org["owner"], org["manager_a"], org["sales_a"], org["sales_b"], inactive):
+        a = set(scope_records(user, qs, assignee_field="actor"))
+        b = set(qs.filter(record_scope_q(user, assignee_field="actor")))
+        assert a == b, user

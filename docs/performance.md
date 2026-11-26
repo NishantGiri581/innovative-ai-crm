@@ -91,6 +91,17 @@ for one query). Fix: scope by join conditions on the enquiry (`record_scope_q`, 
 "new this week" / "quotes" lists, inflated here because every synthetic enquiry was created "now";
 real data has far fewer rows in a 7-day window. To be re-measured with representative data in phase 8.
 
+### 2026-11-26 — Phase 6 review: CSV import at 2,000 rows (travel pipeline)
+
+| Step | Before | After |
+|---|---|---|
+| Upload + preview (validate 2,000 rows) | 5,146 ms, 8,995 queries | 496 ms, 5 queries |
+| Confirm (2,000 customers + enquiries + travel details + follow-ups + timeline) | 5,683 ms | 1,106 ms, 19 queries |
+
+Causes: per-row lookups (staff branches, phone matches, scope checks) and Django ModelForm validation running one
+query per check constraint per row. Fix: batch all lookups before the loop, skip ModelForm model-validation for
+import rows (the database enforces the same constraints on insert), and bulk-insert at confirm.
+
 ## Load testing
 
 Not started. Planned for phase 8 with k6 at 50 / 100 / 250 / 500 / 1,000 virtual users on an

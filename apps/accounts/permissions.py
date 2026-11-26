@@ -128,7 +128,8 @@ def assignable_staff(user, branch: Branch | None = None) -> QuerySet:
 
 def record_scope_q(user, prefix: str = "", *, branch_field: str = "branch", assignee_field: str = "assigned_to") -> Q:
     """The same rule as ``scope_records`` expressed as a ``Q`` on a related path (e.g.
-    ``prefix="deal__lead__"``), so a query can be scoped by joins instead of an ``IN`` subquery.
+    ``prefix="deal__lead__"``), so a query is scoped by joins instead of ``pk IN (scoped leads)``.
+    (The manager rule still uses a small ``branch IN (my branches)`` subquery.)
     Owner: no restriction. Manager: assigned branches. Sales: assigned to them. Others: nothing.
     """
     role = _role(user)

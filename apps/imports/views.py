@@ -78,12 +78,12 @@ def confirm(request, pk):
 @manager_or_owner_required
 @require_POST
 def discard(request, pk):
-    batch = get_object_or_404(ImportBatch, pk=pk, uploaded_by=request.user, status=ImportBatch.Status.PREVIEW)
-    batch.status = ImportBatch.Status.DISCARDED
-    batch.rows = []
-    batch.save(update_fields=["status", "rows"])
-    messages.info(request, "Import discarded.")
-    return redirect("imports:upload")
+    get_object_or_404(ImportBatch, pk=pk, uploaded_by=request.user)
+    if services.discard_batch(request, pk):
+        messages.info(request, "Import discarded.")
+        return redirect("imports:upload")
+    messages.info(request, "This import is no longer waiting for review.")
+    return redirect("imports:preview", pk=pk)
 
 
 @manager_or_owner_required

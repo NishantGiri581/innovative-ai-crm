@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.db import models
+from django.db.models import Q
 
 
 class ImportBatch(models.Model):
@@ -28,6 +29,12 @@ class ImportBatch(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+        constraints = [
+            # The same file content can be imported only once, even by two batches confirmed at once.
+            models.UniqueConstraint(
+                fields=["file_sha256"], condition=Q(status="confirmed"), name="import_file_confirmed_once"
+            ),
+        ]
 
     def __str__(self) -> str:
         return f"Import #{self.pk} · {self.file_name} · {self.get_status_display()}"

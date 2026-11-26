@@ -71,20 +71,26 @@ def summary(user, start: dt.date, end: dt.date, *, branch=None, staff=None) -> d
 
 
 def by_dimension(user, start, end, *, dimension: str, branch=None, staff=None) -> list[dict]:
-    """Per-branch, per-staff or per-source rows. ``dimension`` ∈ {"branch", "assigned_to", "source"}."""
+    """Per-branch, per-staff or per-source rows. ``dimension`` ∈ {"branch", "assigned_to", "source"}.
+
+    Enquiry counts group by the enquiry's current branch/staff; sales value groups by the deal's
+    credited branch/staff (who closed it). Groups that only have sales value are included, so the
+    table adds up to the summary.
+    """
+    from apps.accounts.models import User
+    from apps.organizations.models import Branch
+
     lo, hi = day_bounds(start, end)
     leads = _filtered(leads_for(user), branch=branch, staff=staff)
-    label = {"branch": "branch__name", "assigned_to": "assigned_to__first_name", "source": "source"}[dimension]
-    rows = (
-        leads.values(dimension, label)
-        .annotate(
+    rows = {
+        r[dimension]: r
+        for r in leads.values(dimension).annotate(
             created=Count("id", filter=Q(created_at__gte=lo, created_at__lt=hi)),
             won=Count("id", filter=Q(status=Lead.Status.WON, closed_at__gte=lo, closed_at__lt=hi)),
             lost=Count("id", filter=Q(status=Lead.Status.LOST, closed_at__gte=lo, closed_at__lt=hi)),
             open=Count("id", filter=Q(status=Lead.Status.OPEN)),
         )
-        .order_by(label)
-    )
+    }
     deal_dim = {"branch": "branch", "assigned_to": "assigned_to", "source": "lead__source"}[dimension]
     values = dict(
         _filtered(deals_for(user), branch=branch, staff=staff)
@@ -93,14 +99,18 @@ def by_dimension(user, start, end, *, dimension: str, branch=None, staff=None) -
         .annotate(v=Sum("amount"))
         .values_list(deal_dim, "v")
     )
+    keys = {k for k, r in rows.items() if r["created"] or r["won"] or r["lost"] or r["open"]} | set(values)
+    if dimension == "branch":
+        names = {b.pk: b.name for b in Branch.objects.filter(pk__in=keys)}
+    elif dimension == "assigned_to":
+        names = {u.pk: str(u) for u in User.objects.filter(pk__in=keys)}
+    else:
+        names = dict(Lead.Source.choices)
     out = []
-    source_labels = dict(Lead.Source.choices)
-    for r in rows:
-        if not (r["created"] or r["won"] or r["lost"] or r["open"]):
-            continue
-        name = r[label] if dimension != "source" else source_labels.get(r["source"], r["source"])
-        out.append({**r, "name": name or "—", "win_rate": rate(r["won"], r["lost"]), "value": values.get(r[dimension])})
-    return out
+    for k in keys:
+        r = rows.get(k, {"created": 0, "won": 0, "lost": 0, "open": 0})
+        out.append({**r, "name": names.get(k, "—"), "win_rate": rate(r["won"], r["lost"]), "value": values.get(k)})
+    return sorted(out, key=lambda r: str(r["name"]).lower())
 
 
 def stage_funnel(user, pipeline, *, branch=None, staff=None) -> list[dict]:

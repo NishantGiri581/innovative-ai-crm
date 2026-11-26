@@ -202,3 +202,157 @@ def test_template_download(client, setup):
     client.force_login(setup["owner"])
     r = client.get(reverse("imports:template"))
     assert r["Content-Type"].startswith("text/csv") and b"name,phone" in r.content
+
+
+# ---------- phase 6 review fixes ----------
+
+
+@pytest.mark.django_db
+def test_long_fields_and_bad_email_are_row_errors(client, setup):
+    client.force_login(setup["manager_a"])
+    long_name = "A" * 151
+    text = (
+        "name,phone,branch,email,city,looking_for\n"
+        f"{long_name},9800000001,andheri,,,\n"
+        "Ok Name,9800000002,andheri,not-an-email,,\n"
+        f"City Long,9800000003,andheri,,{'C' * 81},\n"
+        f"Fine,9800000004,andheri,fine@example.com,Thane,{'x' * 250}\n"
+    )
+    _upload(client, setup["showroom"], text)
+    rows = {r["line"]: r for r in ImportBatch.objects.get().rows}
+    assert any("name: at most 150" in e for e in rows[2]["errors"])
+    assert any("email:" in e for e in rows[3]["errors"])
+    assert any("city: at most 80" in e for e in rows[4]["errors"])
+    assert rows[5]["errors"] == [] and any("shortened" in f for f in rows[5]["flags"])
+    batch = ImportBatch.objects.get()
+    client.post(reverse("imports:confirm", args=[batch.pk]))  # no 500: bad rows skipped
+    assert Lead.objects.count() == 1 and len(Lead.objects.get().requirement) == 200
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "header,message",
+    [("name,phone,notes,notes", "more than once"), ("name,mobile,phone", "more than once")],
+)
+def test_duplicate_header_columns_rejected(client, setup, header, message):
+    client.force_login(setup["manager_a"])
+    r = _upload(client, setup["showroom"], f"{header}\nA,9800000001,x,y\n")
+    assert message in r.content.decode() and not ImportBatch.objects.exists()
+
+
+@pytest.mark.django_db
+def test_blank_header_columns_do_not_shift_values(client, setup):
+    client.force_login(setup["manager_a"])
+    text = (
+        "name,phone,,city,,notes,looking_for,branch\n"
+        "Asha,9800000001,ignored,Pune,ignored2,Call evening,Pixel,andheri,EXTRA,MORE\n"
+    )
+    _upload(client, setup["showroom"], text)
+    row = ImportBatch.objects.get().rows[0]
+    assert (row["city"], row["notes"], row["looking_for"], row["branch"]) == (
+        "Pune",
+        "Call evening",
+        "Pixel",
+        "andheri",
+    )
+
+
+@pytest.mark.django_db
+def test_discard_after_confirm_does_not_overwrite(client, setup):
+    client.force_login(setup["manager_a"])
+    _upload(client, setup["showroom"], "name,phone,branch\nA,9800000001,andheri\n")
+    batch = ImportBatch.objects.get()
+    client.post(reverse("imports:confirm", args=[batch.pk]))
+    client.post(reverse("imports:discard", args=[batch.pk]))
+    batch.refresh_from_db()
+    assert batch.status == "confirmed"
+
+
+@pytest.mark.django_db
+def test_db_allows_one_confirmed_batch_per_file(setup):
+    from django.db import IntegrityError
+
+    ImportBatch.objects.create(
+        uploaded_by=setup["owner"], pipeline=setup["showroom"], file_name="a", file_sha256="x", status="confirmed"
+    )
+    with pytest.raises(IntegrityError):
+        ImportBatch.objects.create(
+            uploaded_by=setup["owner"], pipeline=setup["showroom"], file_name="b", file_sha256="x", status="confirmed"
+        )
+
+
+@pytest.mark.django_db(transaction=True)
+def test_two_batches_of_same_file_confirmed_concurrently_import_once(org, showroom):
+    from apps.leads.services import enable_preset
+
+    enable_preset("showroom", make_default=True)
+    text = "name,phone,branch\nA One,9800000021,andheri\nB Two,9800000022,andheri\n"
+    b1 = services.create_batch(org["manager_a"], showroom, _file(text))
+    b2 = services.create_batch(org["manager_a"], showroom, _file(text))
+    barrier = threading.Barrier(2)
+    results = []
+
+    def run(batch_id):
+        close_old_connections()
+        try:
+            request = RequestFactory().post("/")
+            request.user = org["manager_a"]
+            request.META["REMOTE_ADDR"] = "127.0.0.1"
+            barrier.wait()
+            results.append(services.confirm_batch(request, batch_id)[1])
+        except services.AlreadyImported:
+            results.append("already")
+        except Exception as exc:  # noqa: BLE001
+            results.append(repr(exc))
+        finally:
+            connection.close()
+
+    threads = [threading.Thread(target=run, args=(b,)) for b in (b1.pk, b2.pk)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=30)
+    assert sorted(results, key=str) == [True, "already"], results
+    assert Lead.objects.count() == 2
+
+
+@pytest.mark.django_db
+def test_inactive_assignee_at_confirm_skips_row(client, setup):
+    client.force_login(setup["manager_a"])
+    _upload(client, setup["showroom"], "name,phone,branch,assigned_to\nA,9800000001,andheri,salesa\n")
+    setup["sales_a"].is_active = False
+    setup["sales_a"].save()
+    batch = ImportBatch.objects.get()
+    client.post(reverse("imports:confirm", args=[batch.pk]))
+    batch.refresh_from_db()
+    assert batch.result["skipped"] == 1 and not Lead.objects.exists()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("pipeline_key", ["showroom", "travel"])
+def test_large_file_validation_uses_bounded_queries(setup, pipeline_key, django_assert_max_num_queries):
+    from apps.imports import parsing
+
+    rows = [{"line": i + 2, **dict.fromkeys(parsing.COLUMNS, "")} for i in range(2000)]
+    for i, r in enumerate(rows):
+        r.update(name=f"P{i}", phone=f"98{i:08d}", branch="andheri", destination="Goa", travellers="2")
+    with django_assert_max_num_queries(15):
+        out = parsing.validate(setup["manager_a"], setup[pipeline_key], rows)
+    assert len(out) == 2000 and all(not r["errors"] for r in out)
+
+
+@pytest.mark.django_db
+def test_purge_stale_previews(setup):
+    import datetime as dt
+
+    old = ImportBatch.objects.create(
+        uploaded_by=setup["owner"], pipeline=setup["showroom"], file_name="a", file_sha256="y", rows=[{"name": "x"}]
+    )
+    ImportBatch.objects.filter(pk=old.pk).update(created_at=timezone.now() - dt.timedelta(days=8))
+    fresh = ImportBatch.objects.create(
+        uploaded_by=setup["owner"], pipeline=setup["showroom"], file_name="b", file_sha256="z", rows=[{"name": "y"}]
+    )
+    assert services.purge_stale_previews(7) == 1
+    old.refresh_from_db()
+    fresh.refresh_from_db()
+    assert old.status == "discarded" and old.rows == [] and fresh.rows

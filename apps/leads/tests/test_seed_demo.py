@@ -62,3 +62,26 @@ def test_seed_demo_reset_is_repeatable(demo_settings):
     assert sorted(Customer.objects.values_list("name", flat=True)) == first
     assert Customer.objects.count() == 26
     assert demo_settings.read_text().count("Username: owner") == 1
+
+
+@pytest.mark.django_db
+def test_reset_refuses_on_real_data(demo_settings, org):
+    from conftest import make_customer
+
+    make_customer("Real Customer", "+919812345678", org["branch_a"], org["sales_a"])
+    with pytest.raises(CommandError, match="not demo data"):
+        call_command("seed_demo", reset=True, yes=True)
+    assert Customer.objects.filter(name="Real Customer").exists()
+
+
+@pytest.mark.django_db
+def test_credentials_not_written_when_seeding_fails(demo_settings, monkeypatch):
+    from apps.leads.management.commands import seed_demo
+
+    def boom(self):
+        raise RuntimeError("fail mid-way")
+
+    monkeypatch.setattr(seed_demo.Command, "_seed", boom)
+    with pytest.raises(RuntimeError):
+        call_command("seed_demo")
+    assert not demo_settings.exists()

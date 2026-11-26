@@ -23,7 +23,7 @@
   <div class="card stat"><div class="value">{% if summary.win_rate is not None %}{{ summary.win_rate }}%{% else %}—{% endif %}</div><div class="label">Win rate (won ÷ closed)</div></div>
   <div class="card stat"><div class="value">{{ summary.open }}</div><div class="label">Open enquiries now</div></div>
   <div class="card stat"><div class="value">{{ summary.sales_value|money }}</div><div class="label">Sales value ({{ summary.sales_count }} sale{{ summary.sales_count|pluralize }})</div></div>
-  <div class="card stat"><div class="value money-in">{{ summary.received|money }}</div><div class="label">Payments received</div></div>
+  <div class="card stat"><div class="value money-in">{{ summary.received|money }}</div><div class="label">Payments received (incl. later-cancelled sales)</div></div>
   <div class="card stat"><div class="value {% if summary.pending > 0 %}money-due{% endif %}">{{ summary.pending|money }}</div><div class="label">Pending on active sales (all time)</div></div>
   <a class="card stat stat-link {% if summary.followups.overdue %}stat-alert{% endif %}" href="{% url 'followups:list' %}?tab=overdue"><div class="value">{{ summary.followups.overdue }} / {{ summary.followups.today }}</div><div class="label">Follow-ups overdue / today</div></a>
 </div>
@@ -33,7 +33,7 @@
 <div class="grid grid-4">
   <div class="card stat"><div class="value">{{ travel.new_count }}</div><div class="label">New enquiries (7 days)</div></div>
   <div class="card stat"><div class="value">{{ travel.quotes_count }}</div><div class="label">Quotes awaiting response</div></div>
-  <div class="card stat"><div class="value">{{ travel.confirmed_count }}</div><div class="label">Confirmed bookings · {{ travel.confirmed_value|money }}</div></div>
+  <div class="card stat"><div class="value">{{ travel.confirmed_count }}</div><div class="label">Confirmed bookings (all time) · {{ travel.confirmed_value|money }}</div></div>
   <div class="card stat"><div class="value {% if travel.pending_total > 0 %}money-due{% endif %}">{{ travel.pending_total|money }}</div><div class="label">Pending on {{ travel.pending_count }} active booking{{ travel.pending_count|pluralize }}</div></div>
 </div>
 <div class="grid grid-2 stack-top">

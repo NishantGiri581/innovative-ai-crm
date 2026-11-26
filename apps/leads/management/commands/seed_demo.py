@@ -16,6 +16,7 @@ Safety:
 from __future__ import annotations
 
 import datetime as dt
+import os
 import random
 import secrets
 from decimal import Decimal
@@ -41,6 +42,8 @@ from apps.sales.services import close_lost, close_won, record_payment
 from apps.travel import booking_services
 from apps.travel.models import TravelEnquiry
 from apps.travel.services import record_quote
+
+DEMO_PHONE_PREFIX = "+91900000"
 
 STAFF = [
     # username, first, last, role, branch codes
@@ -108,6 +111,12 @@ class Command(BaseCommand):
         parser.add_argument("--reset", action="store_true", help="Flush the WHOLE database first (demo DB only).")
         parser.add_argument("--yes", action="store_true", help="Do not ask for confirmation with --reset.")
         parser.add_argument("--seed", type=int, default=2026, help="Random seed for repeatable data.")
+        parser.add_argument(
+            "--i-know-this-is-real-data",
+            action="store_true",
+            dest="force_real",
+            help="Allow --reset even though the database contains non-demo customers. Destroys them.",
+        )
 
     # ------------------------------------------------------------------ helpers
 
@@ -120,7 +129,7 @@ class Command(BaseCommand):
     def _phone(self):
         # Fictional numbers in one block so they are easy to recognise as demo data.
         self._n += 1
-        return f"+91900000{self._n:04d}"
+        return f"{DEMO_PHONE_PREFIX}{self._n:04d}"
 
     def _write_credentials(self, rows):
         path = Path(getattr(settings, "CRM_DEMO_CREDENTIALS_FILE", Path(settings.BASE_DIR) / ".demo-credentials"))
@@ -133,8 +142,11 @@ class Command(BaseCommand):
                 lines += ["Owner", *owner, ""]
         for username, role, password in rows:
             lines += [f"{role}", f"Username: {username}", f"Password: {password}", ""]
-        path.write_text("\n".join(lines), encoding="utf-8")
-        path.chmod(0o600)
+        # Create with 0600 from the start (never briefly readable with the default umask).
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write("\n".join(lines))
+        os.chmod(path, 0o600)
 
     # ------------------------------------------------------------------ main
 
@@ -143,6 +155,12 @@ class Command(BaseCommand):
         if not allowed:
             raise CommandError("Demo seeding is disabled here. It runs only with DEBUG or CRM_ALLOW_DEMO_SEED=true.")
         if opts["reset"]:
+            real = Customer.objects.exclude(phone__startswith=DEMO_PHONE_PREFIX).count()
+            if real and not opts["force_real"]:
+                raise CommandError(
+                    f"Refusing to reset: {real} customer(s) are not demo data (phones outside {DEMO_PHONE_PREFIX}…). "
+                    "This looks like a real database."
+                )
             business = Business.current()
             if not opts["yes"]:
                 name = business.name if business else "(no business)"
@@ -158,8 +176,11 @@ class Command(BaseCommand):
 
         random.seed(opts["seed"])
         self._n = 0
+        self._creds = []
         with transaction.atomic():
             summary = self._seed()
+        # Written only after the data committed, so the file never holds rolled-back passwords.
+        self._write_credentials(self._creds)
         self.stdout.write(self.style.SUCCESS("Demo data loaded: " + ", ".join(f"{v} {k}" for k, v in summary.items())))
         self.stdout.write("Demo logins were written to .demo-credentials (git-ignored).")
 
@@ -194,7 +215,7 @@ class Command(BaseCommand):
             user.branches.set([branches[c] for c in codes])
             staff[username] = user
             creds.append((username, "Manager" if role == "manager" else "Sales Staff", pw))
-        self._write_credentials(creds)
+        self._creds = creds
 
         showroom = enable_preset("showroom", make_default=True)
         travel = enable_preset("travel")

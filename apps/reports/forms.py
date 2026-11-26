@@ -3,7 +3,7 @@ import datetime as dt
 from django import forms
 from django.utils import timezone
 
-from apps.accounts.permissions import assignable_staff, visible_branches
+from apps.accounts.permissions import visible_branches, visible_staff
 from apps.travel.forms import DateInput
 
 MAX_RANGE_DAYS = 366
@@ -20,7 +20,9 @@ class ReportFilterForm(forms.Form):
     def __init__(self, *args, user, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["branch"].queryset = visible_branches(user).order_by("name")
-        self.fields["staff"].queryset = assignable_staff(user).order_by("first_name", "username")
+        # Includes deactivated staff so their past results can still be reported.
+        self.fields["staff"].queryset = visible_staff(user).order_by("-is_active", "first_name", "username")
+        self.fields["staff"].label_from_instance = lambda u: f"{u}{'' if u.is_active else ' (inactive)'}"
 
     def clean(self):
         cleaned = super().clean()

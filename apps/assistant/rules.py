@@ -221,49 +221,71 @@ def pending_balances(user) -> Answer:
     )
 
 
+# (key, label, function, {keyword: weight}). Nouns that identify the subject weigh more than
+# time words, so "trips this week" means departures and "overdue payments" means balances.
 QUESTIONS = [
-    ("overdue", "Which follow-ups are overdue?", overdue_followups, {"overdue", "late", "missed", "pending follow"}),
+    (
+        "overdue",
+        "Which follow-ups are overdue?",
+        overdue_followups,
+        {"overdue": 3, "late": 2, "missed": 3, "follow-up": 2, "follow-ups": 2, "followup": 2, "followups": 2},
+    ),
     (
         "stale",
         "Which leads have had no activity this week?",
         stale_enquiries,
-        {"no activity", "inactive", "stale", "untouched", "this week", "cold"},
+        {"activity": 3, "inactive": 4, "stale": 4, "untouched": 4, "cold": 3, "leads": 1, "enquiries": 1},
     ),
     (
         "next",
         "What are my next actions?",
         next_actions,
-        {"next action", "my next", "what should i", "todo", "to do", "my day", "today"},
+        {"next": 3, "actions": 3, "action": 3, "todo": 3, "to-do": 3, "my": 1, "should": 1},
     ),
-    ("unplanned", "Which open enquiries have no follow-up?", no_followup, {"no follow", "without follow", "unplanned"}),
+    (
+        "unplanned",
+        "Which open enquiries have no follow-up?",
+        no_followup,
+        {"unplanned": 4, "without": 3, "no follow-up": 5, "no followup": 5, "unscheduled": 4},
+    ),
     (
         "departures",
         "Which trips depart this week?",
         departures_this_week,
-        {"depart", "trip", "travel this week", "leaving"},
+        {"trip": 4, "trips": 4, "depart": 4, "departs": 4, "departure": 4, "departures": 4, "leaving": 3, "travel": 2},
     ),
     (
         "balances",
         "Which active bookings have a pending balance?",
         pending_balances,
-        {"pending balance", "balance", "due amount", "payment pending", "unpaid", "outstanding"},
+        {
+            "balance": 4,
+            "balances": 4,
+            "payment": 4,
+            "payments": 4,
+            "unpaid": 4,
+            "outstanding": 4,
+            "due amount": 4,
+            "pending balance": 5,
+            "bookings": 2,
+        },
     ),
 ]
 
 
 def match(text: str) -> str | None:
-    """Map free text to a question key by keyword overlap. Returns None when nothing fits."""
+    """Map free text to a question key by whole-word keyword weights. None when nothing fits."""
     t = re.sub(r"\s+", " ", (text or "").lower()).strip()
     if not t:
         return None
     best, score = None, 0
     for key, label, _fn, words in QUESTIONS:
-        s = sum(len(w) for w in words if w in t)
-        if t == label.lower().rstrip("?"):
+        s = sum(w for word, w in words.items() if re.search(rf"(?<![\w-]){re.escape(word)}(?![\w-])", t))
+        if t.rstrip("?") == label.lower().rstrip("?"):
             s += 100
         if s > score:
             best, score = key, s
-    return best
+    return best if score >= 3 else None
 
 
 def answer(user, key: str) -> Answer | None:

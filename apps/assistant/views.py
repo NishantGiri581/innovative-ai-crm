@@ -1,10 +1,12 @@
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import render
+from django.views.decorators.http import require_GET
 
 from . import rules
 
 
 @login_required
+@require_GET
 def home(request):
     """Read-only. GET only; answers are computed from permission-scoped queries."""
     key = request.GET.get("q", "")

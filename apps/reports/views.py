@@ -1,5 +1,6 @@
 from django.contrib import messages
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.utils import timezone
 
 from apps.accounts.permissions import manager_or_owner_required
@@ -16,6 +17,7 @@ from .forms import ReportFilterForm, day_bounds
 
 def _filters(request):
     form = ReportFilterForm(request.GET or None, user=request.user)
+    request.filters_invalid = form.is_bound and not form.is_valid()
     start, end = form.range()
     cd = form.cleaned_data if form.is_bound and form.is_valid() else {}
     return form, start, end, cd.get("branch"), cd.get("staff")
@@ -58,6 +60,9 @@ def _audit_export(request, kind, count, start, end, branch, staff):
 @manager_or_owner_required
 def export_enquiries(request):
     form, start, end, branch, staff = _filters(request)
+    if request.filters_invalid:
+        messages.error(request, "Fix the report filters before exporting.")
+        return redirect(f"{reverse('reports:dashboard')}?{request.GET.urlencode()}")
     lo, hi = day_bounds(start, end)
     qs = selectors._filtered(leads_for(request.user), branch=branch, staff=staff).filter(
         created_at__gte=lo, created_at__lt=hi
@@ -110,6 +115,7 @@ def export_enquiries(request):
                 travel.travel_start if travel else "",
                 travel.travellers if travel else "",
                 travel.quoted_amount if travel else "",
+                travel.quote_currency if travel and travel.quoted_amount is not None else "",
                 timezone.localtime(lead.last_activity_at).strftime("%Y-%m-%d %H:%M"),
             ]
 
@@ -119,6 +125,9 @@ def export_enquiries(request):
 @manager_or_owner_required
 def export_sales(request):
     form, start, end, branch, staff = _filters(request)
+    if request.filters_invalid:
+        messages.error(request, "Fix the report filters before exporting.")
+        return redirect(f"{reverse('reports:dashboard')}?{request.GET.urlencode()}")
     qs = selectors._filtered(deals_for(request.user), branch=branch, staff=staff).filter(
         won_on__gte=start, won_on__lte=end
     )

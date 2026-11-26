@@ -232,8 +232,10 @@ Tested by `tests/test_permission_matrix.py` (51 role×page cases), `tests/test_b
   A phone that belongs to a customer outside the uploader's scope is an error (no hidden duplicates).
 - **Confirm** runs in one transaction with the batch row locked and re-validates against current data.
   Retry-safe: a confirmed batch returns its first result; each enquiry has a deterministic creation
-  token (unique); the same file content (SHA-256) cannot be confirmed twice. The parsed rows are deleted
-  after confirmation. Audit `import.confirmed` with counts. No public form, no background sync.
+  token (unique); the same file content (SHA-256) can be confirmed only once — enforced by a partial
+  unique index, so even two batches of one file confirmed at the same moment import once. Discard is an
+  atomic conditional update. The parsed rows are deleted after confirmation or discard, and previews left
+  unreviewed for 7 days are cleared by `manage.py purge_import_previews` (run daily). Audit `import.confirmed` with counts. No public form, no background sync.
 
 ## Offline assistant (phase 6)
 

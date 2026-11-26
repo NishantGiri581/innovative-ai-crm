@@ -151,7 +151,7 @@ def test_unknown_question_and_label(client, data):
 @pytest.mark.django_db
 def test_assistant_is_read_only(client, data):
     client.force_login(data["owner"])
-    assert client.post(reverse("assistant:home"), {"q": "overdue"}).status_code in (200, 405)
+    assert client.post(reverse("assistant:home"), {"q": "overdue"}).status_code == 405
     before = (Lead.objects.count(), FollowUp.objects.count(), Payment.objects.count())
     client.get(reverse("assistant:home"), {"q": "next"})
     assert (Lead.objects.count(), FollowUp.objects.count(), Payment.objects.count()) == before
@@ -163,3 +163,31 @@ def test_each_answer_query_count_bounded(client, data, key, django_assert_max_nu
     client.force_login(data["owner"])
     with django_assert_max_num_queries(12):
         client.get(reverse("assistant:home"), {"q": key})
+
+
+@pytest.mark.parametrize(
+    "text,key",
+    [
+        ("trips this week", "departures"),
+        ("overdue payments", "balances"),
+        ("download the template", None),
+        ("which leads are stale", "stale"),
+    ],
+)
+def test_keyword_matching_prefers_subject_nouns(text, key):
+    assert rules.match(text) == key
+
+
+@pytest.mark.django_db
+def test_assistant_rejects_post(client, data):
+    client.force_login(data["owner"])
+    assert client.post(reverse("assistant:home"), {"q": "overdue"}).status_code == 405
+
+
+@pytest.mark.django_db
+def test_departures_and_unplanned_are_scoped(client, data):
+    client.force_login(data["manager_b"])
+    r = _ask(client, q="departures")
+    assert r.count == 0  # branch B's booking departs in 20 days; A's are not visible
+    r = _ask(client, q="unplanned")
+    assert all(row["label"] == "Vikram Rao" for row in r.rows)
