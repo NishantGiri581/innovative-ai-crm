@@ -785,3 +785,18 @@ locally: this exact failure mode (artifact landing inside the workspace) could n
 way. No release was published — `publish` is gated on `acceptance` succeeding and was correctly skipped.
 Nothing public was affected (`gh release list` stayed empty throughout). The `v1.0.0` tag is being deleted and
 re-pushed once the fix lands on `main`, since nothing was ever published under it.
+
+### v1.0.0 — release draft published (2026-11-26)
+
+Fix pushed, `v1.0.0` tag deleted and re-pushed on the fixed commit (`144100c`). Full `Release` workflow passed
+end to end on GitHub's own runner: `test` (1m7s) → `build` (12s) → `acceptance` (**1m43s**, full offline Docker
+install test — install, HTTPS, login, backup, restore, upgrade, failed-upgrade rollback) → `publish` (11s,
+draft GitHub Release created). A draft release now exists at
+https://github.com/NishantGiri581/innovative-ai-crm/releases with `innovative-ai-crm-1.0.0.tar.gz` + `SHA256SUMS`,
+not yet published (draft, as designed — a person reviews and publishes it by hand).
+
+**This closes out the project's planned work: all 10 phases implemented, reviewed, and now released as a draft
+v1.0.0 on GitHub, with CI green throughout.** Open items (not blockers) carried forward: the 1,000-user load
+target needs a real reference server; one human legal skim of `THIRD_PARTY_NOTICES.md`'s three link-sourced
+native-library entries before the owner publishes the draft (release checklist item 6); no dependency
+vulnerability scan / SBOM / signed checksums / tag protection yet (`docs/release.md`, recorded as recommendations).
