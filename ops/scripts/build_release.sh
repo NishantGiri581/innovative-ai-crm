@@ -7,6 +7,9 @@
 #   innovative-ai-crm-<ver>.tar.gz   app code + locked requirements + Linux wheels + notices + notes
 #   SHA256SUMS
 #
+# CRM_BUNDLE_ARCH=aarch64 builds ARM64 wheels instead — for local load tests on Apple Silicon ONLY; the
+# supported customer server is x86_64 (docs/installation.md).
+#
 # Needs internet once (to download wheels). The bundle itself installs without internet;
 # that offline install is verified separately on the target OS (see docs/release.md).
 set -euo pipefail
@@ -25,6 +28,8 @@ if [[ -n "$(git status --porcelain)" ]]; then
   exit 1
 fi
 
+ARCH="${CRM_BUNDLE_ARCH:-x86_64}"
+[[ "$ARCH" == x86_64 || "$ARCH" == aarch64 ]] || { echo "CRM_BUNDLE_ARCH must be x86_64 or aarch64" >&2; exit 1; }
 NAME="innovative-ai-crm-$VERSION"
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
@@ -42,7 +47,7 @@ uv export --frozen --no-dev --format requirements-txt --no-emit-project -o "$STA
 uvx --quiet --python 3.12 --from pip pip download --quiet --no-deps --require-hashes \
   -r "$STAGE/$NAME/requirements.txt" \
   --only-binary=:all: --implementation cp --python-version 3.12 \
-  --platform manylinux_2_17_x86_64 --platform manylinux2014_x86_64 --platform any \
+  --platform "manylinux_2_17_$ARCH" --platform "manylinux2014_$ARCH" --platform any \
   -d "$STAGE/$NAME/wheels"
 
 # 3. Notices and release notes.
@@ -51,7 +56,7 @@ PREV_TAG="$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || true)"
 {
   echo "# Innovative Ai CRM $VERSION"
   echo
-  echo "Commit: $(git rev-parse --short HEAD)  ·  Built: $(date -u +%Y-%m-%dT%H:%MZ)"
+  echo "Commit: $(git rev-parse --short HEAD)  ·  Built: $(date -u +%Y-%m-%dT%H:%MZ)  ·  Wheels: linux $ARCH"
   echo
   echo "## Changes${PREV_TAG:+ since $PREV_TAG}"
   git log --no-merges --format='- %s' ${PREV_TAG:+"$PREV_TAG"..}HEAD

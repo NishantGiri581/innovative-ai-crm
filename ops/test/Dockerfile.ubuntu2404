@@ -1,6 +1,8 @@
 # Target OS for the offline-install acceptance test: Ubuntu 24.04 LTS (amd64) with ONLY the documented
 # OS prerequisites from docs/installation.md. The CRM itself is installed later with --network none.
-FROM --platform=linux/amd64 ubuntu:24.04
+# TARGET_PLATFORM=linux/arm64 is used only by loadtests/ on Apple Silicon (native speed, no emulation).
+ARG TARGET_PLATFORM=linux/amd64
+FROM --platform=$TARGET_PLATFORM ubuntu:24.04
 ENV DEBIAN_FRONTEND=noninteractive TZ=Asia/Kolkata
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \

@@ -537,6 +537,29 @@ at the time of this entry.
 - `restore.sh`: postgres could not read the dump inside root's 0700 work dir; the dump is now streamed to
   `pg_restore` by root (and is no longer chmod 0644).
 
+### Phase 7 boundary review fixes (2026-11-26)
+
+crm-reviewer: 3 blockers, 7 important, nits. Fixed:
+- B1 every upgrade rolled back: direct-mode smoke check asked Gunicorn for `/static/` (404). Now checks the
+  active static folder on disk and that a non-app user can read it (confirmed by Docker run 4 before the fix).
+- B2 restore could not read the dump (fixed earlier, streamed via stdin).
+- B3 Caddy's user could not read static files under `/var/lib/innovative-crm` (0750): static now in
+  `/var/lib/innovative-crm-static/<version>` (0755) with a `current` symlink; prod `STATIC_ROOT` =
+  `DJANGO_STATIC_BASE/<release folder>`.
+- I1 backup now taken after the CRM stops; I2 rollback switches static with the code (no manifest mismatch);
+  I3 rollback also on INT/TERM/HUP, docs say run in tmux; I4 `flock` serialises backup/restore/upgrade, live
+  restore stops timer jobs, terminates other DB sessions, puts the previous DB back on any failure; I5 owner
+  password via stdin; I6 install re-runnable until an `installed` marker is written, leftover release folders
+  replaced; I7 Docker test assertions can now fail (+ static readability, downgrade, static rollback checks).
+- Nits: atomic symlink switch (`mv -T`), rollback restores previous units, downgrades refused, newer-release
+  backups refused for live restore, safety backup mandatory (rollback passes `--no-safety-backup`), backups
+  written as `.part`, `--init` needs a folder, host-name validation, existing Caddyfile saved, systemd
+  hardening incl. `IPAddressDeny=any`/`IPAddressAllow=localhost`, no Gunicorn access log (personal data),
+  `grep`→exact `awk` match for SHA256SUMS, docs (crm.env recovery, backup checks, release.md), libpq/OpenSSL
+  in third-party notices.
+- Deferred: Caddy admin API on a Unix socket; unit hardening is checked only with `systemd-analyze verify`
+  (container has no systemd), so it needs one start on a real Ubuntu 24.04 server.
+
 ### Test results
 
 - `pytest`: **442 passed** locally.

@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Runs INSIDE the Ubuntu 24.04 load-test container (internal Docker network, no internet).
+# Installs the bundle from /bundle exactly as on a customer server, then fills it with load data.
+# Env: CRM_LOAD_PASSWORD, LOAD_CUSTOMERS, LOAD_BRANCHES, LOAD_SALES.
+set -euo pipefail
+echo "127.0.0.1 $(hostname)" >> /etc/hosts
+BUNDLE=$(ls /bundle/innovative-ai-crm-*.tar.gz)
+VERSION=$(basename "$BUNDLE" .tar.gz | sed 's/innovative-ai-crm-//')
+mkdir -p /tmp/unpack && tar -xzf "$BUNDLE" -C /tmp/unpack
+bash "/tmp/unpack/innovative-ai-crm-$VERSION/ops/scripts/install.sh" "$BUNDLE" --hostname crm.load.lan >/tmp/install.log 2>&1 \
+  || { tail -30 /tmp/install.log; exit 1; }
+echo "Installed $VERSION"
+# A dedicated test install: allow the load-data generator (never set this on a customer server).
+echo "CRM_ALLOW_DEMO_SEED=true" >> /etc/innovative-crm/crm.env
+# manage.sh runs commands with a clean environment, so the password goes in on stdin.
+printf '%s\n' "$CRM_LOAD_PASSWORD" | /opt/innovative-crm/current/ops/scripts/manage.sh generate_load_data --password-stdin \
+  --customers "${LOAD_CUSTOMERS:-50000}" --branches "${LOAD_BRANCHES:-10}" --sales "${LOAD_SALES:-100}"
+# shellcheck disable=SC1091
+source /opt/innovative-crm/current/ops/scripts/lib.sh
+svc restart innovative-crm
+wait_healthy 60
+echo "Server ready: $(nproc) CPUs, $(free -m | awk '/Mem:/{print $2}') MB RAM, workers=$(sed -n 's/^GUNICORN_WORKERS=//p' /etc/innovative-crm/crm.env), PostgreSQL $(pg_version) (default config)"
