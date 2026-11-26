@@ -30,6 +30,9 @@ const writeFailures = new Counter('crm_write_failures');
 export const options = {
   // The local test server uses Caddy's own CA (tls internal), which this container does not trust.
   insecureSkipTLSVerify: true,
+  // Keep each VU's session cookie across iterations (k6 clears cookies per iteration by default): a staff
+  // member logs in once and keeps working, like a browser.
+  noCookiesReset: true,
   scenarios: {
     staff: {
       executor: 'ramping-vus',
