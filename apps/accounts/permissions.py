@@ -124,3 +124,18 @@ def assignable_staff(user, branch: Branch | None = None) -> QuerySet:
     if is_sales(user):
         qs = qs.filter(pk=user.pk)
     return qs.distinct()
+
+
+def record_scope_q(user, prefix: str = "", *, branch_field: str = "branch", assignee_field: str = "assigned_to") -> Q:
+    """The same rule as ``scope_records`` expressed as a ``Q`` on a related path (e.g.
+    ``prefix="deal__lead__"``), so a query can be scoped by joins instead of an ``IN`` subquery.
+    Owner: no restriction. Manager: assigned branches. Sales: assigned to them. Others: nothing.
+    """
+    role = _role(user)
+    if role == "owner":
+        return Q()
+    if role == "manager":
+        return Q(**{f"{prefix}{branch_field}__in": Branch.objects.filter(staff=user).values("pk")})
+    if role == "sales":
+        return Q(**{f"{prefix}{assignee_field}": user})
+    return Q(pk__in=[])

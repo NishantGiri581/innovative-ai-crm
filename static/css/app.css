@@ -257,3 +257,17 @@ input.narrow { width: 80px; }
 .badge-booking-confirmed { background: var(--success-bg); color: var(--success); }
 .badge-booking-completed { background: var(--brand-primary-light); color: var(--brand-primary-dark); }
 .badge-booking-cancelled { background: var(--danger-bg); color: var(--danger); }
+
+/* ---------- Phase 6: reports ---------- */
+.bar-row { display: grid; grid-template-columns: 160px 1fr 40px; gap: .5rem; align-items: center; margin: .35rem 0; font-size: .9rem; }
+.bar { display: block; height: 12px; background: #eef2f7; border-radius: 6px; overflow: hidden; }
+.bar > span { display: block; height: 100%; width: var(--w); background: var(--brand-primary); border-radius: 6px; }
+.bar-count { text-align: right; font-weight: 600; }
+tr.row-error td { background: #fff5f5; }
+tr.row-flag td { background: #fffbeb; }
+.err { color: var(--danger); font-weight: 600; font-size: .88rem; }
+.flag { color: var(--warning); font-size: .88rem; }
+.ok { color: var(--success); font-weight: 600; }
+.chips { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
+.chip { padding: .45rem .9rem; border-radius: 999px; background: #fff; border: 1px solid #b9cde0; text-decoration: none; font-size: .9rem; }
+.chip:hover, .chip-active { background: var(--brand-primary); color: #fff; border-color: var(--brand-primary); }

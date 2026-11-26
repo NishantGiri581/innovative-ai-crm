@@ -27,6 +27,12 @@
       {% if user.role != 'sales' %}
       <a href="{% url 'customers:duplicates' %}" {% if url_name == 'customers:duplicates' %}aria-current="page"{% endif %}>Duplicate review</a>
       {% endif %}
+      <a href="{% url 'assistant:home' %}" {% if url_name|slice:':10' == 'assistant:' %}aria-current="page"{% endif %}>Assistant</a>
+      {% if user.role != 'sales' %}
+      <div class="nav-section">Reports</div>
+      <a href="{% url 'reports:dashboard' %}" {% if url_name|slice:':8' == 'reports:' %}aria-current="page"{% endif %}>Business dashboard</a>
+      <a href="{% url 'imports:upload' %}" {% if url_name|slice:':8' == 'imports:' %}aria-current="page"{% endif %}>Import CSV</a>
+      {% endif %}
       <div class="nav-section">Team</div>
       {% if user.role != 'sales' %}
       <a href="{% url 'staff:list' %}" {% if url_name|slice:':6' == 'staff:' %}aria-current="page"{% endif %}>Staff</a>

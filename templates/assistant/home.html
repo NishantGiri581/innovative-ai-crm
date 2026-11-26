@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Assistant{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>CRM Assistant</h1>
+  <p><span class="badge">Rule-based · offline</span> Answers come from fixed rules over your CRM data — no AI model, no internet. It only reads; it never changes anything.</p></div></div>
+<form class="card filters" method="get" role="search">
+  <div class="field grow"><label for="ask">Ask a question</label>
+    <input id="ask" type="search" name="ask" value="{{ text }}" placeholder="e.g. Which follow-ups are overdue?"></div>
+  <button class="btn btn-primary" type="submit">Ask</button>
+</form>
+<div class="chips" aria-label="Supported questions">
+  {% for k, label in questions %}<a class="chip {% if k == key %}chip-active{% endif %}" href="?q={{ k }}">{{ label }}</a>{% endfor %}
+</div>
+{% if not_understood %}
+<div class="card notice warn" role="status"><p>Sorry, I can only answer the questions listed above. Choose one of them.</p></div>
+{% endif %}
+{% if result %}
+<section class="card table-wrap" aria-labelledby="answer">
+  <div class="card-head"><h2 id="answer">{{ result.title }}: {{ result.count }}</h2></div>
+  <p class="muted small">How this was worked out: {{ result.rule }}{% if result.count > result.rows|length %} Showing the first {{ result.rows|length }}.{% endif %}</p>
+  <table class="data"><tbody>
+  {% for r in result.rows %}<tr><td><a href="{{ r.url }}">{{ r.label }}</a></td><td>{{ r.detail }}</td><td class="nowrap">{{ r.when }}</td><td class="muted">{{ r.who }}</td></tr>
+  {% empty %}<tr><td class="empty">{{ result.empty }}</td></tr>{% endfor %}
+  </tbody></table>
+</section>
+{% endif %}
+{% endblock %}

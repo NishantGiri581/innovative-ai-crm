@@ -1,0 +1,8 @@
+{% load sales_tags %}
+<table class="data">
+  <thead><tr><th scope="col">Name</th><th scope="col">New</th><th scope="col">Won</th><th scope="col">Lost</th><th scope="col">Win rate</th><th scope="col">Sales value</th></tr></thead>
+  <tbody>
+  {% for r in rows %}<tr><td>{{ r.name }}</td><td>{{ r.created }}</td><td>{{ r.won }}</td><td>{{ r.lost }}</td><td>{% if r.win_rate is not None %}{{ r.win_rate }}%{% else %}—{% endif %}</td><td class="nowrap">{% if r.value %}{{ r.value|money }}{% else %}—{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="6" class="empty">No data in this range.</td></tr>{% endfor %}
+  </tbody>
+</table>

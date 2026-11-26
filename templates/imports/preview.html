@@ -1,0 +1,41 @@
+{% extends "base.html" %}{% load customers_tags %}
+{% block title %}Import preview{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Import: {{ batch.file_name }}</h1>
+  <p>{{ batch.pipeline.name }} · {{ batch.get_status_display }} · uploaded {{ batch.created_at|date:"d M Y H:i" }}</p></div></div>
+
+{% if batch.status == 'confirmed' %}
+<div class="card notice">
+  <h2>Imported</h2>
+  <p>{{ batch.result.enquiries_created }} enquiries created · {{ batch.result.customers_created }} new customers · {{ batch.result.attached_to_existing }} added to existing customers · {{ batch.result.followups }} follow-ups · {{ batch.result.skipped }} rows skipped.</p>
+  <a class="btn btn-primary" href="{% url 'leads:list' %}?source=csv_import">View enquiries</a>
+</div>
+{% elif batch.status == 'discarded' %}
+<div class="card notice"><p>This import was discarded.</p></div>
+{% else %}
+  {% if previous %}<div class="card notice warn" role="alert"><p><strong>This exact file was already imported</strong> on {{ previous.confirmed_at|date:"d M Y H:i" }}. Confirming again is blocked to avoid duplicates.</p></div>{% endif %}
+  {% if batch.result.unknown_columns %}<div class="card notice warn"><p>Ignored unknown columns: {{ batch.result.unknown_columns|join:", " }}</p></div>{% endif %}
+  <div class="card">
+    <p><strong>{{ batch.valid_rows }}</strong> of {{ batch.total_rows }} rows are ready. Rows with errors are skipped. Check the flagged rows before importing.</p>
+    <div class="actions">
+      <form method="post" action="{% url 'imports:confirm' batch.pk %}">{% csrf_token %}<button class="btn btn-primary" type="submit" {% if not batch.valid_rows or previous %}disabled{% endif %}>Import {{ batch.valid_rows }} rows</button></form>
+      <form method="post" action="{% url 'imports:discard' batch.pk %}">{% csrf_token %}<button class="btn btn-secondary" type="submit">Discard</button></form>
+    </div>
+  </div>
+  <div class="card table-wrap">
+    <table class="data">
+      <thead><tr><th scope="col">Row</th><th scope="col">Name</th><th scope="col">Phone</th><th scope="col">Branch</th><th scope="col">Looking for</th>{% if batch.pipeline.is_travel %}<th scope="col">Trip</th>{% endif %}<th scope="col">Check</th></tr></thead>
+      <tbody>
+      {% for r in batch.rows %}
+        <tr class="{% if r.errors %}row-error{% elif r.flags %}row-flag{% endif %}">
+          <td>{{ r.line }}</td><td>{{ r.name }}</td><td class="nowrap">{% if r.phone_n %}{{ r.phone_n|phone }}{% else %}{{ r.phone }}{% endif %}</td>
+          <td>{{ r.branch_code|default:r.branch }}</td><td>{{ r.looking_for }}</td>
+          {% if batch.pipeline.is_travel %}<td>{% if r.travel %}{{ r.travel.destination }} · {{ r.travel.travellers }} pax{% endif %}</td>{% endif %}
+          <td>{% for e in r.errors %}<div class="err">✕ {{ e }}</div>{% endfor %}{% for f in r.flags %}<div class="flag">⚑ {{ f }}</div>{% endfor %}{% if not r.errors and not r.flags %}<span class="ok">✓ ready</span>{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endif %}
+{% endblock %}

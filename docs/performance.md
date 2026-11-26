@@ -71,6 +71,26 @@ aggregate (4 buckets):
 The owner count is dominated by genuinely overdue rows (~20 days of backlog in the synthetic data).
 Query counts bounded by tests: dashboard and follow-up list ≤ 15 queries.
 
+### 2026-11-26 — Phase 6: dashboard, travel views, assistant
+
+50,000 travel enquiries (10,000 won with deal + booking + payment), same laptop, rolled back.
+Wall time per call (warm):
+
+| Call | Owner | Manager (1/10 branches) | Sales (1/100) |
+|---|---|---|---|
+| Dashboard summary | 58–96 ms | 27–31 ms | 10–14 ms |
+| By-staff table | 39 ms | 28 ms | 4 ms |
+| Travel views (10 queries) | **632 → 457 ms** | **1,299 → 168 ms** | 30 → 36 ms |
+| Assistant: pending balances | 61–65 ms | 47–49 ms | 6–22 ms |
+| Assistant: departures this week | 5 ms | 10 ms | 9 ms |
+
+Cause of the slow travel views: the pending-balance list scoped deals through a *nested* subquery
+(bookings → deals → enquiry scope), so PostgreSQL re-evaluated the balance subquery per row (1.17 s
+for one query). Fix: scope by join conditions on the enquiry (`record_scope_q`, same rule as
+`scope_records`) and aggregate counts/totals together. Remaining owner time is dominated by the
+"new this week" / "quotes" lists, inflated here because every synthetic enquiry was created "now";
+real data has far fewer rows in a 7-day window. To be re-measured with representative data in phase 8.
+
 ## Load testing
 
 Not started. Planned for phase 8 with k6 at 50 / 100 / 250 / 500 / 1,000 virtual users on an

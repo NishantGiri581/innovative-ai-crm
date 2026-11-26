@@ -1,6 +1,6 @@
 # Architecture — Innovative Ai CRM
 
-Status: Phase 5 (close won/lost, deals, payments, travel bookings). This document grows with each phase.
+Status: Phase 6 (business dashboard, travel views, CSV import/export, offline assistant). This document grows with each phase.
 
 ## Deployment model
 
@@ -36,6 +36,9 @@ apps/customers     Customer, phone normalization, scoped selectors, services (cr
 apps/leads         Pipeline + Stage (industry presets), Lead (enquiry), Activity timeline, owner pipeline settings
 apps/followups     FollowUp (one pending per enquiry), overdue/today/upcoming buckets, contact logging
 apps/travel        TravelEnquiry (1:1 with a travel lead), quotes, TravelBooking (1:1 with a deal), booking lifecycle
+apps/reports       Owner/manager dashboard (filters, conversion, sales, travel views), CSV exports
+apps/imports       CSV enquiry import: ImportBatch preview → confirm once
+apps/assistant     Rule-based offline assistant (read-only, permission-scoped questions)
 apps/sales         Deal (1:1 with a won lead), Payment entries, close won/lost, reopen, Indian money format
 templates/         base layout, partials, per-feature pages
 static/            local CSS and favicon only
@@ -69,6 +72,9 @@ All rules live in `apps/accounts/permissions.py`. Views never filter by role by 
 | Reopen a lost enquiry | yes | own branches | – (404) |
 | Record a payment | all | own branches | own enquiries |
 | Void a payment entry, cancel a booking or sale, correct a sale amount | yes | own branches | – (404) |
+| Business dashboard, CSV export | all | own branches | – (403) |
+| CSV import (preview + confirm own uploads) | yes | own branches/staff only | – (403) |
+| Offline assistant | all | own branches | own enquiries |
 | Edit a closed (won/lost) enquiry | yes (won: money/trip fields locked) | own branches (same) | – |
 | Audit history | all | – (403) | – (403) |
 
@@ -196,6 +202,48 @@ Tested by `tests/test_permission_matrix.py` (51 role×page cases), `tests/test_b
   then the deal, then the booking/payment row, so concurrent actions queue instead of deadlocking
   (tested with two real connections: payment vs booking cancel, and two payments exceeding pending).
 - Money: `DecimalField(12, 2)` everywhere; displayed with Indian grouping (₹12,34,567.00).
+
+## Business dashboard and exports (phase 6)
+
+- `/reports/` (owner, manager — managers see only their branches). Filters: date range (default
+  this month, at most 366 days), branch, staff; filters only narrow the user's scope.
+- Numbers: new enquiries (created in range), won / lost (closed in range), **win rate = won ÷
+  (won + lost)**, open now, sales value (active deals with a sale date in range — cancelled sales
+  excluded), payments received in range, pending on all active sales, follow-ups overdue/today;
+  tables by branch, staff and source; open enquiries by stage per pipeline.
+- **Tour & Travel views** (when the preset is on): new enquiries (7 days), quotes awaiting
+  response, confirmed bookings and value, upcoming departures (30 days), pending balances on active
+  bookings, travel follow-ups. Trip dates come from the booking.
+- **CSV exports** of enquiries and sales, built from the same scoped querysets and filters, streamed,
+  capped at 50,000 rows, `Cache-Control: no-store`, audited (`export.enquiries` / `export.sales` with
+  row count and filters). Every cell starting with `= + - @ TAB CR` is prefixed with `'` so
+  spreadsheets never execute it (phone numbers therefore appear as `'+91…`).
+
+## CSV import (phase 6)
+
+- Owners/managers upload a UTF-8 CSV (≤ 1 MB, ≤ 2,000 rows) into a chosen pipeline. Columns: name, phone
+  (required), alt_phone, email, city, source, looking_for, branch (code), assigned_to (username),
+  next_followup, notes, and for travel: destination, departure_city, travel_start, travel_end,
+  travellers, budget. Template download on the page.
+- **Preview** (nothing saved): each row is validated with the same rules as the forms (phone
+  normalisation, branch/staff within the uploader's scope, travel form validation, dates/amounts) and
+  shows ✕ errors (row skipped) and ⚑ flags for review: existing customer in scope (the enquiry is added
+  to that record), open enquiry already in this pipeline, same phone earlier in the file, unknown source.
+  A phone that belongs to a customer outside the uploader's scope is an error (no hidden duplicates).
+- **Confirm** runs in one transaction with the batch row locked and re-validates against current data.
+  Retry-safe: a confirmed batch returns its first result; each enquiry has a deterministic creation
+  token (unique); the same file content (SHA-256) cannot be confirmed twice. The parsed rows are deleted
+  after confirmation. Audit `import.confirmed` with counts. No public form, no background sync.
+
+## Offline assistant (phase 6)
+
+- `/assistant/` — labelled "Rule-based · offline": no language model, no network, GET-only, read-only.
+- Questions: overdue follow-ups; enquiries with no activity this week (7 days); my next actions (my
+  overdue/today follow-ups, then my open enquiries with no follow-up); open enquiries without a
+  follow-up; **trips departing this week**; **active bookings with a pending balance**. Free text is
+  matched by keywords; unknown questions get a clear "I can only answer…" message.
+- Every answer shows the count, the rule used, and links to the records, built from the same
+  permission-scoped queries as the rest of the CRM.
 
 ## Tour & Travel preset
 

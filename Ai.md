@@ -441,3 +441,44 @@ User asked for sample data to explore the CRM, then to start the next phase.
   owner login unchanged. Dashboard now shows 5 overdue, 5 due today, 1 done today, 17 open enquiries.
 - Tests: +4 (`test_seed_demo.py`): data consistency, refuses on existing customers, disabled outside demo env,
   `--reset` repeatable. Suite: **361 passed**.
+
+---
+
+## Phase 6 — Business dashboard, travel views, CSV import/export, offline assistant
+
+**Date:** 2026-11-26
+**Status:** Implemented and tested locally; review pending at the time of this entry.
+
+### Approvals
+
+User (2026-11-26): "sample demo data daal do … and phase start karo". No new packages, services or network.
+
+### Completed
+
+- `apps/reports`: owner/manager dashboard with bounded date range, branch and staff filters; new/won/lost, win rate,
+  open, sales value (cancelled excluded), received, pending; tables by branch/staff/source; stage funnels; Tour & Travel
+  views (new, quotes awaiting response, confirmed bookings, upcoming departures, pending balances, follow-ups).
+  CSV exports (enquiries, sales): scoped, streamed, 50k cap, formula escaping, audited.
+- `apps/imports`: CSV preview with row-level errors and duplicate flags, confirm once (batch lock, deterministic tokens,
+  same-file block), travel rows validated with the travel form, rows deleted after import, audit.
+- `apps/assistant`: rule-based offline assistant with six questions incl. "Which trips depart this week?" and
+  "Which active bookings have a pending balance?", keyword matching, rule shown with each answer.
+- `with_balance` rewritten with a correlated subquery so pending can be filtered and summed;
+  `record_scope_q` (join-based form of `scope_records`) for heavy report queries.
+- Sidebar: Assistant (all), Reports + Import CSV (owner/manager).
+
+### Migrations
+
+`imports.0001_initial`.
+
+### Test results
+
+- `pytest`: **409 passed** (+48): owner dashboard shows **₹35,000 pending** for the Goa booking, scope/filters for
+  managers, sales 403, cancelled excluded, range validation, query bounds; export scope + formula escaping + audit;
+  import validation (9 kinds of row problems), confirm + retry + same-file block, **two-connection concurrent confirm
+  imports once**, bad files/encoding/size, permissions; assistant scoping, both travel questions, keyword matching,
+  read-only, query bounds. Live smoke on seeded demo data: dashboard, exports, assistant, import pages → 200.
+
+### Benchmark
+
+See `docs/performance.md` (phase 6): manager travel views 1,299 → 168 ms after fixing a nested-subquery plan.

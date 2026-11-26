@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Import enquiries{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Import enquiries from CSV</h1>
+  <p>For enquiries received in batches (website, WhatsApp lists, events). You will see a preview before anything is saved.</p></div>
+  <a class="btn btn-secondary" href="{% url 'imports:template' %}">Download template</a></div>
+<div class="card form">
+  <form method="post" enctype="multipart/form-data" novalidate>
+    {% csrf_token %}
+    {% include "partials/form_fields.html" %}
+    <button class="btn btn-primary" type="submit">Upload and preview</button>
+  </form>
+  <p class="muted small stack-top">Columns: {{ columns|join:", " }}. Required: name, phone. Branch = branch code (e.g. main); assigned_to = staff username; dates as YYYY-MM-DD.</p>
+</div>
+{% if recent %}
+<div class="card table-wrap"><h2>Your recent imports</h2>
+  <table class="data"><thead><tr><th scope="col">File</th><th scope="col">Rows</th><th scope="col">Status</th><th scope="col">Uploaded</th></tr></thead><tbody>
+  {% for b in recent %}<tr><td><a href="{% url 'imports:preview' b.pk %}">{{ b.file_name }}</a></td><td>{{ b.valid_rows }} / {{ b.total_rows }}</td><td>{{ b.get_status_display }}</td><td class="muted">{{ b.created_at|date:"d M Y H:i" }}</td></tr>{% endfor %}
+  </tbody></table></div>
+{% endif %}
+{% endblock %}
