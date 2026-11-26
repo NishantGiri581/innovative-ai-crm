@@ -73,10 +73,12 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0 (pinned 2026-11-26)
         with:
           name: innovative-ai-crm-${{ needs.build.outputs.version }}
-          path: release-bundle
+          # Outside the checked-out repo: downloading into the workspace would make run_docker_test.sh's
+          # "working tree is clean" check see an untracked folder and refuse to run.
+          path: ${{ runner.temp }}/release-bundle
       - name: Offline install acceptance test (of the release bundle)
         env:
-          CRM_BUNDLE_A: ${{ github.workspace }}/release-bundle
+          CRM_BUNDLE_A: ${{ runner.temp }}/release-bundle
         run: ops/test/run_docker_test.sh
 
   publish:

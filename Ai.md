@@ -759,3 +759,29 @@ a release. Open items before a real release/1.0, carried from earlier phases:
 - Three native-library licences inside `psycopg-binary` (MIT Kerberos, com_err, Cyrus SASL) should get one
   human legal skim per release even though their full texts are now vendored (`docs/release.md` checklist item 6).
 - systemd unit hardening (phase 7) has only been checked with `systemd-analyze verify`, not a real systemd start.
+
+---
+
+## v1.0.0 release attempt (2026-11-26) — bug found on the real GitHub runner
+
+User asked to tag and push a release. `pyproject.toml`/`uv.lock` bumped to 1.0.0, committed, pushed; CI green;
+tagged `v1.0.0` and pushed the tag. The `Release` workflow's `test` and `build` jobs passed, but `acceptance`
+failed in 10 seconds — before Docker even started.
+
+**Cause:** `release.yml`'s `acceptance` job downloaded the `build` job's artifact to `path: release-bundle`,
+which `actions/download-artifact` resolves **inside the checked-out repo** (the job's working directory).
+`ops/test/run_docker_test.sh`'s very first check, `[[ -z "$(git status --porcelain)" ]]` ("Commit first —
+bundles are built from HEAD"), then saw that new untracked folder and refused to run. Reproduced locally in one
+command (`mkdir release-bundle && git status --porcelain` → `?? release-bundle/`). Never seen in local testing of
+`CRM_BUNDLE_A` because the local tests always pointed it at a scratch directory outside the repo.
+
+**Fix:** download to `${{ runner.temp }}/release-bundle`, outside the git workspace, in both the
+`download-artifact` step and the `CRM_BUNDLE_A` env var. No app code involved; `run_docker_test.sh`'s clean-tree
+check is correct to keep unconditional (it also guards the `b`/`c` test bundles, which are always built from a
+fresh clone of the repo's HEAD regardless of `CRM_BUNDLE_A`).
+
+Confirms the value of having `acceptance` actually test the artifact end-to-end on GitHub's own runner, not just
+locally: this exact failure mode (artifact landing inside the workspace) could not have been caught any other
+way. No release was published — `publish` is gated on `acceptance` succeeding and was correctly skipped.
+Nothing public was affected (`gh release list` stayed empty throughout). The `v1.0.0` tag is being deleted and
+re-pushed once the fix lands on `main`, since nothing was ever published under it.
