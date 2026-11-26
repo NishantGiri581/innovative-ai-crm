@@ -29,12 +29,12 @@ ops/scripts/build_release.sh 0.3.0     # needs a clean working tree and matching
 - `wheels/` — Linux x86_64 / CPython 3.12 wheels for every runtime dependency (offline install)
 - `THIRD_PARTY_NOTICES.md`, `RELEASE_NOTES.md`
 
-Offline installation on Ubuntu 24.04 (`pip install --no-index --find-links wheels -r requirements.txt`)
-is **not yet verified** on the target OS; it is an acceptance check of phase 7/9 and must pass before
-offline install support is claimed.
+Offline installation on Ubuntu 24.04 is exercised by `ops/test/run_docker_test.sh` (container with no
+network; see `docs/installation.md` §8). `SHA256SUMS` proves a bundle is intact, not who built it: hand
+bundles over only through a trusted channel.
 
 ## Deploying to a customer (manual, per customer, approved each time)
 
-Documented fully in phase 7 (`docs/installation.md`). Outline: verify `SHA256SUMS` → take a database
+See `docs/installation.md` §6. Outline: verify `SHA256SUMS` → take a database
 backup → install the new bundle beside the old one → `migrate` → restart services → smoke check →
 roll back with the documented recovery procedure if anything fails.

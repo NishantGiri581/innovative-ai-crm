@@ -27,12 +27,21 @@ CRM_OWNER_PASSWORD='Install-test-2026!' /opt/innovative-crm/current/ops/scripts/
   setup_business --business "Docker Test Travels" --owner owner --vertical travel
 for i in $(seq 1 30); do [[ -f "$CA" ]] && break; sleep 1; done
 [[ -f "$CA" ]] || fail "Caddy local CA root not created"
-https -o /dev/null "https://$HOST/healthz" && echo "ok  https://$HOST/healthz via Caddy (tls internal)"
+https -o /dev/null "https://$HOST/healthz" || fail "healthz via Caddy"
+echo "ok  https://$HOST/healthz via Caddy (tls internal)"
 CRM_CA_CERT=$CA /opt/innovative-crm/current/ops/scripts/smoke_check.sh "https://$HOST" >/dev/null \
   || { CRM_CA_CERT=$CA bash -x /opt/innovative-crm/current/ops/scripts/smoke_check.sh "https://$HOST"; fail smoke; }
 echo "ok  smoke check over HTTPS"
-https -I "https://$HOST/accounts/login/" | grep -qi '^strict-transport-security' && fail "HSTS should be off by default"
-https -I "https://$HOST/accounts/login/" | grep -qi '^x-frame-options: DENY' && echo "ok  security headers"
+HEADERS=$(https -I "https://$HOST/accounts/login/")
+if grep -qi '^strict-transport-security' <<<"$HEADERS"; then fail "HSTS should be off by default"; fi
+grep -qi '^x-frame-options: DENY' <<<"$HEADERS" || fail "security headers"
+echo "ok  security headers"
+# Caddy runs as its own unprivileged user on a real server: static files must not need the crm group.
+sudo -u nobody cat /var/lib/innovative-crm-static/current/css/app.css >/dev/null || fail "static not world-readable"
+if sudo -u nobody ls /var/lib/innovative-crm >/dev/null 2>&1; then fail "app data folder readable by others"; fi
+echo "ok  static files readable by other users; app data folder is not"
+# The owner password was passed on stdin, never on a command line.
+if grep -rqs 'Install-test-2026' /var/log/auth.log /var/log/sudo* 2>/dev/null; then fail "password in sudo log"; fi
 
 step "3. Login works end to end (session cookie Secure, CSRF)"
 JAR=/tmp/jar; rm -f $JAR
@@ -43,7 +52,8 @@ CODE=$(curl -s --resolve "$HOST:443:127.0.0.1" --cacert "$CA" -b $JAR -c $JAR -o
   --data-urlencode username=owner --data-urlencode 'password=Install-test-2026!' "https://$HOST/accounts/login/")
 [[ "$CODE" == 302 ]] || fail "login returned $CODE"
 grep -q $'#HttpOnly_'"$HOST"$'.*TRUE.*sessionid' $JAR || grep -q "sessionid" $JAR || fail "no session cookie"
-https -b $JAR -o /dev/null "https://$HOST/reports/" && echo "ok  owner login + business dashboard over HTTPS"
+https -b $JAR -o /dev/null "https://$HOST/reports/" || fail "dashboard after login"
+echo "ok  owner login + business dashboard over HTTPS"
 
 step "4. Network exposure: Gunicorn and PostgreSQL listen on localhost only"
 ss -ltn | awk 'NR>1{print $4}' | sort -u
@@ -52,7 +62,8 @@ echo "ok  8001 and 5432 bound to loopback only"
 
 step "5. Demo seeding is refused on a production install"
 if /opt/innovative-crm/current/ops/scripts/manage.sh seed_demo >/tmp/seed.out 2>&1; then fail "seed_demo ran in prod"; fi
-grep -q "disabled" /tmp/seed.out && echo "ok  seed_demo refused"
+grep -q "disabled" /tmp/seed.out || fail "seed_demo refusal message"
+echo "ok  seed_demo refused"
 
 step "6. Add business data, then encrypted backup"
 /opt/innovative-crm/current/ops/scripts/manage.sh shell -c "
@@ -77,13 +88,20 @@ psql_crm "DELETE FROM customers_customer WHERE name='Backup Test Customer'"
 [[ "$(psql_crm "SELECT count(*) FROM customers_customer")" == 0 ]] || fail "delete"
 /opt/innovative-crm/current/ops/scripts/restore.sh "$BK" --into-live | tail -1
 [[ "$(psql_crm "SELECT count(*) FROM customers_customer WHERE name='Backup Test Customer'")" == 1 ]] || fail "live restore"
-https -o /dev/null "https://$HOST/healthz" && echo "ok  data back and CRM healthy after live restore"
+https -o /dev/null "https://$HOST/healthz" || fail "unhealthy after live restore"
+echo "ok  data back and CRM healthy after live restore"
 
 step "9. Upgrade $VA → $VB (offline)"
 /opt/innovative-crm/current/ops/scripts/upgrade.sh "$B" | tail -3
 [[ "$(readlink -f /opt/innovative-crm/current)" == "/opt/innovative-crm/releases/$VB" ]] || fail "current not $VB"
 [[ "$(psql_crm "SELECT count(*) FROM customers_customer WHERE name='Backup Test Customer'")" == 1 ]] || fail "data lost on upgrade"
-https -b $JAR -o /dev/null "https://$HOST/customers/" && echo "ok  upgraded, data kept, existing session still valid"
+[[ "$(https -b $JAR -o /dev/null -w '%{http_code}' "https://$HOST/customers/")" == 200 ]] || fail "session after upgrade"
+https -o /dev/null "https://$HOST/static/css/app.css" || fail "static after upgrade"
+echo "ok  upgraded, data kept, existing session still valid, static served"
+set +e; /opt/innovative-crm/current/ops/scripts/upgrade.sh "$A" > /tmp/down.log 2>&1; RC=$?; set -e
+[[ $RC -ne 0 ]] && grep -q "downgrades are not supported" /tmp/down.log || fail "downgrade not refused"
+[[ "$(readlink -f /opt/innovative-crm/current)" == "/opt/innovative-crm/releases/$VB" ]] || fail "downgrade changed current"
+echo "ok  downgrade to $VA refused, nothing changed"
 
 step "10. Failed upgrade (migration error) rolls back automatically"
 BEFORE=$(psql_crm "SELECT count(*) FROM django_migrations")
@@ -93,12 +111,18 @@ tail -4 /tmp/up_c.log
 [[ "$(readlink -f /opt/innovative-crm/current)" == "/opt/innovative-crm/releases/$VB" ]] || fail "not rolled back to $VB"
 [[ "$(psql_crm "SELECT count(*) FROM django_migrations")" == "$BEFORE" ]] || fail "migrations not rolled back"
 [[ "$(psql_crm "SELECT count(*) FROM customers_customer WHERE name='Backup Test Customer'")" == 1 ]] || fail "data lost"
-https -o /dev/null "https://$HOST/healthz" && echo "ok  rolled back to $VB, healthy, data intact"
+https -o /dev/null "https://$HOST/healthz" || fail "unhealthy after rollback"
+[[ "$(readlink -f /var/lib/innovative-crm-static/current)" == "/var/lib/innovative-crm-static/$VB" ]] || fail "static not rolled back"
+https -o /dev/null "https://$HOST/static/css/app.css" || fail "static after rollback"
+[[ "$(https -b $JAR -o /dev/null -w '%{http_code}' "https://$HOST/customers/")" == 200 ]] || fail "pages after rollback"
+echo "ok  rolled back to $VB (code + static), healthy, data intact"
 
 step "11. systemd units are valid"
 cp /opt/innovative-crm/current/ops/systemd/* /etc/systemd/system/
-systemd-analyze verify /etc/systemd/system/innovative-crm*.service /etc/systemd/system/innovative-crm*.timer 2>&1 \
-  | grep -v -E 'Failed to (open|connect)|D-Bus|bus|postgresql.service' || true
-echo "ok  systemd-analyze verify finished (output above, if any)"
+# Without a running systemd, only messages about missing units/bus are expected; anything else fails.
+PROBLEMS=$(systemd-analyze verify /etc/systemd/system/innovative-crm*.service /etc/systemd/system/innovative-crm*.timer 2>&1 \
+  | grep -v -E 'Failed to (open|connect)|D-Bus|bus|postgresql(@16-main)?\.service' || true)
+[[ -z "$PROBLEMS" ]] || { echo "$PROBLEMS"; fail "systemd-analyze verify"; }
+echo "ok  systemd-analyze verify: no problems"
 
 printf '\nALL OFFLINE INSTALL TESTS PASSED (%s → %s, rollback from %s)\n' "$VA" "$VB" "$(basename "$C" .tar.gz)"

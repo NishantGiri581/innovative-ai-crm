@@ -1,6 +1,6 @@
 # Innovative Ai CRM — Caddy site for the office LAN.
 # install.sh writes this to /etc/caddy/Caddyfile, replacing __CRM_SITES__ with the configured
-# host name(s) / LAN IP, e.g. "crm.office.lan, 192.168.1.20".
+# host name(s) / LAN IP, e.g. "crm.office.lan, 192.168.1.20", and __CRM_STATIC__ with the static folder.
 #
 # `tls internal` = Caddy's own local certificate authority (no internet, no public CA).
 # Client devices must trust Caddy's root certificate once — see docs/installation.md.
@@ -23,7 +23,8 @@ __CRM_SITES__ {
 	}
 
 	handle_path /static/* {
-		root * /var/lib/innovative-crm/static
+		# Active release's static files (a symlink switched on upgrade/rollback; world-readable).
+		root * __CRM_STATIC__
 		header Cache-Control "public, max-age=2592000, immutable"
 		file_server
 	}

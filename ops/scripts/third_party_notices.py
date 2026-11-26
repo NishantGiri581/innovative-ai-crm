@@ -48,6 +48,8 @@ def main(wheels_dir: str, out_path: str) -> None:
         "Not bundled (installed from the operating system): Python, PostgreSQL (PostgreSQL License).",
         "psycopg is LGPL-3.0: it is shipped unmodified as a separate wheel and loaded dynamically;",
         "its source is available at https://github.com/psycopg/psycopg.",
+        "The psycopg-binary wheel also contains compiled copies of libpq (PostgreSQL License) and OpenSSL",
+        "(Apache-2.0) with their dependencies; their licence files are inside that wheel.",
         "",
     ]
     with open(out_path, "w", encoding="utf-8") as fh:

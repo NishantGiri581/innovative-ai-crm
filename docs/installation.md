@@ -31,7 +31,8 @@ Storage grows slowly (roughly 5–10 KB per customer with history). Keep at leas
 - Give the server a **fixed LAN IP** (DHCP reservation) and, if possible, a local DNS name such as
   `crm.office.lan` on the router.
 - Backups must go to **separate, customer-controlled storage** (USB disk rotated off-site, or a NAS).
-- Maintenance: check the backup report weekly, run `restore.sh --verify` monthly, apply Ubuntu security
+- Maintenance: check weekly that new backups appear (`ls -lt /mnt/crm-backups | head`,
+  `systemctl status innovative-crm-backup` — a failed run shows as "failed"), run `restore.sh --verify` monthly, apply Ubuntu security
   updates monthly (needs internet or an offline update source), and plan CRM upgrades with the steps in §6.
 
 ## 2. OS prerequisites (internet needed once, during server preparation)
@@ -58,20 +59,25 @@ sudo ./innovative-ai-crm-X.Y.Z/ops/scripts/install.sh innovative-ai-crm-X.Y.Z.ta
 The installer:
 
 1. Verifies the bundle checksum (refuses a damaged or altered bundle).
-2. Creates the system user `crm`, folders `/opt/innovative-crm`, `/etc/innovative-crm`, `/var/lib/innovative-crm`.
+2. Creates the system user `crm`, folders `/opt/innovative-crm`, `/etc/innovative-crm`, `/var/lib/innovative-crm`
+   (private to `crm`) and `/var/lib/innovative-crm-static` (CSS/JS, one folder per release, readable by Caddy).
 3. Creates the PostgreSQL role and database (local socket, peer authentication — no password, no network port).
 4. Writes `/etc/innovative-crm/crm.env` (random secret key, allowed host names, mode 0640). This file is
    the app configuration; it is included (encrypted) in every backup.
 5. Installs the Python packages **only from the bundled wheels** (`pip --no-index --require-hashes`).
 6. Runs migrations, collects static files, runs Django's deployment checks.
-7. Configures Caddy (HTTPS for the given names/IP) and the systemd services; waits for `/healthz`.
+7. Configures Caddy (HTTPS for the given names/IP; an existing `/etc/caddy/Caddyfile` is saved as
+   `Caddyfile.before-crm-*`) and the systemd services; waits for `/healthz` and runs the smoke check.
+
+If the script stops with an error, fix the cause and run the same command again: it continues an unfinished
+install. Once an install has completed it refuses to run again (use `upgrade.sh`).
 
 Then create the business and the first owner, and set up backups:
 
 ```bash
 sudo /opt/innovative-crm/current/ops/scripts/manage.sh setup_business \
      --business "Your Business" --owner owner --vertical showroom   # or travel, coaching, agency
-sudo /opt/innovative-crm/current/ops/scripts/backup.sh --init /mnt/crm-backups
+sudo /opt/innovative-crm/current/ops/scripts/backup.sh --init /mnt/crm-backups   # a separate disk/NAS mount
 ```
 
 ### What listens on the network
@@ -123,33 +129,57 @@ sudo /opt/innovative-crm/current/ops/scripts/restore.sh /mnt/crm-backups/crm-...
 ```
 
 `--verify` restores into a scratch database, prints row counts and drops it. `--into-live` first takes a
-safety backup, stops the CRM, keeps the current database as `innovative_crm_previous`, restores, migrates
-to the installed version, starts the CRM and checks health. If the restore fails, the previous database is
-put back automatically.
+safety backup (and stops if that fails), stops the CRM and the maintenance/backup jobs, disconnects any other
+database sessions, keeps the current database as `innovative_crm_previous`, restores, migrates to the
+installed version, starts the CRM and checks health. If any step fails or is interrupted, the previous
+database is put back and the CRM started again. A backup from a **newer** release than the installed one is
+refused: install that release first. Backup, restore and upgrade never run at the same time (the daily
+backup waits for a running upgrade).
 
 **Restore on a new server:** install the OS prerequisites, run `install.sh` with the same host names,
-copy the passphrase file, then `restore.sh BACKUP --into-live --passphrase-file /path/to/passphrase`, and
-copy `crm.env` from the backup if you want to keep the old secret key (otherwise users simply log in again).
+copy the passphrase file, then `restore.sh BACKUP --into-live --passphrase-file /path/to/passphrase`.
+To keep the old secret key (otherwise users simply log in again), take `crm.env` out of the backup and put it
+in place of the new one:
+
+```bash
+sudo sh -c 'umask 077; gpg --batch --pinentry-mode loopback --passphrase-file /path/to/passphrase \
+  --decrypt BACKUP.tar.gpg | tar -xOf - crm.env > /etc/innovative-crm/crm.env'
+sudo chown root:crm /etc/innovative-crm/crm.env && sudo chmod 0640 /etc/innovative-crm/crm.env
+sudo systemctl restart innovative-crm
+```
+
+Check that `DJANGO_ALLOWED_HOSTS` in that file matches the new server's names/IP.
 
 ## 6. Upgrades
 
-Upgrades are manual and approved per customer. Copy the new bundle and its `SHA256SUMS`, then:
+Upgrades are manual and approved per customer. Copy the new bundle and its `SHA256SUMS`, then run the
+**installed** release's upgrade script (it reads the new bundle) inside `tmux`, so a dropped SSH connection
+cannot interrupt it:
 
 ```bash
+tmux new -s upgrade
 sudo /opt/innovative-crm/current/ops/scripts/upgrade.sh /path/innovative-ai-crm-X.Y.Z.tar.gz
 ```
 
-The script verifies the checksum, **takes an encrypted backup (mandatory)**, installs the new release next
-to the old one (offline), shows pending migrations, stops the CRM, migrates, collects static files, switches
-`/opt/innovative-crm/current`, starts it and runs the health and smoke checks.
+The script verifies the checksum, installs the new release next to the old one (offline, CRM still running),
+shows pending migrations, stops the CRM, **takes an encrypted backup (mandatory; taken after the stop so it
+holds every saved change)**, migrates, collects static files into the new release's own static folder,
+switches `/opt/innovative-crm/current`, starts it and runs the health and smoke checks. Older bundles are
+refused (no downgrades — restore a backup instead).
 
-**If anything fails after the CRM was stopped, it rolls back automatically:** `current` goes back to the old
-release and, if migrations had started, the pre-upgrade backup is restored into the live database.
+**If anything fails or is interrupted (Ctrl-C) after the CRM was stopped, it rolls back automatically:**
+code, static files and systemd units go back to the old release and, if migrations may have run, the
+pre-upgrade backup is restored into the live database. A failed upgrade can be retried with the same command
+once the cause is fixed.
+
+After a few days, remove the old release: `sudo rm -rf /opt/innovative-crm/releases/<OLD>
+/var/lib/innovative-crm-static/<OLD>` (the upgrade prints this command).
 
 ### Upgrade recovery (if the automatic rollback also fails)
 
 1. `sudo systemctl stop innovative-crm`
-2. `sudo ln -sfn /opt/innovative-crm/releases/<OLD_VERSION> /opt/innovative-crm/current`
+2. `sudo ln -sfn /opt/innovative-crm/releases/<OLD_VERSION> /opt/innovative-crm/current` and
+   `sudo ln -sfn /var/lib/innovative-crm-static/<OLD_VERSION> /var/lib/innovative-crm-static/current`
 3. `sudo /opt/innovative-crm/releases/<OLD_VERSION>/ops/scripts/restore.sh <pre-upgrade backup> --into-live`
    (the path is printed at the start of the upgrade; backups are in `BACKUP_DIR`)
 4. `sudo systemctl start innovative-crm` and open `https://<host>/healthz` → `ok`
@@ -159,7 +189,7 @@ release and, if migrations had started, the pre-upgrade backup is restored into 
 
 | Task | Command |
 |---|---|
-| Status / logs | `systemctl status innovative-crm` · `journalctl -u innovative-crm -n 200` |
+| Status / logs | `systemctl status innovative-crm` · `journalctl -u innovative-crm -n 200` (errors only: there is no access log, because URLs contain search terms and phone numbers) |
 | Restart | `sudo systemctl restart innovative-crm` |
 | Health | `curl -s http://127.0.0.1:8001/healthz` |
 | Owner lost password | `sudo .../ops/scripts/manage.sh reset_owner_password owner` |

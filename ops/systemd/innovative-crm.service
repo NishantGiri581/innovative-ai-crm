@@ -1,6 +1,7 @@
 [Unit]
 Description=Innovative Ai CRM (Gunicorn)
-After=network.target postgresql.service
+# postgresql.service is Ubuntu's wrapper; postgresql@16-main is the cluster that actually serves the DB.
+After=network.target postgresql.service postgresql@16-main.service
 Requires=postgresql.service
 
 [Service]
@@ -12,7 +13,8 @@ EnvironmentFile=/etc/innovative-crm/crm.env
 # Bound to localhost only: Caddy is the only way in from the LAN.
 ExecStart=/opt/innovative-crm/current/.venv/bin/gunicorn config.wsgi:application \
     --bind 127.0.0.1:8001 --workers ${GUNICORN_WORKERS} --timeout 60 --graceful-timeout 30 \
-    --max-requests 2000 --max-requests-jitter 200 --access-logfile - --error-logfile -
+    --max-requests 2000 --max-requests-jitter 200 --error-logfile -
+# No access log: request URLs carry search terms and phone numbers (personal data). Errors still go to the journal.
 Restart=on-failure
 RestartSec=3
 # Hardening
@@ -23,6 +25,23 @@ ProtectHome=true
 ReadWritePaths=/var/lib/innovative-crm
 CapabilityBoundingSet=
 LockPersonality=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+UMask=0027
+# Offline guarantee enforced at runtime: the app may only talk to this machine (Caddy, PostgreSQL socket).
+IPAddressDeny=any
+IPAddressAllow=localhost
 
 [Install]
 WantedBy=multi-user.target

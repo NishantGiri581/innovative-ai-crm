@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Encrypted backup of the CRM database and configuration.
 #
-#   sudo backup.sh --init        # one-time: choose backup folder and create the passphrase file
+#   sudo backup.sh --init /mnt/crm-backups   # one-time: backup folder (separate disk/NAS) + passphrase file
 #   sudo backup.sh               # take a backup now (the systemd timer runs this daily)
 #
 # Output in BACKUP_DIR (point it at a separate, customer-controlled disk/NAS mount):
@@ -13,9 +13,10 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 source "$HERE/lib.sh"
 need_root
+ops_lock
 
 if [[ "${1:-}" == "--init" ]]; then
-  DIR=${2:-/var/backups/innovative-crm}
+  DIR=${2:?Give the backup folder, on a separate disk or NAS mount, e.g. backup.sh --init /mnt/crm-backups}
   install -d -m 0700 "$DIR"
   PASS="$CONF_DIR/backup.passphrase"
   if [[ ! -f "$PASS" ]]; then
@@ -50,10 +51,13 @@ cp "$ENV_FILE" "$WORK/crm.env"
 basename "$(readlink -f "$CURRENT")" > "$WORK/VERSION"
 
 OUT="$BACKUP_DIR/crm-$STAMP.tar.gpg"
-tar -C "$WORK" -cf - database.dump crm.env VERSION \
-  | gpg --batch --yes --quiet --pinentry-mode loopback --passphrase-file "$BACKUP_PASSPHRASE_FILE" \
-        --symmetric --cipher-algo AES256 --output "$OUT"
-chmod 0600 "$OUT"
+# Written under a temporary name and renamed when complete: a failed run never leaves a "backup" behind.
+trap 'rm -rf "$WORK"; rm -f "$OUT.part"' EXIT
+( umask 077
+  tar -C "$WORK" -cf - database.dump crm.env VERSION \
+    | gpg --batch --yes --quiet --pinentry-mode loopback --passphrase-file "$BACKUP_PASSPHRASE_FILE" \
+          --symmetric --cipher-algo AES256 --output "$OUT.part" )
+mv "$OUT.part" "$OUT"
 (cd "$BACKUP_DIR" && sha256sum "$(basename "$OUT")" > "$(basename "$OUT").sha256")
 
 find "$BACKUP_DIR" -maxdepth 1 -name 'crm-*.tar.gpg*' -mtime +"${BACKUP_KEEP_DAYS:-30}" -delete

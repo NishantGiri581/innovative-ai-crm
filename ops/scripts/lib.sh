@@ -12,7 +12,12 @@ CONF_DIR=/etc/innovative-crm
 ENV_FILE="$CONF_DIR/crm.env"
 BACKUP_CONF="$CONF_DIR/backup.env"
 DATA_DIR=/var/lib/innovative-crm
-STATIC_DIR="$DATA_DIR/static"
+# Static files live outside DATA_DIR (which is private to the app user) so Caddy's own user can read them.
+# Each release gets its own folder (STATIC_BASE/<version>, matching config/settings/prod.py) and `current`
+# points at the active one, so a rollback never serves one release's templates with another's manifest.
+STATIC_BASE=/var/lib/innovative-crm-static
+STATIC_CURRENT="$STATIC_BASE/current"
+INSTALLED_MARKER="$CONF_DIR/installed"
 APP_USER=crm
 DB_NAME=innovative_crm
 PY=${CRM_PYTHON:-python3.12}
@@ -23,12 +28,57 @@ need_root() { [[ $EUID -eq 0 ]] || die "Run as root (sudo)."; }
 
 has_systemd() { [[ -d /run/systemd/system ]]; }
 
+# One backup/restore/upgrade/install at a time. Child scripts (e.g. the backup inside an upgrade) inherit
+# the held lock. The daily backup timer waits instead of colliding with an upgrade.
+ops_lock() {
+  [[ -n "${CRM_OPS_LOCK_HELD:-}" ]] && return 0
+  exec 9>/run/innovative-crm-ops.lock
+  if ! flock -n 9; then
+    log "Another backup/restore/upgrade is running; waiting for it to finish (up to 1 hour)..."
+    flock -w 3600 9 || die "Timed out waiting for the other operation."
+  fi
+  export CRM_OPS_LOCK_HELD=1
+}
+
+# Replace a symlink in one step (rename is atomic; `ln -sfn` alone is unlink + create).
+switch_link() {  # target link
+  ln -sfn "$1" "$2.tmp" && mv -T "$2.tmp" "$2"
+}
+
+# Point `current` (code) and the static `current` at a release directory.
+activate_release() {  # release-dir
+  switch_link "$1" "$CURRENT"
+  switch_link "$STATIC_BASE/$(basename "$1")" "$STATIC_CURRENT"
+}
+
+install_units() {  # release-dir
+  has_systemd || return 0
+  install -m 0644 "$1"/ops/systemd/innovative-crm*.service "$1"/ops/systemd/innovative-crm*.timer /etc/systemd/system/
+  systemctl daemon-reload
+}
+
+# End every other session on a database (needed before renaming it during a live restore).
+terminate_db_sessions() {  # db
+  sudo -u postgres psql -qtAc \
+    "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname='$1' AND pid<>pg_backend_pid()" >/dev/null
+}
+
+version_gt() {  # a b → true if a > b (dotted versions)
+  [[ "$1" != "$2" && "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" == "$1" ]]
+}
+
 # Run a Django management command as the app user with the production environment.
 manage() {
   local release=${MANAGE_RELEASE:-$CURRENT}
-  # Clean environment; only CRM_OWNER_PASSWORD may be passed through (for scripted first setup).
-  sudo -u "$APP_USER" env -i PATH=/usr/bin:/bin HOME="$DATA_DIR" ${CRM_OWNER_PASSWORD:+CRM_OWNER_PASSWORD="$CRM_OWNER_PASSWORD"} \
-    bash -c "set -a; source '$ENV_FILE'; set +a; cd '$release' && exec .venv/bin/python manage.py \"\$@\"" _ "$@"
+  local run="set -a; source '$ENV_FILE'; set +a; cd '$release' && exec .venv/bin/python manage.py \"\$@\""
+  if [[ -n "${CRM_OWNER_PASSWORD:-}" ]]; then
+    # Scripted first setup: the password goes in on stdin, never on a command line (ps, sudo's log).
+    sudo -u "$APP_USER" env -i PATH=/usr/bin:/bin HOME="$DATA_DIR" \
+      bash -c "IFS= read -r CRM_OWNER_PASSWORD; export CRM_OWNER_PASSWORD; $run </dev/null" _ "$@" \
+      <<<"$CRM_OWNER_PASSWORD"
+  else
+    sudo -u "$APP_USER" env -i PATH=/usr/bin:/bin HOME="$DATA_DIR" bash -c "$run" _ "$@"
+  fi
 }
 
 # Service control. Uses systemd on a real server; falls back to direct process control in
@@ -47,7 +97,7 @@ svc() {
       sudo -u "$APP_USER" env -i PATH=/usr/bin:/bin HOME="$DATA_DIR" bash -c \
         "set -a; source '$ENV_FILE'; set +a; cd '$CURRENT' && exec .venv/bin/gunicorn config.wsgi:application \
          --bind 127.0.0.1:8001 --workers \${GUNICORN_WORKERS:-2} --timeout 60 --daemon \
-         --pid '$DATA_DIR/gunicorn.pid' --access-logfile '$DATA_DIR/access.log' --error-logfile '$DATA_DIR/error.log'"
+         --pid '$DATA_DIR/gunicorn.pid' --error-logfile '$DATA_DIR/error.log'"
       ;;
     innovative-crm:stop) pkill -f 'gunicorn config.wsgi' 2>/dev/null || true ;;
     caddy:start|caddy:restart|caddy:reload) caddy stop >/dev/null 2>&1 || true; caddy start --config /etc/caddy/Caddyfile >/dev/null ;;
@@ -78,26 +128,34 @@ verify_bundle() {
   sums="$(dirname "$bundle")/SHA256SUMS"
   [[ -f "$bundle" ]] || die "Bundle not found: $bundle"
   [[ -f "$sums" ]] || die "SHA256SUMS not found next to the bundle."
-  (cd "$(dirname "$bundle")" && grep " $(basename "$bundle")\$" SHA256SUMS | sha256sum -c --quiet -) \
+  (cd "$(dirname "$bundle")" && awk -v f="$(basename "$bundle")" '$2 == f' SHA256SUMS | grep . | sha256sum -c --quiet -) \
     || die "Checksum verification FAILED for $bundle — do not install it."
   log "Checksum OK: $(basename "$bundle")"
 }
 
 # Unpack a bundle into releases/<version> and build its virtualenv from the bundled wheels only.
+# A leftover folder from an earlier failed attempt (never the running release) is replaced, so a failed
+# install or upgrade can simply be re-run.
 stage_release() {
-  local bundle=$1 version dest
+  local bundle=$1 version dest stage
   version=$(bundle_version "$bundle")
   [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "Unexpected bundle file name: $(basename "$bundle")"
-  dest="$RELEASES/$version"
-  [[ -e "$dest" ]] && die "Release $version is already installed at $dest."
+  dest="$RELEASES/$version"; stage="$RELEASES/.unpack-$version"
+  [[ "$(readlink -f "$CURRENT" 2>/dev/null)" == "$dest" ]] && die "Release $version is the running release."
   install -d -m 0755 "$RELEASES"
-  tar --no-same-owner -xzf "$bundle" -C "$RELEASES"
-  mv "$RELEASES/innovative-ai-crm-$version" "$dest"
+  if [[ -e "$dest" ]]; then log "Replacing unused release folder $dest (earlier attempt)" >&2; rm -rf "$dest"; fi
+  rm -rf "$stage"; mkdir -m 0700 "$stage"
+  tar --no-same-owner -xzf "$bundle" -C "$stage"
+  mv "$stage/innovative-ai-crm-$version" "$dest"; rmdir "$stage"
   "$PY" -m venv "$dest/.venv"
   # --no-index: never contact PyPI; --require-hashes: every wheel must match the locked hash.
   "$dest/.venv/bin/pip" install --quiet --no-index --find-links "$dest/wheels" --require-hashes -r "$dest/requirements.txt"
   chown -R root:"$APP_USER" "$dest"
   chmod -R u=rwX,g=rX,o= "$dest"
   chmod 0755 "$dest"
+  # Per-release static folder, written by collectstatic (app user), readable by Caddy.
+  install -d -o root -g root -m 0755 "$STATIC_BASE"
+  rm -rf "${STATIC_BASE:?}/$version"
+  install -d -o "$APP_USER" -g "$APP_USER" -m 0755 "$STATIC_BASE/$version"
   echo "$dest"
 }

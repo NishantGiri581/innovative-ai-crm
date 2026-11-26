@@ -1,6 +1,6 @@
 [Unit]
 Description=Innovative Ai CRM daily maintenance (old login attempts, stale import previews, expired sessions)
-After=postgresql.service
+After=postgresql.service postgresql@16-main.service
 
 [Service]
 Type=oneshot
@@ -11,3 +11,16 @@ EnvironmentFile=/etc/innovative-crm/crm.env
 ExecStart=/opt/innovative-crm/current/.venv/bin/python manage.py purge_login_attempts
 ExecStart=/opt/innovative-crm/current/.venv/bin/python manage.py purge_import_previews
 ExecStart=/opt/innovative-crm/current/.venv/bin/python manage.py clearsessions
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/innovative-crm
+CapabilityBoundingSet=
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictNamespaces=true
+RestrictAddressFamilies=AF_UNIX
+IPAddressDeny=any

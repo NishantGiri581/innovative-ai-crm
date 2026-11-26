@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Post-install / post-upgrade smoke check. Exits non-zero on the first failure.
 #   smoke_check.sh [https://crm.office.lan]   (default: the app directly on 127.0.0.1:8001)
-# Direct mode talks to Gunicorn as if behind the proxy (Host: localhost, X-Forwarded-Proto: https).
+# Direct mode (run as root) talks to Gunicorn as if behind the proxy (Host: localhost, X-Forwarded-Proto: https).
 # HTTPS mode goes through Caddy with the real host name (SNI + Host), connecting to this server itself
 # (CRM_SMOKE_IP, default 127.0.0.1) so it does not depend on LAN DNS knowing the name.
 set -euo pipefail
@@ -26,6 +26,16 @@ check() {  # path expected-code
 }
 check /healthz 200
 check /accounts/login/ 200
-check /static/css/app.css 200
+if [[ "$BASE" == https://* ]]; then
+  check /static/css/app.css 200   # served by Caddy
+else
+  # Gunicorn does not serve static files (Caddy does). Check the active release's files exist and that
+  # a user other than the app user (as Caddy runs) can read them.
+  STATIC=/var/lib/innovative-crm-static/current
+  [[ -f "$STATIC/staticfiles.json" ]] || { echo "SMOKE FAIL: no static manifest in $STATIC" >&2; exit 1; }
+  sudo -u nobody test -r "$STATIC/css/app.css" \
+    || { echo "SMOKE FAIL: $STATIC/css/app.css not readable by the web server" >&2; exit 1; }
+  echo "ok  static files present and readable by the web server"
+fi
 # Anonymous users are redirected to the login page (never shown data).
 check /customers/ 302

@@ -1,7 +1,15 @@
 [Unit]
 Description=Innovative Ai CRM encrypted backup
-After=postgresql.service
+After=postgresql.service postgresql@16-main.service
 
 [Service]
 Type=oneshot
 ExecStart=/opt/innovative-crm/current/ops/scripts/backup.sh
+# Runs as root (reads the passphrase, runs pg_dump as postgres); kept off the network.
+PrivateTmp=true
+ProtectHome=read-only
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+IPAddressDeny=any
