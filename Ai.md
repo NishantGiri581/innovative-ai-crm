@@ -424,3 +424,20 @@ crm-reviewer: no blockers, no permission leaks; 4 important + nits. All fixed. D
 - Rule recorded: reassigning a won enquiry moves visibility, not sales credit (`Deal.branch/assigned_to`).
 - New tests (+13), incl. **two-connection tests**: concurrent payments cannot exceed pending; payment racing a
   booking cancel finishes without deadlock. **357 passed.**
+
+---
+
+## Demo data (2026-11-26)
+
+User asked for sample data to explore the CRM, then to start the next phase.
+- New `manage.py seed_demo` (original phase 10 item, delivered early): fictional showroom + travel business, 3 branches,
+  2 managers + 3 sales staff, 26 customers, 26 enquiries in every state, follow-ups overdue/today/upcoming/done,
+  6 sales, 4 bookings (one cancelled with its payment kept), 7 payments. Created through the real services, so
+  timelines and audit history are populated. Phones are a fictional `+91900000xxxx` block.
+- Safety: runs only with DEBUG or `CRM_ALLOW_DEMO_SEED=true`; refuses if any customer exists; `--reset` flushes the
+  whole DB and requires typing the business name (or `--yes`). Demo passwords are random and written to the
+  git-ignored `.demo-credentials` (mode 600), never printed. Credentials path is a setting so tests never touch it.
+- Run on the local dev DB (it had only the owner and business): "Demo Mobiles" renamed "Demo Mobiles & Holidays";
+  owner login unchanged. Dashboard now shows 5 overdue, 5 due today, 1 done today, 17 open enquiries.
+- Tests: +4 (`test_seed_demo.py`): data consistency, refuses on existing customers, disabled outside demo env,
+  `--reset` repeatable. Suite: **361 passed**.

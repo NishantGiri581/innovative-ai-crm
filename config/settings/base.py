@@ -105,6 +105,9 @@ CRM_TRUST_X_FORWARDED_FOR = env_bool("CRM_TRUST_X_FORWARDED_FOR", False)
 # v1 supports India (+91, 10-digit national numbers).
 CRM_DEFAULT_COUNTRY_CODE = "91"
 
+# seed_demo is allowed only with DEBUG, or on a dedicated demo install with this flag.
+CRM_ALLOW_DEMO_SEED = env_bool("CRM_ALLOW_DEMO_SEED", False)
+
 LANGUAGE_CODE = "en-in"
 TIME_ZONE = env("CRM_TIME_ZONE", "Asia/Kolkata")
 USE_I18N = True
