@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Innovative Ai CRM{% endblock %} · Innovative Ai CRM</title>
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
-  <link rel="icon" href="{% static 'img/favicon.svg' %}" type="image/svg+xml">
+  <link rel="icon" href="{% static 'img/favicon.png' %}" type="image/png">
 </head>
 <body>
 {% block body %}
@@ -13,7 +13,7 @@
 <div class="layout">
   <aside class="sidebar" aria-label="Main navigation">
     <a class="brand" href="{% url 'dashboard' %}">
-      <span class="brand-mark" aria-hidden="true">iAi</span>
+      <img class="brand-mark" src="{% static 'img/logo-mark.png' %}" alt="" aria-hidden="true">
       <span class="brand-name">Innovative Ai CRM<small>Sales &amp; follow-ups</small></span>
     </a>
     {% with url_name=request.resolver_match.view_name|default:'' %}

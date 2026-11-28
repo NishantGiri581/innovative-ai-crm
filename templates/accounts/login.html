@@ -3,10 +3,8 @@
 {% block body %}
 <main class="auth-page">
   <div class="auth-card">
-    <div class="brand">
-      <span class="brand-mark" aria-hidden="true">iAi</span>
-      <span class="brand-name">Innovative Ai CRM<small>Staff login</small></span>
-    </div>
+    <img class="auth-logo" src="{% static 'img/logo-full.png' %}" alt="Innovative AI Solution">
+    <p class="auth-tagline">Innovative Ai CRM · Staff login</p>
     <h1>Log in</h1>
     <form method="post" novalidate>
       {% csrf_token %}
