@@ -138,6 +138,14 @@ META_VERIFY_TOKEN = env("META_VERIFY_TOKEN", "")
 META_PAGE_ACCESS_TOKEN = env("META_PAGE_ACCESS_TOKEN", "")
 META_API_VERSION = env("META_API_VERSION", "v21.0")
 
+# Google Calendar. GOOGLE_REFRESH_TOKEN is obtained once, manually, through Google's OAuth consent
+# flow for the calendar scope (https://www.googleapis.com/auth/calendar) — this project has no
+# web-based OAuth flow of its own; see docs/installation.md for the one-time steps.
+GOOGLE_CLIENT_ID = env("GOOGLE_CLIENT_ID", "")
+GOOGLE_CLIENT_SECRET = env("GOOGLE_CLIENT_SECRET", "")
+GOOGLE_REFRESH_TOKEN = env("GOOGLE_REFRESH_TOKEN", "")
+GOOGLE_CALENDAR_ID = env("GOOGLE_CALENDAR_ID", "primary")
+
 # Phone numbers without a leading + are treated as national numbers of this country.
 # v1 supports India (+91, 10-digit national numbers).
 CRM_DEFAULT_COUNTRY_CODE = "91"

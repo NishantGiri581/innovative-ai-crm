@@ -1088,3 +1088,56 @@ lead fetched. Committed locally; not pushed at the time of this entry.
 
 Google Calendar, Razorpay, Zoho Books, Tally (offline XML export/import), cloud telephony, travel
 supplier APIs, AI-drafting assistant.
+
+---
+
+## Phase 11e — Google Calendar sync
+
+**Date:** 2026-11-28
+**Status:** Implemented and tested (mocked HTTP); no real Google account connected. Committed
+locally; not pushed at the time of this entry.
+
+### Completed
+
+- `apps/integrations/providers/google_calendar.py`: standard OAuth2 refresh-token grant (no web
+  consent flow in this project — the refresh token is obtained once, manually, outside the CRM;
+  see docs/installation.md), then create/update/delete against Calendar API v3. Event times carry
+  `settings.TIME_ZONE` explicitly (`CRM_TIME_ZONE`, default `Asia/Kolkata`) rather than relying on
+  an implicit UTC interpretation, per the spec's explicit call to verify the time-zone mapping.
+- `services.enqueue_calendar_sync`/`enqueue_calendar_delete`: looks up the Google event id from the
+  **last successfully sent** sync of the same CRM object so an edit PATCHes it instead of creating
+  a duplicate, and a cancellation deletes the right one. Idempotency keyed on a caller-supplied
+  `version` (defaults to the object's own `updated_at` where it has one).
+- `apps/integrations/signals.py`: a `post_save` receiver on `FollowUp`, connected from
+  `IntegrationsConfig.ready()` — `apps.followups` has no import of or reference to
+  `apps.integrations` at all; the signal is the only coupling, and does nothing unless
+  `IntegrationSettings.google_calendar_enabled` is on. A pending follow-up is synced (created or
+  rescheduled); a follow-up that becomes done/cancelled has its event queued for deletion.
+- `IntegrationSettings.google_calendar_enabled` (migration `0003`), shown on the Integrations
+  settings form like the other two toggles.
+
+### Bugs found while testing (fixed before commit)
+
+- `enqueue_calendar_sync` assumed every synced model has an `updated_at` field (true for `Lead`,
+  used to build its idempotency key) — `FollowUp` has no such field (`created_at`, `due_at`,
+  `completed_at`, but nothing that bumps on every save). Every real follow-up would have crashed
+  the save that creates it. Fixed by accepting an explicit `version=` from the caller, with
+  `updated_at` only as the default when a model actually has one; the signal passes the follow-up's
+  own `due_at` (a reschedule is exactly the case that should re-sync; status changes are handled
+  separately by the same receiver). Found by a test that actually created a `FollowUp` the normal
+  way, not by exercising the calendar code against a hand-built object.
+
+### Test results
+
+- `pytest`: **+11** on top of phase 11d's 559 = **570**. Covers adapter create/update/delete,
+  "delete with nothing to delete" as a no-op, idempotent re-enqueue of an unchanged object, event-id
+  reuse across an edit, `process_outbox` end to end, and the follow-up signal both enqueuing a sync
+  and queuing a deletion — with the integration off, nothing is queued at all. Every Google API call
+  is mocked; no test makes a real request or reads a real refresh token.
+- `ruff check` / `ruff format --check`: clean. `manage.py check`: no issues. One migration
+  (`0003_integrationsettings_google_calendar_enabled`), applied.
+
+### Next step
+
+Razorpay, Zoho Books, Tally (offline XML export/import), cloud telephony, travel supplier APIs,
+the AI-drafting assistant.

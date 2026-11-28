@@ -37,7 +37,14 @@ def _email_send(task: OutboundTask) -> str:
     return email.send(task)
 
 
+def _google_calendar_send(task: OutboundTask) -> str:
+    from .providers import google_calendar
+
+    return google_calendar.send(task)
+
+
 ADAPTERS: dict[str, Callable[[OutboundTask], str]] = {
     "whatsapp": _whatsapp_send,
     "email": _email_send,
+    "google_calendar": _google_calendar_send,
 }

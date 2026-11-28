@@ -286,3 +286,68 @@ def enqueue_quotation_email(lead) -> OutboundTask:
         idempotency_key=key,
         related=lead,
     )
+
+
+# ------------------------------------------------------------------ Google Calendar sync
+
+
+def _last_calendar_event_id(related) -> str:
+    """The Google event id from the most recent successful sync of this CRM object, if any —
+    so an edit PATCHes the same event instead of creating a duplicate."""
+    content_type = ContentType.objects.get_for_model(related)
+    task = (
+        OutboundTask.objects.filter(
+            provider="google_calendar",
+            content_type=content_type,
+            object_id=related.pk,
+            status=OutboundTask.Status.SENT,
+        )
+        .exclude(provider_reference="")
+        .order_by("-updated_at")
+        .first()
+    )
+    return task.provider_reference if task else ""
+
+
+def enqueue_calendar_sync(related, *, summary: str, start, end, description: str = "", version=None) -> OutboundTask:
+    """Create or update a calendar event for ``related`` (a FollowUp, a TravelBooking departure,
+    ...). Idempotent per (object, ``version``) — queuing the same unchanged object twice is a
+    no-op; a later edit (a different ``version``) queues a new sync that reuses the same Google
+    event. ``version`` defaults to the object's own ``updated_at`` where it has one; callers whose
+    model doesn't (e.g. ``FollowUp``) must pass a value that changes exactly when the synced
+    fields do."""
+    if version is None:
+        version = getattr(related, "updated_at", None)
+        if version is None:
+            raise ValueError(f"{related._meta.label} has no updated_at — pass version= explicitly.")
+    existing_event_id = _last_calendar_event_id(related)
+    key = f"calendar:{related._meta.label_lower}:{related.pk}:{version}"
+    return enqueue_outbound(
+        "google_calendar",
+        "sync_event",
+        {
+            "summary": summary,
+            "description": description,
+            "start": start.isoformat(),
+            "end": end.isoformat(),
+            "existing_event_id": existing_event_id,
+        },
+        idempotency_key=key,
+        related=related,
+    )
+
+
+def enqueue_calendar_delete(related) -> OutboundTask | None:
+    """Remove ``related``'s calendar event (a cancelled follow-up/booking). No-op if it was never
+    synced in the first place."""
+    existing_event_id = _last_calendar_event_id(related)
+    if not existing_event_id:
+        return None
+    key = f"calendar:{related._meta.label_lower}:{related.pk}:delete:{timezone.now().isoformat()}"
+    return enqueue_outbound(
+        "google_calendar",
+        "delete_event",
+        {"delete": True, "existing_event_id": existing_event_id},
+        idempotency_key=key,
+        related=related,
+    )

@@ -171,7 +171,12 @@ def facebook_leads_webhook(request):
 class IntegrationSettingsForm(forms.ModelForm):
     class Meta:
         model = IntegrationSettings
-        fields = ["website_enabled", "facebook_leads_enabled", "website_intake_branch"]
+        fields = [
+            "website_enabled",
+            "facebook_leads_enabled",
+            "google_calendar_enabled",
+            "website_intake_branch",
+        ]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

@@ -65,6 +65,9 @@ class IntegrationSettings(models.Model):
         default=False,
         help_text="Accept leads from connected Facebook/Instagram Lead Ads forms (needs META_* set in crm.env).",
     )
+    google_calendar_enabled = models.BooleanField(
+        default=False, help_text="Sync pending follow-ups to Google Calendar (needs GOOGLE_* set in crm.env)."
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

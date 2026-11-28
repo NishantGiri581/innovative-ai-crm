@@ -31,6 +31,7 @@ NETWORK_ALLOWED = {
     "apps/integrations/providers/whatsapp.py",
     "apps/integrations/providers/email.py",
     "apps/integrations/providers/facebook_leads.py",
+    "apps/integrations/providers/google_calendar.py",
 }
 
 
