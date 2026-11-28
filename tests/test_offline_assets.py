@@ -30,6 +30,7 @@ NETWORK_ALLOWED = {
     # docs/architecture.md → "Integrations".
     "apps/integrations/providers/whatsapp.py",
     "apps/integrations/providers/email.py",
+    "apps/integrations/providers/facebook_leads.py",
 }
 
 

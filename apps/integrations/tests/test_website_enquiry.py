@@ -79,6 +79,14 @@ def test_creates_customer_and_a_travel_lead_sourced_from_website(intake_ready):
 
 
 @pytest.mark.django_db
+def test_captures_the_customers_email_on_the_customer_record(intake_ready):
+    form = WebsiteEnquiryForm(_data(email="vikram@example.com"))
+    assert form.is_valid(), form.errors
+    lead = services.intake_website_enquiry(form.cleaned_data, "203.0.113.5")
+    assert lead.customer.email == "vikram@example.com"
+
+
+@pytest.mark.django_db
 def test_reuses_the_existing_customer_by_phone_instead_of_duplicating(intake_ready):
     form = WebsiteEnquiryForm(_data())
     assert form.is_valid()

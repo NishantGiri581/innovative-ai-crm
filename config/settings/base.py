@@ -131,6 +131,13 @@ EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
 EMAIL_USE_SSL = env_bool("EMAIL_USE_SSL", False)
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "")
 
+# Facebook/Instagram Lead Ads (Meta Graph API — the same Graph host as WhatsApp above, usually a
+# *different* Meta App, hence separate settings rather than reusing WHATSAPP_*).
+META_APP_SECRET = env("META_APP_SECRET", "")
+META_VERIFY_TOKEN = env("META_VERIFY_TOKEN", "")
+META_PAGE_ACCESS_TOKEN = env("META_PAGE_ACCESS_TOKEN", "")
+META_API_VERSION = env("META_API_VERSION", "v21.0")
+
 # Phone numbers without a leading + are treated as national numbers of this country.
 # v1 supports India (+91, 10-digit national numbers).
 CRM_DEFAULT_COUNTRY_CODE = "91"

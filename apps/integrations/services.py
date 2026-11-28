@@ -104,7 +104,14 @@ def intake_website_enquiry(data: dict, ip: str | None) -> Lead:
     branch = intake_settings.website_intake_branch
     if branch is None:
         raise WebsiteIntakeError("No intake branch is configured (Integrations settings).")
+    return _intake_lead(data, branch, source=Lead.Source.WEBSITE, followup_purpose="Call back on website enquiry")
 
+
+def _intake_lead(data: dict, branch, *, source: str, followup_purpose: str) -> Lead:
+    """Shared core for every "no logged-in human" lead intake (the website form, Facebook/Instagram
+    Lead Ads, ...): find-or-create the customer, route to a staff member, create the enquiry —
+    through the same forms/services a human's browser submission goes through, just with
+    ``source`` and the follow-up's wording supplied by the caller instead of a visible form."""
     existing = phone_matches([data["phone"]]).first()
     if existing and existing.assigned_to.is_active:
         customer, assignee, customer_branch = existing, existing.assigned_to, existing.branch
@@ -127,6 +134,7 @@ def intake_website_enquiry(data: dict, ip: str | None) -> Lead:
             {
                 "name": data["name"],
                 "phone": data["phone"],
+                "email": data.get("email", ""),
                 "city": "",
                 "branch": customer_branch.pk,
                 "creation_token": token,
@@ -146,9 +154,9 @@ def intake_website_enquiry(data: dict, ip: str | None) -> Lead:
     if pipeline is None:
         raise WebsiteIntakeError("No active pipeline is set up (ask the owner to enable one).")
 
-    requirement = data.get("destination") or (data.get("message") or "Website enquiry")[:200]
+    requirement = data.get("destination") or (data.get("message") or source.title())[:200]
     lead_post = {
-        "source": Lead.Source.WEBSITE,
+        "source": source,
         "requirement": requirement,
         "expected_value": data.get("budget") or "",
         "branch": customer_branch.pk,
@@ -158,7 +166,10 @@ def intake_website_enquiry(data: dict, ip: str | None) -> Lead:
     travel_form = None
     if pipeline.is_travel:
         travel_post = {
-            "travel-destination": data.get("destination", ""),
+            # TravelEnquiry.destination can't be blank; a channel that doesn't collect one
+            # (e.g. a Facebook lead form that just asks "interested?") still files a real
+            # enquiry — staff fill this in on the first follow-up call, same as any vague walk-in.
+            "travel-destination": data.get("destination") or "Not specified yet",
             "travel-travellers": data.get("travellers") or 1,
             "travel-budget": data.get("budget") or "",
             "travel-package_requirements": data.get("message", ""),
@@ -170,7 +181,7 @@ def intake_website_enquiry(data: dict, ip: str | None) -> Lead:
         travel_form = TravelEnquiryForm(travel_post, prefix="travel")
     due = default_due()
     followup_form = OptionalScheduleForm(
-        {"fu-due_at": due.strftime(DT_FORMAT), "fu-channel": "call", "fu-purpose": "Call back on website enquiry"},
+        {"fu-due_at": due.strftime(DT_FORMAT), "fu-channel": "call", "fu-purpose": followup_purpose},
         prefix="fu",
     )
     travel_ok = travel_form is None or travel_form.is_valid()
@@ -191,6 +202,31 @@ def intake_website_enquiry(data: dict, ip: str | None) -> Lead:
         followup=followup_form.cleaned_data,
     )
     return lead
+
+
+def intake_facebook_lead(leadgen_id: str) -> Lead:
+    """Fetch a Facebook/Instagram Lead Ads submission by id and file it the same way a website
+    enquiry is filed. Raises ``WebsiteIntakeError`` if the integration isn't fully turned on, or if
+    Meta's answers don't include enough to validate (most commonly: the form didn't collect a
+    phone number)."""
+    from .forms import WebsiteEnquiryForm
+    from .providers import facebook_leads
+
+    intake_settings = IntegrationSettings.current()
+    if not intake_settings.facebook_leads_enabled:
+        raise WebsiteIntakeError("Facebook/Instagram Lead Ads is turned off for this installation.")
+    branch = intake_settings.website_intake_branch
+    if branch is None:
+        raise WebsiteIntakeError("No intake branch is configured (Integrations settings).")
+
+    raw = facebook_leads.fetch_lead(leadgen_id)
+    mapped = facebook_leads.parse_lead_fields(raw)
+    form = WebsiteEnquiryForm(mapped)
+    if not form.is_valid():
+        raise WebsiteIntakeError(f"Lead {leadgen_id} could not be validated: {form.errors.as_text()}")
+    return _intake_lead(
+        form.cleaned_data, branch, source=Lead.Source.SOCIAL, followup_purpose="Call back on Facebook/Instagram lead"
+    )
 
 
 # ------------------------------------------------------------------ outbound queue (durable outbox)

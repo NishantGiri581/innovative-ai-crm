@@ -61,6 +61,10 @@ class IntegrationSettings(models.Model):
     website_round_robin_cursor = models.PositiveIntegerField(
         default=0, editable=False, help_text="Internal: which eligible staff member is due the next lead."
     )
+    facebook_leads_enabled = models.BooleanField(
+        default=False,
+        help_text="Accept leads from connected Facebook/Instagram Lead Ads forms (needs META_* set in crm.env).",
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:

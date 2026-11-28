@@ -1033,3 +1033,58 @@ Facebook/Instagram Lead Ads (shares Meta's Graph API infrastructure with the Wha
 then Google Calendar, Razorpay, Zoho Books, Tally (offline XML export/import, per the user's own
 spec's accepted alternative to a live API), cloud telephony, travel supplier APIs, and the
 AI-drafting assistant (rule-based from local package data — no cloud model is approved).
+
+---
+
+## Phase 11d — Facebook/Instagram Lead Ads
+
+**Date:** 2026-11-28
+**Status:** Implemented and tested (mocked Graph API); no webhook registered with Meta, no real
+lead fetched. Committed locally; not pushed at the time of this entry.
+
+### Completed
+
+- Refactored `apps.integrations.services.intake_website_enquiry` into a shared `_intake_lead(data,
+  branch, *, source, followup_purpose)` core, so every "no logged-in human" intake path (website
+  form, now Lead Ads) goes through the exact same customer/lead creation, duplicate handling and
+  audit trail, parameterized only by where the lead came from and what the follow-up should say.
+- `apps/integrations/providers/facebook_leads.py`: `fetch_lead` (Graph API `GET
+  {leadgen_id}?fields=field_data,...`), `parse_lead_fields` (maps Meta's free-form `field_data`
+  onto the website form's shape — known fields by name, every other question a form asks folded
+  into the enquiry's message so nothing typed is silently dropped), `verify_signature`
+  (`X-Hub-Signature-256`, its own `META_APP_SECRET` — usually a different Meta App from WhatsApp).
+- `services.intake_facebook_lead(leadgen_id)`: fetch → map → validate through the same
+  `WebsiteEnquiryForm` → `_intake_lead(..., source=Lead.Source.SOCIAL)`.
+- `/public/facebook/webhook/`: same GET-challenge/POST-signed-event shape as the WhatsApp webhook;
+  events recorded through `InboundEvent` (exactly-once even on Meta's retries) before being
+  processed, so a transient failure fetching one lead doesn't lose track of it or reprocess others.
+- `IntegrationSettings.facebook_leads_enabled` (new field, migration `0002`); reuses the existing
+  `website_intake_branch`/round-robin cursor rather than adding a parallel one, since both are the
+  same underlying question ("which branch handles a lead nobody at the business has seen yet").
+
+### Bugs found while testing (fixed before commit)
+
+- `TravelEnquiry.destination` cannot be blank, but a Facebook/Instagram lead form essentially never
+  asks a "destination" question by that name — every Lead Ads submission would have failed to file
+  whenever Tour & Travel was the (very likely, for this product's actual customers) default
+  pipeline. Fixed: `_intake_lead` uses "Not specified yet" when the channel supplied nothing,
+  exactly like a vague walk-in enquiry a human would log the same way, to be filled in on the first
+  follow-up call. Found by a test using data shaped like a *real* Lead Ads form, not an idealized one.
+- Separately, more significant: **the customer's email was never saved**, for the website form
+  *and* every other automated intake channel — `_intake_lead`'s `CustomerForm` data never included
+  an `email` key at all, so it was silently discarded regardless of source. Found via a new test
+  for the Facebook path; added a direct regression test for the website form too, since the same
+  bug has been live there since phase 11.
+
+### Test results
+
+- `pytest`: **+12** facebook_leads tests on top of phase 11c's 546 (plus the 1 new website-form
+  email regression test) = **559**. Every Graph API call is mocked (`unittest.mock.patch` on
+  `fetch_lead`); no test makes a real HTTP request.
+- `ruff check` / `ruff format --check`: clean. `manage.py check`: no issues. One migration
+  (`0002_integrationsettings_facebook_leads_enabled`), applied.
+
+### Next step
+
+Google Calendar, Razorpay, Zoho Books, Tally (offline XML export/import), cloud telephony, travel
+supplier APIs, AI-drafting assistant.

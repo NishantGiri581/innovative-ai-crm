@@ -21,6 +21,7 @@ urlpatterns = [
     path("integrations/", include("apps.integrations.urls")),
     path("public/enquiry/", include("apps.integrations.public_urls")),
     path("public/whatsapp/webhook/", include("apps.integrations.whatsapp_urls")),
+    path("public/facebook/webhook/", include("apps.integrations.facebook_urls")),
 ]
 
 handler403 = "apps.accounts.views.permission_denied"

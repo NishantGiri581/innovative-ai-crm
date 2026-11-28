@@ -29,7 +29,7 @@ from apps.organizations.models import Branch
 from . import services
 from .forms import WebsiteEnquiryForm
 from .models import InboundEvent, IntegrationSettings, OutboundTask
-from .providers import whatsapp
+from .providers import facebook_leads, whatsapp
 
 logger = logging.getLogger(__name__)
 
@@ -128,15 +128,56 @@ def _apply_whatsapp_event(parsed: dict) -> None:
     )
 
 
+@csrf_exempt
+@require_http_methods(["GET", "POST"])
+def facebook_leads_webhook(request):
+    """Meta's Lead Ads webhook (``leadgen`` field): same GET verify-challenge / POST signed-event
+    shape as the WhatsApp webhook, a different app secret/verify token (usually a different Meta
+    App — see docs/architecture.md)."""
+    if request.method == "GET":
+        if (
+            request.GET.get("hub.mode") == "subscribe"
+            and settings.META_VERIFY_TOKEN
+            and request.GET.get("hub.verify_token") == settings.META_VERIFY_TOKEN
+        ):
+            return HttpResponse(request.GET.get("hub.challenge", ""), content_type="text/plain")
+        return HttpResponseForbidden("Verification failed.")
+
+    if not facebook_leads.verify_signature(request.body, request.META.get("HTTP_X_HUB_SIGNATURE_256")):
+        return HttpResponseForbidden("Invalid signature.")
+
+    try:
+        payload = json.loads(request.body)
+    except ValueError:
+        return HttpResponse(status=400)
+
+    for parsed in facebook_leads.parse_webhook_payload(payload):
+        event, is_new = services.record_inbound("facebook_leads", parsed["event_id"], parsed)
+        if not is_new:
+            continue
+        try:
+            services.intake_facebook_lead(parsed["leadgen_id"])
+        except Exception:  # noqa: BLE001 - one bad lead must not break the rest of the batch
+            logger.exception("Failed to process Facebook/Instagram lead %s", parsed["leadgen_id"])
+            event.status = InboundEvent.Status.FAILED
+            event.error = "See server logs."
+        else:
+            event.status = InboundEvent.Status.PROCESSED
+        event.processed_at = timezone.now()
+        event.save(update_fields=["status", "error", "processed_at"])
+    return HttpResponse("OK")
+
+
 class IntegrationSettingsForm(forms.ModelForm):
     class Meta:
         model = IntegrationSettings
-        fields = ["website_enabled", "website_intake_branch"]
+        fields = ["website_enabled", "facebook_leads_enabled", "website_intake_branch"]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["website_intake_branch"].queryset = Branch.objects.filter(is_active=True)
         self.fields["website_intake_branch"].required = False
+        self.fields["website_intake_branch"].label = "Automated intake branch (website form + Facebook/Instagram leads)"
 
 
 @owner_required
