@@ -91,9 +91,9 @@ def test_record_inbound_does_not_collide_across_providers():
 
 @pytest.mark.django_db
 def test_process_outbox_marks_unconfigured_providers_needs_attention(capsys):
-    # email has no adapter registered at all yet (unlike whatsapp, which has one but needs
-    # credentials — see test_whatsapp.py for that path).
-    task = services.enqueue_outbound("email", "send_quotation", {}, idempotency_key="no-adapter-yet")
+    # A provider name with no adapter registered at all (every real provider gets one sooner or
+    # later — see test_whatsapp.py / test_email.py for the "adapter exists but not configured" path).
+    task = services.enqueue_outbound("no_adapter_yet", "send_quotation", {}, idempotency_key="no-adapter-yet")
     call_command("process_outbox")
     task.refresh_from_db()
     assert task.status == OutboundTask.Status.NEEDS_ATTENTION

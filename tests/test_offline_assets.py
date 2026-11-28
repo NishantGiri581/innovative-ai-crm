@@ -17,13 +17,19 @@ EXTERNAL_REF = re.compile(
     re.I,
 )
 NETWORK_MODULES = re.compile(
-    r"^\s*(?:import|from)\s+(requests|httpx|urllib3|aiohttp|openai|anthropic)\b|urllib\.request", re.M
+    # Import statements only (not e.g. a settings string like "django.core.mail.backends.smtp.…",
+    # which configures which backend to use but doesn't itself make a call).
+    r"^\s*(?:import|from)\s+(requests|httpx|urllib3|aiohttp|openai|anthropic|smtplib|django\.core\.mail)\b"
+    r"|urllib\.request",
+    re.M,
 )
 NETWORK_ALLOWED = {
-    # One file per integration provider, each calling exactly one documented, fixed-host API over
-    # HTTPS, and run only via the one systemd unit (innovative-crm-outbox.service) with outbound
-    # internet enabled — see docs/architecture.md → "Integrations".
+    # One file per integration provider, each calling exactly one documented, fixed-host API (or,
+    # for email, the configured SMTP server) over an encrypted connection, and run only via the one
+    # systemd unit (innovative-crm-outbox.service) with outbound internet enabled — see
+    # docs/architecture.md → "Integrations".
     "apps/integrations/providers/whatsapp.py",
+    "apps/integrations/providers/email.py",
 }
 
 

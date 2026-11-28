@@ -119,6 +119,18 @@ WHATSAPP_APP_SECRET = env("WHATSAPP_APP_SECRET", "")
 WHATSAPP_VERIFY_TOKEN = env("WHATSAPP_VERIFY_TOKEN", "")
 WHATSAPP_API_VERSION = env("WHATSAPP_API_VERSION", "v21.0")
 
+# Email (apps.integrations, Django's own SMTP backend — django.core.mail, no new dependency).
+# Blank EMAIL_HOST_USER/PASSWORD = not configured: the adapter refuses to send instead of trying
+# anonymous SMTP to localhost:25 and failing confusingly.
+EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+EMAIL_HOST = env("EMAIL_HOST", "")
+EMAIL_PORT = env_int("EMAIL_PORT", 587)
+EMAIL_HOST_USER = env("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = env("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
+EMAIL_USE_SSL = env_bool("EMAIL_USE_SSL", False)
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "")
+
 # Phone numbers without a leading + are treated as national numbers of this country.
 # v1 supports India (+91, 10-digit national numbers).
 CRM_DEFAULT_COUNTRY_CODE = "91"

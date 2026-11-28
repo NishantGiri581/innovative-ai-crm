@@ -10,6 +10,7 @@ import logging
 from django import forms
 from django.conf import settings
 from django.contrib import messages
+from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.db.models import Count
 from django.http import HttpResponse, HttpResponseForbidden
@@ -186,3 +187,33 @@ def outbox_retry(request, pk):
     task.save(update_fields=["status", "attempts", "last_error", "next_attempt_at", "updated_at"])
     messages.success(request, f"Queued {task.get_provider_display()} task for retry.")
     return redirect("integrations:dashboard")
+
+
+@login_required
+@require_GET
+def quotation_pdf(request, lead_id):
+    """Download a quotation PDF for a lead. Fully offline — no integration needs to be
+    configured; see apps.integrations.pdf."""
+    from apps.leads.selectors import leads_for
+
+    from .pdf import render_quotation_pdf
+
+    lead = get_object_or_404(leads_for(request.user).select_related("customer", "assigned_to"), pk=lead_id)
+    pdf_bytes = render_quotation_pdf(lead)
+    response = HttpResponse(pdf_bytes, content_type="application/pdf")
+    response["Content-Disposition"] = f'attachment; filename="quotation-{lead.pk}.pdf"'
+    return response
+
+
+@login_required
+@require_http_methods(["POST"])
+def email_quotation(request, lead_id):
+    from apps.leads.selectors import leads_for
+
+    lead = get_object_or_404(leads_for(request.user).select_related("customer", "assigned_to"), pk=lead_id)
+    if not lead.customer.email:
+        messages.error(request, "This customer has no email address on file.")
+    else:
+        services.enqueue_quotation_email(lead)
+        messages.success(request, f"Quotation queued to email to {lead.customer.email}.")
+    return redirect("leads:detail", pk=lead.pk)

@@ -72,6 +72,22 @@
     </div>
     {% endif %}
 
+    <div class="card">
+      <h2>Quotation</h2>
+      <p class="muted small">Generated from this enquiry's own data — works offline, no integration needed.</p>
+      <div class="actions">
+        <a class="btn btn-secondary" href="{% url 'integrations:quotation_pdf' lead.pk %}">Download PDF</a>
+        {% if lead.customer.email %}
+        <form method="post" action="{% url 'integrations:email_quotation' lead.pk %}" style="display:inline">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-secondary">Email to {{ lead.customer.email }}</button>
+        </form>
+        {% else %}
+        <span class="muted small">Add the customer's email to send it directly.</span>
+        {% endif %}
+      </div>
+    </div>
+
     {% if reassign_form %}
     <div class="card">
       <h2>Assignment</h2>

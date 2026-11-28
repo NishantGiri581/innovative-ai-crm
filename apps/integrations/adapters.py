@@ -31,6 +31,13 @@ def _whatsapp_send(task: OutboundTask) -> str:
     return whatsapp.send(task)
 
 
+def _email_send(task: OutboundTask) -> str:
+    from .providers import email
+
+    return email.send(task)
+
+
 ADAPTERS: dict[str, Callable[[OutboundTask], str]] = {
     "whatsapp": _whatsapp_send,
+    "email": _email_send,
 }

@@ -969,3 +969,67 @@ Tell the user exactly what's needed to go live (template name/params, and the we
 deployment decision), then move to whichever of the remaining integrations the user picks next
 (Facebook/Instagram Lead Ads, email, Google Calendar, Razorpay, Tally, Zoho Books, telephony,
 travel suppliers, AI drafting) — each still needs its own provider/account decision first.
+
+---
+
+## Phase 11c — Email + offline quotation PDF
+
+**Date:** 2026-11-28
+**Status:** Implemented and tested (locmem/test email backend); no real SMTP server used. Committed
+locally; not pushed at the time of this entry.
+
+### Approvals
+
+User: "...email bhi send hone chahiye pura system bna do and last main hum .env main sab access dal
+denge" (continuing the "build the whole thing, we'll fill in .env at the end" instruction for the
+remaining 9 integrations). Tried `uv add reportlab` for PDF generation — **blocked by Claude Code's
+permission system** ("Undermining Oversight": an unreviewed new dependency). Did not work around
+it; built a dependency-free PDF writer instead (see below) and will ask before adding any package.
+
+### Completed
+
+- `apps/integrations/pdf.py`: a minimal, dependency-free PDF writer (stdlib `zlib` only) —
+  Helvetica (a standard PDF font, no embedding needed), word-wrapped label/value lines, correct
+  object offsets and xref table. `render_quotation_pdf(lead)` builds the content straight from a
+  lead's own (and its `TravelEnquiry`'s) data — no integration or credentials needed, works fully
+  offline. Verified against a real PDF renderer, not just this project's own code: `file` identifies
+  it as a valid PDF 1.4 document, and macOS Quick Look (PDFKit) renders it correctly.
+- `apps/integrations/providers/email.py`: Django's own SMTP backend (`django.core.mail`, already
+  part of Django — no new dependency). `send(task)` delivers `{to, subject, body}` and attaches a
+  freshly-rendered quotation PDF when `lead_id` is given (generated at send time, never stored as a
+  stale binary in the queue). Raises `NotConfigured` without `EMAIL_HOST`/`_USER`/`_PASSWORD`.
+- Lead detail page: a new "Quotation" card — **Download PDF** (works immediately, no setup) and
+  **Email to <address>** (queues through the outbox) when the customer has an email on file.
+  Scoped by the same `leads_for()` permission every other enquiry page uses.
+- `tests/test_offline_assets.py`: extended `NETWORK_ALLOWED`/`NETWORK_MODULES` for
+  `providers/email.py`; tightened the regex to match only actual import statements (it was also
+  matching the `EMAIL_BACKEND` setting's string value in `config/settings/base.py`, a real false
+  positive caught by running the suite, not reasoned out in advance).
+
+### Bugs found while testing (fixed before commit)
+
+- The quotation PDF's em dash rendered as `?` — Helvetica's WinAnsiEncoding doesn't cover the
+  Unicode em-dash code point, and the writer's Latin-1 fallback silently replaced it. Fixed by
+  mapping common "smart" punctuation (em/en dash, curly quotes, ellipsis) to their real
+  WinAnsiEncoding bytes before falling back to replacement — caught by actually opening the
+  generated file in Quick Look, not by reading the code.
+- `OutboundTask.provider` is `max_length=20`; an existing test's placeholder provider name
+  (`"nonexistent_provider_for_testing"`, 32 chars) overflowed it once a real DB write was attempted
+  — a real schema-level bug in the test itself, not something a code read would have caught either.
+  Shortened to `"no_adapter_yet"`.
+
+### Test results
+
+- `pytest`: **+23** (15 for `pdf.py` + `providers/email.py` together, plus the lead-detail view
+  tests) on top of phase 11b's 523. Every email test uses Django's test email backend
+  (`django.core.mail.outbox`); no test opens a real SMTP connection. The PDF tests decompress and
+  inspect the actual content stream rather than trusting the writer's own claims.
+- `ruff check` / `ruff format --check`: clean. `manage.py check`: no issues.
+  `makemigrations --check --dry-run`: no changes (no schema change this slice).
+
+### Next step
+
+Facebook/Instagram Lead Ads (shares Meta's Graph API infrastructure with the WhatsApp work),
+then Google Calendar, Razorpay, Zoho Books, Tally (offline XML export/import, per the user's own
+spec's accepted alternative to a live API), cloud telephony, travel supplier APIs, and the
+AI-drafting assistant (rule-based from local package data — no cloud model is approved).

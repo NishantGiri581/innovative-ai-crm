@@ -229,3 +229,24 @@ def record_inbound(provider: str, external_event_id: str, payload: dict) -> tupl
         return event, True
     except IntegrityError:
         return InboundEvent.objects.get(provider=provider, external_event_id=external_event_id), False
+
+
+# ------------------------------------------------------------------ quotation email
+
+
+def enqueue_quotation_email(lead) -> OutboundTask:
+    """Queue a quotation email for a lead. Idempotent per (lead, version) so re-clicking "Email
+    quotation" before it's sent doesn't queue it twice; a new quote after that re-enables it (the
+    key changes with ``updated_at``, which a new quote bumps)."""
+    customer = lead.customer
+    destination = getattr(getattr(lead, "travel", None), "destination", None)
+    subject = f"Your quotation{f' — {destination}' if destination else ''}"
+    body = f"Dear {customer.name},\n\nPlease find your quotation attached.\n\nRegards,\n{lead.assigned_to}"
+    key = f"lead:{lead.pk}:email:quote:{lead.updated_at.isoformat()}"
+    return enqueue_outbound(
+        "email",
+        "send_quotation",
+        {"to": [customer.email], "subject": subject, "body": body, "lead_id": lead.pk},
+        idempotency_key=key,
+        related=lead,
+    )
