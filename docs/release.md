@@ -92,7 +92,7 @@ none of the below has been provisioned, and none will be without asking first:
 
 | Integration | Needs from the owner before it can be built live |
 |---|---|
-| WhatsApp Business | A WhatsApp Business Platform account (direct Meta Cloud API, or a BSP such as 360dialog/Gupshup/Twilio), a verified business, approved message templates, a phone number |
+| WhatsApp Business | **Code done** (`apps/integrations/providers/whatsapp.py`, Meta Cloud API). Still needed: real `WHATSAPP_*` values in `crm.env`; at least one **approved** message template (name + exact variable order) for template sends; a public HTTPS URL for the webhook (a deployment decision, not done) if incoming messages should reach the CRM |
 | Facebook/Instagram Lead Ads | A Meta Business account, a connected Facebook Page, access to the Lead Ads forms, and (for anything beyond manual CSV export from Meta) Meta App Review |
 | Email | An SMTP account or a transactional email provider (e.g. Amazon SES, Postmark, SendGrid) and a sending domain with SPF/DKIM |
 | Google Calendar | A Google Cloud project, an OAuth consent screen (verified, if used by more than a handful of test accounts), and which staff calendars to sync |

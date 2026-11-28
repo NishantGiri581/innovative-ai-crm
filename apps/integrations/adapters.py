@@ -19,8 +19,18 @@ from collections.abc import Callable
 
 from .models import OutboundTask
 
-ADAPTERS: dict[str, Callable[[OutboundTask], str]] = {}
-
 
 class NotConfigured(Exception):
-    """Raised by process_outbox itself for a provider with no adapter registered."""
+    """Raised by an adapter whose credentials aren't set — handled the same as no adapter at all
+    (the task lands as needs_attention, no retry backoff wasted on a problem retrying can't fix)."""
+
+
+def _whatsapp_send(task: OutboundTask) -> str:
+    from .providers import whatsapp
+
+    return whatsapp.send(task)
+
+
+ADAPTERS: dict[str, Callable[[OutboundTask], str]] = {
+    "whatsapp": _whatsapp_send,
+}

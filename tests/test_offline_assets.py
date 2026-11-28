@@ -1,4 +1,10 @@
-"""The CRM must run with the internet disconnected: no external assets or calls."""
+"""The CRM must run with the internet disconnected: no external assets or calls.
+
+Phase 11 added `apps.integrations` at the user's explicit request for a *hybrid* model: the CRM
+itself (every app below) still runs fully offline, but configured integration providers reach out
+once a connection is available, strictly from the files in ``NETWORK_ALLOWED`` below — nothing
+else. Adding a file to that list is a deliberate, reviewed decision, not something to do to silence
+this test; see docs/architecture.md → "Integrations"."""
 
 import re
 from pathlib import Path
@@ -13,6 +19,12 @@ EXTERNAL_REF = re.compile(
 NETWORK_MODULES = re.compile(
     r"^\s*(?:import|from)\s+(requests|httpx|urllib3|aiohttp|openai|anthropic)\b|urllib\.request", re.M
 )
+NETWORK_ALLOWED = {
+    # One file per integration provider, each calling exactly one documented, fixed-host API over
+    # HTTPS, and run only via the one systemd unit (innovative-crm-outbox.service) with outbound
+    # internet enabled — see docs/architecture.md → "Integrations".
+    "apps/integrations/providers/whatsapp.py",
+}
 
 
 def _files(*patterns):
@@ -35,6 +47,19 @@ def test_application_code_makes_no_network_calls():
     offenders = [
         str(p.relative_to(ROOT))
         for p in _files("apps/**/*.py", "config/**/*.py")
-        if "tests" not in p.parts and NETWORK_MODULES.search(p.read_text(encoding="utf-8"))
+        if "tests" not in p.parts
+        and str(p.relative_to(ROOT)) not in NETWORK_ALLOWED
+        and NETWORK_MODULES.search(p.read_text(encoding="utf-8"))
     ]
     assert offenders == []
+
+
+def test_network_allowlist_has_no_stale_or_missing_entries():
+    """Keeps NETWORK_ALLOWED honest: every entry must still exist and still be the reason it's
+    listed (use a network module) — a later refactor that removes the call must also remove it here."""
+    for rel in NETWORK_ALLOWED:
+        path = ROOT / rel
+        assert path.is_file(), f"{rel} is in NETWORK_ALLOWED but no longer exists"
+        assert NETWORK_MODULES.search(path.read_text(encoding="utf-8")), (
+            f"{rel} is in NETWORK_ALLOWED but no longer references a network module — remove it"
+        )

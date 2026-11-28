@@ -370,10 +370,33 @@ opened to the office's own public IP with its own certificate, or a small relay 
 **Owner-only Integrations screen** (`/integrations/`): turn the website form on/off and pick its
 intake branch, see outbox/inbox counts by status, see and retry recent failures.
 
+**Implemented: WhatsApp Business (Meta Cloud API)** (`apps/integrations/providers/whatsapp.py`).
+The one file in this entire project allowed to make an outbound network call outside a test (see
+`tests/test_offline_assets.py::NETWORK_ALLOWED`), using the standard library (`urllib.request`,
+not a new dependency) against the one fixed host `graph.facebook.com`.
+- **Outbound**: `send(task)` posts an `OutboundTask`'s payload (`{"to": ..., "text": ...}` or
+  `{"to": ..., "template": {"name", "language", "components"}}`) to the Cloud API and returns the
+  message id. Needs `WHATSAPP_ACCESS_TOKEN` / `WHATSAPP_PHONE_NUMBER_ID`; without them it raises
+  `NotConfigured` and `process_outbox` lands the task as `needs_attention` (no wasted retries).
+  Sending a *template* message requires the template to already be **approved** in Meta Business
+  Manager — this code cannot invent one.
+- **Inbound**: `/public/whatsapp/webhook/` — the GET subscription challenge (checked against
+  `WHATSAPP_VERIFY_TOKEN`) and the POST event delivery (checked against `WHATSAPP_APP_SECRET` via
+  `X-Hub-Signature-256`; an invalid/missing signature is refused before the payload is parsed).
+  Events are deduplicated through the same `InboundEvent` idempotency as everything else. An
+  incoming message is matched to a customer by phone and logged on their most recently updated
+  open enquiry (`Activity`, kind `contact`); unmatched numbers and delivery-status updates are
+  still recorded (visible in the Integrations screen's inbox count) but don't touch a lead.
+- **Not done without being asked first**: no real message has been sent, no webhook has been
+  registered with Meta, and this endpoint is not reachable from the public internet — Meta's
+  servers cannot reach a webhook that only exists on the office LAN. Going live needs real
+  `WHATSAPP_*` values in `crm.env` (never in code or git) **and** a public-reachable HTTPS URL for
+  the webhook (a deployment decision — see `docs/release.md`).
+
 **Not yet implemented** (each needs a provider decision and/or paid account from the owner before
-work can start on it — see `docs/release.md`): WhatsApp Business, Facebook/Instagram Lead Ads,
-email delivery, Google Calendar sync, Razorpay, Tally, Zoho Books, cloud telephony, travel
-supplier APIs, the AI quotation-drafting assistant.
+work can start on it — see `docs/release.md`): Facebook/Instagram Lead Ads, email delivery, Google
+Calendar sync, Razorpay, Tally, Zoho Books, cloud telephony, travel supplier APIs, the AI
+quotation-drafting assistant.
 
 ## Production security settings (`config/settings/prod.py`)
 

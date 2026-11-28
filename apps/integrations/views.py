@@ -1,11 +1,18 @@
-"""Views: the public website enquiry endpoint, and the owner-only Integrations screen that shows
-queue health (durable outbox/inbox) and lets the owner turn an integration on and configure it."""
+"""Views: the public website enquiry endpoint, the WhatsApp webhook, and the owner-only
+Integrations screen that shows queue health (durable outbox/inbox) and lets the owner turn an
+integration on and configure it."""
 
 from __future__ import annotations
 
+import json
+import logging
+
 from django import forms
+from django.conf import settings
 from django.contrib import messages
+from django.core.exceptions import ValidationError
 from django.db.models import Count
+from django.http import HttpResponse, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
@@ -13,11 +20,17 @@ from django.views.decorators.http import require_GET, require_http_methods
 
 from apps.accounts.permissions import owner_required
 from apps.accounts.throttle import client_ip
+from apps.customers.phone import normalize_phone
+from apps.customers.selectors import phone_matches
+from apps.leads.models import Activity
 from apps.organizations.models import Branch
 
 from . import services
 from .forms import WebsiteEnquiryForm
 from .models import InboundEvent, IntegrationSettings, OutboundTask
+from .providers import whatsapp
+
+logger = logging.getLogger(__name__)
 
 # A public form embedded on someone else's website posts cross-origin, so Django's cookie-based
 # CSRF token cannot apply here; the honeypot field and the IP rate limit stand in for it instead.
@@ -49,6 +62,69 @@ def website_enquiry(request):
     except services.WebsiteIntakeError:
         return render(request, "integrations/website_enquiry_result.html", {"ok": False, "message": GENERIC_PROBLEM})
     return render(request, "integrations/website_enquiry_result.html", {"ok": True, "message": GENERIC_THANKS})
+
+
+@csrf_exempt
+@require_http_methods(["GET", "POST"])
+def whatsapp_webhook(request):
+    """Meta's WhatsApp Cloud API webhook: GET is the one-time subscription challenge, POST is
+    every message/status event afterward. Public, unauthenticated (Meta cannot log in) —
+    ``verify_signature``/``WHATSAPP_VERIFY_TOKEN`` are what stand in for auth here."""
+    if request.method == "GET":
+        if (
+            request.GET.get("hub.mode") == "subscribe"
+            and settings.WHATSAPP_VERIFY_TOKEN
+            and request.GET.get("hub.verify_token") == settings.WHATSAPP_VERIFY_TOKEN
+        ):
+            return HttpResponse(request.GET.get("hub.challenge", ""), content_type="text/plain")
+        return HttpResponseForbidden("Verification failed.")
+
+    if not whatsapp.verify_signature(request.body, request.META.get("HTTP_X_HUB_SIGNATURE_256")):
+        return HttpResponseForbidden("Invalid signature.")
+
+    try:
+        payload = json.loads(request.body)
+    except ValueError:
+        return HttpResponse(status=400)
+
+    for parsed in whatsapp.parse_webhook_payload(payload):
+        event, is_new = services.record_inbound("whatsapp", parsed["event_id"], parsed)
+        if not is_new:
+            continue  # Meta retried a delivery we already processed.
+        try:
+            _apply_whatsapp_event(parsed)
+        except Exception:  # noqa: BLE001 - one bad event must not break the rest of the batch
+            logger.exception("Failed to process WhatsApp event %s", parsed["event_id"])
+            event.status = InboundEvent.Status.FAILED
+            event.error = "See server logs."
+        else:
+            event.status = InboundEvent.Status.PROCESSED
+        event.processed_at = timezone.now()
+        event.save(update_fields=["status", "error", "processed_at"])
+    # Meta requires a fast 200 regardless of what happened above, or it will retry the whole batch.
+    return HttpResponse("OK")
+
+
+def _apply_whatsapp_event(parsed: dict) -> None:
+    if parsed["kind"] != "message" or not parsed.get("from"):
+        return  # Status updates (sent/delivered/read) are recorded above; nothing further to do yet.
+    try:
+        from_number = normalize_phone(parsed["from"])
+    except ValidationError:
+        return  # Meta sent something that doesn't parse as a phone number; nothing to match.
+    customer = phone_matches([from_number]).first()
+    if customer is None:
+        return  # No matching customer: visible in the inbox list, not attached to anything.
+    lead = customer.leads.filter(status="open").order_by("-updated_at").first()
+    if lead is None:
+        return
+    Activity.objects.create(
+        lead=lead,
+        kind=Activity.Kind.CONTACT,
+        actor=None,
+        body=parsed.get("text", ""),
+        data={"channel": "WhatsApp (incoming)"},
+    )
 
 
 class IntegrationSettingsForm(forms.ModelForm):

@@ -110,6 +110,15 @@ CRM_TRUST_X_FORWARDED_FOR = env_bool("CRM_TRUST_X_FORWARDED_FOR", False)
 CRM_PUBLIC_INTAKE_MAX_PER_IP = env_int("CRM_PUBLIC_INTAKE_MAX_PER_IP", 10)
 CRM_PUBLIC_INTAKE_WINDOW_SECONDS = env_int("CRM_PUBLIC_INTAKE_WINDOW_SECONDS", 600)
 
+# WhatsApp Business (Meta Cloud API). Blank = not configured: the adapter refuses to send instead
+# of guessing, and the webhook refuses verification. Never set these anywhere but crm.env (never
+# in code, never in git). See docs/installation.md.
+WHATSAPP_ACCESS_TOKEN = env("WHATSAPP_ACCESS_TOKEN", "")
+WHATSAPP_PHONE_NUMBER_ID = env("WHATSAPP_PHONE_NUMBER_ID", "")
+WHATSAPP_APP_SECRET = env("WHATSAPP_APP_SECRET", "")
+WHATSAPP_VERIFY_TOKEN = env("WHATSAPP_VERIFY_TOKEN", "")
+WHATSAPP_API_VERSION = env("WHATSAPP_API_VERSION", "v21.0")
+
 # Phone numbers without a leading + are treated as national numbers of this country.
 # v1 supports India (+91, 10-digit national numbers).
 CRM_DEFAULT_COUNTRY_CODE = "91"

@@ -886,3 +886,86 @@ Add one provider at a time behind the same outbox/inbox, starting wherever the o
 concrete provider/account first (see the table in `docs/release.md` — each needs a decision this
 session cannot make alone). The Facebook/Instagram Lead Ads, Google Calendar, Razorpay, Tally/Zoho
 Books, cloud telephony, travel supplier and AI-drafting pieces are all still open.
+
+---
+
+## Phase 11b — WhatsApp Business (Meta Cloud API)
+
+**Date:** 2026-11-28
+**Status:** Code implemented and tested (mocked network); no real send made, no webhook
+registered with Meta. Committed locally; not pushed at the time of this entry.
+
+### Approvals
+
+User: "sab hai mere pass" (confirming they have a WhatsApp Business account) after being asked
+which provider and whether they already have an account. Proceeded with the direct Meta Cloud API
+(the official route, no BSP middleman) as the default interpretation; flagged this explicitly so
+the user can correct it if they actually meant a BSP (360dialog/Gupshup/Twilio etc.), which would
+need a different adapter.
+
+### Completed
+
+- `apps/integrations/providers/whatsapp.py`: outbound `send(task)` (text or approved-template
+  message via the Cloud API's `/messages` endpoint, stdlib `urllib.request` only — no new
+  dependency), `verify_signature` (`X-Hub-Signature-256` via `WHATSAPP_APP_SECRET`),
+  `parse_webhook_payload` (flattens Meta's nested JSON into normalized message/status events).
+  Raises `NotConfigured` when `WHATSAPP_ACCESS_TOKEN`/`WHATSAPP_PHONE_NUMBER_ID` are blank.
+- `process_outbox` now distinguishes "no adapter registered" (generic, any future provider) from
+  `NotConfigured` (adapter exists, credentials don't) — both land as `needs_attention` without
+  wasting retry attempts, with a message naming exactly what to set.
+- `/public/whatsapp/webhook/` (no login — Meta can't log in; the verify token and signature check
+  stand in for auth): GET answers Meta's one-time subscription challenge; POST records every event
+  through the existing `InboundEvent` idempotency, then matches an incoming message to a customer
+  by phone and logs it on their most recently updated open enquiry as a timeline `Activity`.
+  Unmatched numbers and delivery-status updates are recorded but don't touch a lead.
+- `tests/test_offline_assets.py`: the offline-guarantee test that checks no application code makes
+  a network call **correctly failed** the moment real network code was added — updated with an
+  explicit, documented `NETWORK_ALLOWED` set (currently just this one file) plus a new test that
+  keeps that list honest (fails if an allowed file stops using a network module, so nothing lingers
+  there without a reason), rather than weakening or deleting the guard.
+- Docs: `docs/architecture.md` ("Integrations" section expanded — what's implemented, exactly
+  where the one network call is allowed and why), `docs/release.md` (WhatsApp row updated: code
+  done, real credentials + an approved template + a public webhook URL still needed),
+  `docs/installation.md`, `.env.example`.
+
+### Bugs found while testing (fixed before commit)
+
+- The incoming webhook's customer match used Meta's raw `from` number (e.g. `919988776655`, no
+  `+`) directly against stored phone numbers (`+919988776655`) with no normalization — an exact
+  match that could never succeed. Found by a test that actually created a matching customer and
+  checked a timeline entry appeared, not by testing the parsing/signature logic in isolation. Fixed
+  by running the incoming number through the existing `apps.customers.phone.normalize_phone` before
+  matching — same normalizer every other phone lookup in the app already uses.
+- An existing test (`test_outbox.py`) asserted the generic "no adapter configured" message using
+  provider `whatsapp` — true when that test was written, false now that whatsapp has a real
+  (credential-gated) adapter. Switched that test to `email` (still genuinely unregistered) and left
+  a new, separate test to cover whatsapp's specific "adapter exists, not configured" path.
+
+### Explicitly not done (needs the user's go-ahead, per their own spec's stop conditions)
+
+- No real WhatsApp message has been sent to a real number.
+- No webhook has been registered in Meta's App dashboard, and `/public/whatsapp/webhook/` is not
+  reachable from the public internet (this install stays LAN-only by default) — Meta cannot
+  deliver anything until a public HTTPS URL is deployed for it, a decision this session will not
+  make unilaterally (see `docs/release.md` and the "Preserve the offline workflow" instruction in
+  the user's original request).
+- No approved message template name/variables were provided, so template sends (needed for the
+  first message outside Meta's 24-hour customer-service window — e.g. a quotation) use a
+  placeholder shape in code and tests; the real template name and parameter order must come from
+  what is actually approved in the user's Meta Business Manager.
+
+### Test results
+
+- `pytest`: **523 passed** (+16 WhatsApp tests, incl. signature verification, payload parsing,
+  outbound send with mocked HTTP, the full webhook HTTP path with a real signature, duplicate-event
+  and unknown-number handling; 1 existing test adjusted — see bugs above). Every test mocks the
+  network call; none makes a real request.
+- `ruff check` / `ruff format --check`: clean. `manage.py check`: no issues.
+  `makemigrations --check --dry-run`: no changes (no schema change this slice).
+
+### Next step
+
+Tell the user exactly what's needed to go live (template name/params, and the webhook's public
+deployment decision), then move to whichever of the remaining integrations the user picks next
+(Facebook/Instagram Lead Ads, email, Google Calendar, Razorpay, Tally, Zoho Books, telephony,
+travel suppliers, AI drafting) — each still needs its own provider/account decision first.

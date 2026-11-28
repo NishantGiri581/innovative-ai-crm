@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from django.core.management.base import BaseCommand
 
-from apps.integrations.adapters import ADAPTERS
+from apps.integrations.adapters import ADAPTERS, NotConfigured
 from apps.integrations.models import OutboundTask
 from apps.integrations.services import claim_due_tasks
 
@@ -41,6 +41,12 @@ class Command(BaseCommand):
             task.save(update_fields=["status", "updated_at"])
             try:
                 reference = adapter(task)
+            except NotConfigured as exc:
+                # A human needs to set up credentials; retrying on a timer would not help.
+                task.status = OutboundTask.Status.NEEDS_ATTENTION
+                task.last_error = str(exc)
+                task.save(update_fields=["status", "last_error", "updated_at"])
+                unconfigured += 1
             except Exception as exc:  # noqa: BLE001 - any adapter failure is a retryable delivery failure
                 task.mark_failed(str(exc))
                 failed += 1

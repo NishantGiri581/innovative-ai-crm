@@ -205,6 +205,15 @@ configured it has nothing to deliver and does nothing. Two settings control the 
 enquiry form's spam protection: `CRM_PUBLIC_INTAKE_MAX_PER_IP` (default 10) and
 `CRM_PUBLIC_INTAKE_WINDOW_SECONDS` (default 600).
 
+**WhatsApp Business (Meta Cloud API)**, once the owner has an account: set `WHATSAPP_ACCESS_TOKEN`,
+`WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET` and `WHATSAPP_VERIFY_TOKEN` in `crm.env` (never
+anywhere else). Sending then works as soon as the outbox timer next runs. **Receiving** a
+customer's WhatsApp messages needs Meta's servers to reach `https://<your-domain>/public/whatsapp/webhook/`
+over the public internet with `WHATSAPP_VERIFY_TOKEN` registered in Meta's App dashboard as the
+webhook's verify token — this install is LAN-only by default (§4), so that is a separate,
+deliberate decision (a port opened to the office's own public IP with its own certificate, or a
+small relay service) made and approved per customer, not a default of this installer.
+
 ## 8. Verified
 
 The full sequence above (offline install, HTTPS via the local CA, login, localhost-only ports, encrypted
