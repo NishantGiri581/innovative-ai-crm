@@ -198,6 +198,13 @@ After a few days, remove the old release: `sudo rm -rf /opt/innovative-crm/relea
 Daily maintenance (`innovative-crm-maintenance.timer`, 03:15) removes old failed-login records, stale CSV
 import previews (7 days) and expired sessions.
 
+`innovative-crm-outbox.timer` (every 5 minutes) delivers queued integration work (see
+`docs/architecture.md` → "Integrations"). It is the **only** unit in this install allowed outbound
+internet — every other unit, including the app itself, denies it. With no integration provider
+configured it has nothing to deliver and does nothing. Two settings control the public website
+enquiry form's spam protection: `CRM_PUBLIC_INTAKE_MAX_PER_IP` (default 10) and
+`CRM_PUBLIC_INTAKE_WINDOW_SECONDS` (default 600).
+
 ## 8. Verified
 
 The full sequence above (offline install, HTTPS via the local CA, login, localhost-only ports, encrypted

@@ -802,3 +802,87 @@ native-library entries before the owner publishes the draft (release checklist i
 vulnerability scan / SBOM / signed checksums / tag protection yet (`docs/release.md`, recorded as recommendations).
 
 **Published** (no longer a draft) at the user's instruction: https://github.com/NishantGiri581/innovative-ai-crm/releases/tag/v1.0.0
+
+---
+
+## Phase 11 — Integrations: outbox/inbox foundation + website enquiry form (in progress)
+
+**Date:** 2026-11-28
+**Status:** First slice implemented, tested, committed; not pushed at the time of this entry.
+
+### Approvals
+
+User asked for a large set of external integrations for the Tour & Travel business (website form,
+WhatsApp, Facebook/Instagram Lead Ads, email, Google Calendar, Razorpay, Tally, Zoho Books, cloud
+telephony, travel supplier APIs, an AI quotation-drafting assistant), with an explicit requirement
+that the CRM keep working fully offline and reconcile once reconnected (durable outbox/inbox,
+idempotency). This directly reverses the "no external APIs/cloud services" constraint every prior
+phase was built and reviewed against. Flagged this conflict and the real accounts/approvals each
+integration needs; user confirmed: "bhai online offline dono se use ho, kaam chalu karo and push
+krte raho" (works both online and offline; start the work; keep pushing).
+
+Given the size (11 integrations, several needing paid/approved provider accounts this session
+cannot provision), work proceeds incrementally: build what needs no external account first (the
+queue infrastructure + the website form), then add one provider at a time once its account/API
+choice is made. Nothing deploys publicly or spends money without asking first (per the user's own
+spec for this request).
+
+### Completed — `apps/integrations`
+
+- **Durable outbox** (`OutboundTask`): provider/kind/payload/status (queued → syncing → sent, or
+  failed → needs_attention after `max_attempts` with exponential backoff), a caller-supplied
+  `idempotency_key` (unique) so re-enqueuing the same work is a no-op, and a generic FK to the
+  related CRM object. `manage.py process_outbox` claims due tasks and hands them to an adapter
+  registered in `apps/integrations/adapters.py` (none implemented yet — see the table in
+  `docs/release.md` for what each provider needs); unconfigured providers land as
+  `needs_attention` with a clear reason rather than failing silently or looping forever.
+- **Durable inbox** (`InboundEvent`): `(provider, external_event_id)` unique, so a provider's
+  retried/replayed delivery is recorded and processed exactly once.
+- **Website enquiry form** (`/public/enquiry/`, no login): honeypot + per-IP rate limit
+  (`PublicIntakeAttempt`, mirrors the login throttle), duplicate customer reused by phone (new
+  enquiry goes to their existing salesperson), new customers round-robined across the configured
+  intake branch's active sales staff. Reuses `CustomerForm`/`LeadForm`/`TravelEnquiryForm` and the
+  existing `create_customer`/`create_lead` services via a synthetic request for the routed staff
+  member — same validation, audit trail (`Activity`, `AuditEvent`) and duplicate handling as a
+  lead entered by hand, no parallel code path. Auto-schedules a first follow-up (tomorrow 11:00)
+  so a website lead can't go cold unnoticed. Picks the Tour & Travel pipeline when a destination
+  is given and enabled, else the business's default pipeline (verified against both).
+- **Owner-only Integrations screen** (`/integrations/`): turn the website form on/off, pick its
+  intake branch, outbox/inbox counts by status, recent failures with one-click retry.
+- `innovative-crm-outbox.timer` (every 5 min) — the one systemd unit in this install allowed
+  outbound internet (`RestrictAddressFamilies` includes AF_INET/AF_INET6; every other unit,
+  including the app itself, has `IPAddressDeny=any`). Installed/enabled by `install.sh` like the
+  existing maintenance timer.
+- Docs: `docs/architecture.md` ("Integrations" section — design, what's implemented, what isn't
+  and why), `docs/release.md` (a table of exactly what each pending integration needs from the
+  owner before it can be built live), `docs/installation.md`, `.env.example`.
+
+### Bugs found while testing (fixed before commit)
+
+- Follow-up channel value was `"phone"` (confusing it with `Lead.Source.PHONE`); the real
+  `Channel` choice is `"call"` — caught by actually running the intake end-to-end, not just unit
+  tests of the pieces.
+- Pipeline selection correctly fell back to the business's actual default pipeline when the Tour &
+  Travel preset was inactive in this dev database (not a bug — confirmed by checking pipeline
+  state directly) — temporarily reactivated it in the dev DB to also verify the travel path.
+- The rate limit's threshold was read from Django settings at **module import time**
+  (`RATE_LIMIT_MAX = getattr(settings, ...)` at module level), so a test overriding the setting at
+  runtime had no effect and the limit silently never triggered. Fixed to read `settings.*` inside
+  the function on every call, matching the proven pattern already used by the login throttle
+  (`apps/accounts/throttle.py`) — found by a test that explicitly exercised the limit, not by
+  reading the code.
+
+### Test results
+
+- `pytest`: **507 passed** (+28: website intake happy path, duplicate reuse, round robin, each
+  "misconfigured" refusal, the HTTP endpoint incl. honeypot and rate limiting, outbox idempotency/
+  backoff/adapter dispatch, inbox idempotency, owner-only dashboard + settings + retry).
+- `ruff check` / `ruff format --check`: clean. `manage.py check`: no issues.
+  `makemigrations --check --dry-run`: no changes.
+
+### Next step
+
+Add one provider at a time behind the same outbox/inbox, starting wherever the owner picks a
+concrete provider/account first (see the table in `docs/release.md` — each needs a decision this
+session cannot make alone). The Facebook/Instagram Lead Ads, Google Calendar, Razorpay, Tally/Zoho
+Books, cloud telephony, travel supplier and AI-drafting pieces are all still open.

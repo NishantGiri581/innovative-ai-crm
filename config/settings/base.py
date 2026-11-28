@@ -29,6 +29,7 @@ INSTALLED_APPS = [
     "apps.reports",
     "apps.imports",
     "apps.assistant",
+    "apps.integrations",
 ]
 
 MIDDLEWARE = [
@@ -104,6 +105,10 @@ CRM_LOGIN_MAX_FAILURES_PER_USERNAME = env_int("CRM_LOGIN_MAX_FAILURES_PER_USERNA
 CRM_LOGIN_MAX_FAILURES_PER_IP = env_int("CRM_LOGIN_MAX_FAILURES_PER_IP", 30)
 CRM_LOGIN_LOCKOUT_SECONDS = 15 * 60
 CRM_TRUST_X_FORWARDED_FOR = env_bool("CRM_TRUST_X_FORWARDED_FOR", False)
+
+# Public website enquiry form rate limiting (apps.integrations)
+CRM_PUBLIC_INTAKE_MAX_PER_IP = env_int("CRM_PUBLIC_INTAKE_MAX_PER_IP", 10)
+CRM_PUBLIC_INTAKE_WINDOW_SECONDS = env_int("CRM_PUBLIC_INTAKE_WINDOW_SECONDS", 600)
 
 # Phone numbers without a leading + are treated as national numbers of this country.
 # v1 supports India (+91, 10-digit national numbers).

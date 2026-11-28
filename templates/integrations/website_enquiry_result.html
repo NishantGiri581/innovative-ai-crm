@@ -1,0 +1,20 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Enquire · Innovative Ai CRM</title>
+  <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <style>
+    body { background: var(--surface); padding: 2rem 1rem; }
+    .enquiry-card { max-width: 480px; margin: 0 auto; background: #fff; border-radius: 12px; padding: 2rem;
+      box-shadow: 0 20px 35px -12px rgba(0,0,0,.2); text-align: center; }
+  </style>
+</head>
+<body>
+  <main class="enquiry-card">
+    {% if ok %}<p class="badge" style="background:var(--success-bg);color:var(--success)">Received</p>{% endif %}
+    <p>{{ message }}</p>
+  </main>
+</body>
+</html>

@@ -40,6 +40,7 @@ apps/reports       Owner/manager dashboard (filters, conversion, sales, travel v
 apps/imports       CSV enquiry import: ImportBatch preview → confirm once
 apps/assistant     Rule-based offline assistant (read-only, permission-scoped questions)
 apps/sales         Deal (1:1 with a won lead), Payment entries, close won/lost, reopen, Indian money format
+apps/integrations  Durable outbox/inbox for external services, website enquiry form (see "Integrations" below)
 templates/         base layout, partials, per-feature pages
 static/            local CSS and favicon only
 tests/             cross-cutting tests (permission matrix, branch isolation, offline)
@@ -316,6 +317,63 @@ Stage moves, notes, contacts and follow-up changes go to the enquiry timeline (`
 - "Merged records" on a customer shows names/phones of records merged into it.
 - Staff pages show all branches a visible staff member belongs to.
 - Phone lookup reports only a *count* of out-of-scope matches (needed to prevent hidden duplicates).
+
+## Integrations (`apps.integrations`, phase 11, in progress)
+
+Started at the user's request to connect external lead sources and services (website form,
+WhatsApp, Meta Lead Ads, email, Google Calendar, Razorpay, Tally/Zoho Books, cloud telephony,
+travel suppliers, an AI drafting assistant) for Tour & Travel businesses. This directly adds
+outbound internet calls to a product whose every other part is deliberately offline/LAN-only
+(see "Production security settings" below and `docs/release.md`) — accepted explicitly by the
+user ("bhai online offline dono se use ho", 2026-11-28) as a hybrid model: the CRM itself keeps
+working fully offline; integrations queue their work locally and only reach out when a
+configured provider and a network connection are both present.
+
+**Durable outbox/inbox**, so nothing is sent synchronously from a request and a crash or a
+disconnected office never loses or duplicates work:
+- `OutboundTask` — one row per unit of outbound work (send a quotation, sync a calendar event,
+  push an accounting entry, …), with `status` (queued → syncing → sent, or failed → needs_attention
+  after `max_attempts`), exponential backoff, and a caller-chosen `idempotency_key` so enqueuing
+  the same work twice (a retried request, a replayed event) is a no-op, not a duplicate send.
+- `InboundEvent` — one row per event a provider delivers (a webhook, a polled pull), with
+  `(provider, external_event_id)` unique so an at-least-once delivery is processed exactly once,
+  even out of order or after a restart.
+- `manage.py process_outbox` claims due tasks and hands them to a provider adapter registered in
+  `apps/integrations/adapters.py`; none are implemented yet (every provider needs its own account,
+  API/webhook credentials and, for several, Meta/Google/Razorpay approval that only the business
+  owner can provision — see `docs/release.md` for what each needs). Until an adapter exists for a
+  provider, its tasks sit as `needs_attention` with a clear reason instead of being silently lost
+  or retried forever. Runs every 5 minutes via `innovative-crm-outbox.timer` — the **one** systemd
+  unit in this install allowed outbound internet (every other unit, including the app itself, has
+  `IPAddressDeny=any`; see `ops/systemd/innovative-crm-outbox.service`).
+
+**Implemented: the public website enquiry form** (`apps/integrations/views.py::website_enquiry`,
+mounted at `/public/enquiry/`, no login). Needs no provider account, so it works fully offline on
+the LAN today; reaching it from the public internet is a separate deployment decision (a port
+opened to the office's own public IP with its own certificate, or a small relay service) that is
+**not done and will not be done without asking first** — see `docs/release.md`.
+- Turned off by default (`IntegrationSettings.website_enabled`); the owner also picks an intake
+  branch, since a public submission has no logged-in staff member to choose one.
+- Reuses the existing `CustomerForm`/`LeadForm`/`TravelEnquiryForm` and
+  `apps.customers.services.create_customer` / `apps.leads.services.create_lead` by building a
+  synthetic request for the staff member the lead is routed to — same validation, same audit
+  trail, same duplicate handling as a lead typed in by hand, no separate code path to keep correct.
+- Duplicate handling: an existing customer (by phone) is reused, not duplicated, and the new
+  enquiry goes to their existing salesperson for continuity; a genuinely new customer is routed by
+  simple round robin across the intake branch's active sales staff (manager, then owner, if none).
+- Spam/abuse: a honeypot field (invisible to a person, present for a bot to fill in) and a
+  database-backed per-IP rate limit (`PublicIntakeAttempt`, mirroring the login throttle),
+  configurable via `CRM_PUBLIC_INTAKE_MAX_PER_IP` / `CRM_PUBLIC_INTAKE_WINDOW_SECONDS`.
+- A first follow-up is scheduled automatically (tomorrow 11:00) so a website lead doesn't go cold
+  before anyone notices it.
+
+**Owner-only Integrations screen** (`/integrations/`): turn the website form on/off and pick its
+intake branch, see outbox/inbox counts by status, see and retry recent failures.
+
+**Not yet implemented** (each needs a provider decision and/or paid account from the owner before
+work can start on it — see `docs/release.md`): WhatsApp Business, Facebook/Instagram Lead Ads,
+email delivery, Google Calendar sync, Razorpay, Tally, Zoho Books, cloud telephony, travel
+supplier APIs, the AI quotation-drafting assistant.
 
 ## Production security settings (`config/settings/prod.py`)
 

@@ -43,6 +43,7 @@
       {% if user.role == 'owner' %}
       <div class="nav-section">Owner</div>
       <a href="{% url 'leads:pipelines' %}" {% if 'pipeline' in url_name and url_name != 'leads:board' %}aria-current="page"{% endif %}>Pipelines</a>
+      <a href="{% url 'integrations:dashboard' %}" {% if url_name|slice:':13' == 'integrations:' %}aria-current="page"{% endif %}>Integrations</a>
       <a href="{% url 'organizations:business' %}" {% if url_name == 'organizations:business' %}aria-current="page"{% endif %}>Business settings</a>
       <a href="{% url 'audit:list' %}" {% if url_name|slice:':6' == 'audit:' %}aria-current="page"{% endif %}>Audit history</a>
       {% endif %}

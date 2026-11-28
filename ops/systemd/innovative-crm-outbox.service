@@ -1,0 +1,26 @@
+[Unit]
+Description=Innovative Ai CRM integrations outbox (deliver queued WhatsApp/email/calendar/accounting work)
+After=postgresql.service postgresql@16-main.service
+
+[Service]
+Type=oneshot
+User=crm
+Group=crm
+WorkingDirectory=/opt/innovative-crm/current
+EnvironmentFile=/etc/innovative-crm/crm.env
+ExecStart=/opt/innovative-crm/current/.venv/bin/python manage.py process_outbox
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/innovative-crm
+CapabilityBoundingSet=
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictNamespaces=true
+# Unlike every other unit in this install, this one is allowed outbound internet: it is the one
+# place a configured provider adapter (WhatsApp, email, Razorpay, ...) actually makes an HTTPS
+# call. With no adapter configured (the default), it never makes one — see apps/integrations/adapters.py.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

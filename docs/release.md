@@ -82,3 +82,27 @@ bundles over only through a trusted channel.
 See `docs/installation.md` §6. Outline: verify `SHA256SUMS` → take a database
 backup → install the new bundle beside the old one → `migrate` → restart services → smoke check →
 roll back with the documented recovery procedure if anything fails.
+
+## Integrations — what each one needs before it can go live
+
+`apps.integrations` (see `docs/architecture.md`) is where every external connection lives. The
+website enquiry form needs nothing external and works today. Everything else needs a decision
+and/or a paid account from the business owner before any code is wired to a real provider —
+none of the below has been provisioned, and none will be without asking first:
+
+| Integration | Needs from the owner before it can be built live |
+|---|---|
+| WhatsApp Business | A WhatsApp Business Platform account (direct Meta Cloud API, or a BSP such as 360dialog/Gupshup/Twilio), a verified business, approved message templates, a phone number |
+| Facebook/Instagram Lead Ads | A Meta Business account, a connected Facebook Page, access to the Lead Ads forms, and (for anything beyond manual CSV export from Meta) Meta App Review |
+| Email | An SMTP account or a transactional email provider (e.g. Amazon SES, Postmark, SendGrid) and a sending domain with SPF/DKIM |
+| Google Calendar | A Google Cloud project, an OAuth consent screen (verified, if used by more than a handful of test accounts), and which staff calendars to sync |
+| Razorpay | A live Razorpay merchant account (KYC completed), API keys, and a decision on who reconciles webhook failures |
+| Tally | Which Tally version is in use (the XML import/export format differs by version) and whether Tally runs on the same LAN as the CRM server |
+| Zoho Books | A Zoho Books account/org, an OAuth client (Zoho API Console), and the chart-of-accounts/tax mapping to use |
+| Cloud telephony | A provider account (e.g. Exotel, Knowlarity, Twilio — whichever serves the business's market) and, if call recording is wanted, the legal notice/consent text to play |
+| Travel supplier APIs | Which supplier/GDS (e.g. a specific hotel aggregator, a flight GDS) and its developer/partner account |
+| AI quotation drafting | Whether a locally-run model is available/approved, or a cloud LLM API key, and confirmation that enquiry data may be sent to it |
+
+The durable outbox (`OutboundTask`) and inbox (`InboundEvent`) are provider-agnostic and already
+built; adding a provider is writing one adapter function (`apps/integrations/adapters.py`) plus
+its credentials as environment variables — never in the database or in git.

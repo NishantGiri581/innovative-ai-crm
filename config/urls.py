@@ -18,6 +18,8 @@ urlpatterns = [
     path("staff/", include("apps.accounts.staff_urls")),
     path("settings/", include("apps.organizations.urls")),
     path("audit/", include("apps.audit.urls")),
+    path("integrations/", include("apps.integrations.urls")),
+    path("public/enquiry/", include("apps.integrations.public_urls")),
 ]
 
 handler403 = "apps.accounts.views.permission_denied"

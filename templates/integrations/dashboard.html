@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Integrations{% endblock %}
+{% block content %}
+<div class="page-head"><div>
+  <h1>Integrations</h1>
+  <p>Each integration keeps working offline and catches up once the server reconnects.
+     Queued/Failed/Needs attention below reflect that — a tall "Queued" count during an outage is expected;
+     a growing "Needs attention" count is not.</p>
+</div></div>
+
+<section class="card">
+  <h2>Website enquiry form</h2>
+  <form method="post" action="{% url 'integrations:settings_update' %}">
+    {% csrf_token %}
+    {% include "partials/form_fields.html" with form=settings_form %}
+    <button type="submit" class="btn btn-primary">Save</button>
+  </form>
+  {% if settings_form.instance.website_enabled %}
+  <p class="muted small">Public form (for testing, or to embed/link to directly):
+    <code>{{ public_form_url }}</code></p>
+  {% else %}
+  <p class="muted small">Turned off: the public endpoint still exists but refuses every submission
+    until this is enabled and an intake branch is chosen.</p>
+  {% endif %}
+</section>
+
+<section class="card table-wrap">
+  <h2>Outbound queue</h2>
+  <p class="muted small">Every integration that sends something out (WhatsApp, email, calendar sync, accounting,
+    ...) queues it here first; <code>manage.py process_outbox</code> delivers it. None of the send-side
+    integrations are configured yet, so this stays empty until one is.</p>
+  <table class="data">
+    <thead><tr><th>Status</th><th>Count</th></tr></thead>
+    <tbody>
+      {% for label, n in outbox_rows %}<tr><td>{{ label }}</td><td>{{ n }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+
+{% if recent_errors %}
+<section class="card table-wrap">
+  <h2>Recent failures</h2>
+  <table class="data">
+    <thead><tr><th>Provider</th><th>Kind</th><th>Attempts</th><th>Last error</th><th>Updated</th><th></th></tr></thead>
+    <tbody>
+      {% for task in recent_errors %}
+      <tr>
+        <td>{{ task.get_provider_display }}</td>
+        <td>{{ task.kind }}</td>
+        <td>{{ task.attempts }}/{{ task.max_attempts }}</td>
+        <td>{{ task.last_error|truncatechars:120 }}</td>
+        <td class="nowrap">{{ task.updated_at|date:"d M H:i" }}</td>
+        <td><form method="post" action="{% url 'integrations:outbox_retry' task.pk %}">{% csrf_token %}
+          <button type="submit" class="btn btn-secondary btn-sm">Retry</button></form></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+<section class="card table-wrap">
+  <h2>Inbound events</h2>
+  <p class="muted small">Events a provider delivered (a webhook, a lead-ads submission, ...), recorded once each
+    even if the provider retries delivery.</p>
+  <table class="data">
+    <thead><tr><th>Status</th><th>Count</th></tr></thead>
+    <tbody>
+      {% for label, n in inbox_rows %}<tr><td>{{ label }}</td><td>{{ n }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

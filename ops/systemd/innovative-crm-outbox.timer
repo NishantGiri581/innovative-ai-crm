@@ -1,0 +1,10 @@
+[Unit]
+Description=Deliver Innovative Ai CRM's queued integration work every 5 minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

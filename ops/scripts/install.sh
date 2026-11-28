@@ -100,7 +100,7 @@ mv /etc/caddy/Caddyfile.new /etc/caddy/Caddyfile
 activate_release "$RELEASE"
 if has_systemd; then
   install_units "$RELEASE"
-  systemctl enable --now innovative-crm.service innovative-crm-maintenance.timer
+  systemctl enable --now innovative-crm.service innovative-crm-maintenance.timer innovative-crm-outbox.timer
   systemctl reload-or-restart caddy
 else
   svc start innovative-crm

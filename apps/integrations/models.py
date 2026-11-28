@@ -1,0 +1,181 @@
+"""Integrations: a durable outbox/inbox so the CRM can work offline and still talk to external
+services once it reconnects, plus the settings for the first integration (the public website
+enquiry form).
+
+Design:
+* ``OutboundTask`` is a durable queue of outbound work (send a WhatsApp message, email a
+  quotation, sync a calendar event, push an accounting entry, ...). A background job
+  (``manage.py process_outbox``) claims queued tasks and hands them to a provider adapter.
+  Nothing is sent synchronously from a request, so the CRM stays usable even when every
+  provider is unreachable.
+* ``InboundEvent`` is a durable inbox for events a provider delivers (a WhatsApp delivery
+  receipt, a payment webhook, a lead-ads submission, ...). ``(provider, external_event_id)``
+  is unique, so a provider's retried/replayed delivery is recorded once and processed once,
+  even across app restarts.
+* Every provider adapter is a plain Python function registered in ``apps.integrations.adapters``;
+  none are implemented yet (phase 11 is the queue + the website form, which needs no external
+  provider at all).
+"""
+
+from __future__ import annotations
+
+from django.contrib.contenttypes.fields import GenericForeignKey
+from django.contrib.contenttypes.models import ContentType
+from django.db import models
+from django.utils import timezone
+
+
+class Provider(models.TextChoices):
+    WEBSITE = "website", "Website enquiry form"
+    WHATSAPP = "whatsapp", "WhatsApp Business"
+    FACEBOOK_LEADS = "facebook_leads", "Facebook/Instagram Lead Ads"
+    EMAIL = "email", "Email"
+    GOOGLE_CALENDAR = "google_calendar", "Google Calendar"
+    RAZORPAY = "razorpay", "Razorpay"
+    TALLY = "tally", "Tally"
+    ZOHO_BOOKS = "zoho_books", "Zoho Books"
+    TELEPHONY = "telephony", "Cloud telephony"
+    TRAVEL_SUPPLIER = "travel_supplier", "Travel supplier"
+
+
+class IntegrationSettings(models.Model):
+    """One row per installation (like ``Business``): which integrations are turned on and how
+    the ones that need a local routing rule (the website form has no logged-in staff member to
+    pick a branch/assignee) are configured. Provider credentials are never stored here — they
+    come from environment variables (see docs) so they stay out of the database and git."""
+
+    SINGLETON_ID = 1
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=SINGLETON_ID, editable=False)
+    website_enabled = models.BooleanField(
+        default=False, help_text="Accept enquiries posted from the business's public website."
+    )
+    website_intake_branch = models.ForeignKey(
+        "organizations.Branch",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        help_text="Branch new website enquiries are filed under.",
+    )
+    website_round_robin_cursor = models.PositiveIntegerField(
+        default=0, editable=False, help_text="Internal: which eligible staff member is due the next lead."
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name_plural = "integration settings"
+        constraints = [models.CheckConstraint(condition=models.Q(id=1), name="integrationsettings_singleton")]
+
+    def __str__(self) -> str:
+        return "Integration settings"
+
+    @classmethod
+    def current(cls) -> IntegrationSettings:
+        obj, _ = cls.objects.get_or_create(pk=cls.SINGLETON_ID)
+        return obj
+
+
+class PublicIntakeAttempt(models.Model):
+    """Every public-form submission attempt (accepted or not), used for rate limiting. Mirrors
+    ``apps.accounts.models.LoginAttempt``: counted in a sliding window per IP, never holds the
+    submitted data itself."""
+
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["ip_address", "created_at"], name="intakeattempt_ip_idx")]
+
+    def __str__(self) -> str:
+        return f"Public form attempt from {self.ip_address} at {self.created_at:%Y-%m-%d %H:%M}"
+
+
+class OutboundTask(models.Model):
+    """One durable unit of outbound work. Created inside the same transaction as the CRM change
+    it is about, so a crash before commit means neither happened, and a crash after means the
+    task is safely queued for the next run of ``process_outbox``."""
+
+    class Status(models.TextChoices):
+        QUEUED = "queued", "Queued"
+        SYNCING = "syncing", "Syncing"
+        SENT = "sent", "Synced"
+        FAILED = "failed", "Failed"
+        NEEDS_ATTENTION = "needs_attention", "Needs attention"
+
+    provider = models.CharField(max_length=20, choices=Provider.choices)
+    kind = models.CharField(max_length=40, help_text="What this task does, e.g. send_quotation.")
+    payload = models.JSONField(default=dict, blank=True)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.QUEUED, db_index=True)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    max_attempts = models.PositiveSmallIntegerField(default=5)
+    last_error = models.TextField(blank=True)
+    provider_reference = models.CharField(
+        max_length=120, blank=True, help_text="The provider's own id for this, once sent (message id, event id, ...)."
+    )
+    # A caller-supplied key (e.g. "payment:482:reminder") makes re-enqueuing the same work a
+    # no-op instead of a duplicate send, the way the rest of the app uses creation_token.
+    idempotency_key = models.CharField(max_length=200, unique=True)
+
+    content_type = models.ForeignKey(ContentType, on_delete=models.CASCADE, null=True, blank=True)
+    object_id = models.PositiveIntegerField(null=True, blank=True)
+    related_object = GenericForeignKey("content_type", "object_id")
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    next_attempt_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        ordering = ["next_attempt_at", "id"]
+        indexes = [
+            models.Index(fields=["status", "next_attempt_at"], name="outboundtask_due_idx"),
+            models.Index(fields=["content_type", "object_id"], name="outboundtask_target_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.get_provider_display()} · {self.kind} · {self.get_status_display()}"
+
+    def mark_failed(self, error: str) -> None:
+        self.attempts += 1
+        self.last_error = error[:4000]
+        if self.attempts >= self.max_attempts:
+            self.status = self.Status.NEEDS_ATTENTION
+        else:
+            self.status = self.Status.QUEUED
+            # Exponential backoff: 1, 2, 4, 8, 16 minutes, capped by max_attempts.
+            self.next_attempt_at = timezone.now() + timezone.timedelta(minutes=2 ** min(self.attempts, 8))
+        self.save(update_fields=["attempts", "last_error", "status", "next_attempt_at", "updated_at"])
+
+    def mark_sent(self, provider_reference: str = "") -> None:
+        self.status = self.Status.SENT
+        self.provider_reference = provider_reference
+        self.save(update_fields=["status", "provider_reference", "updated_at"])
+
+
+class InboundEvent(models.Model):
+    """One event a provider delivered (webhook, polled pull, ...). ``(provider,
+    external_event_id)`` is unique, so a provider's at-least-once delivery is processed
+    exactly once here even if it is retried or arrives out of order."""
+
+    class Status(models.TextChoices):
+        RECEIVED = "received", "Received"
+        PROCESSED = "processed", "Processed"
+        FAILED = "failed", "Failed"
+        IGNORED_DUPLICATE = "ignored_duplicate", "Duplicate (ignored)"
+
+    provider = models.CharField(max_length=20, choices=Provider.choices)
+    external_event_id = models.CharField(max_length=200)
+    payload = models.JSONField(default=dict, blank=True)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.RECEIVED, db_index=True)
+    error = models.TextField(blank=True)
+    received_at = models.DateTimeField(auto_now_add=True)
+    processed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["provider", "external_event_id"], name="inboundevent_unique_per_provider")
+        ]
+        ordering = ["-received_at"]
+
+    def __str__(self) -> str:
+        return f"{self.get_provider_display()} · {self.external_event_id} · {self.get_status_display()}"
