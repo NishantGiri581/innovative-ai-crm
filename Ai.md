@@ -1141,3 +1141,88 @@ locally; not pushed at the time of this entry.
 
 Razorpay, Zoho Books, Tally (offline XML export/import), cloud telephony, travel supplier APIs,
 the AI-drafting assistant.
+
+---
+
+## Phase 12 — Product scope narrowed: Tour & Travel only
+
+**Date:** 2026-11-30
+**Status:** Complete, committed and pushed to `origin/main` (commit `aecab27`).
+
+### Approvals received (user, 2026-11-30)
+
+Owner decided to stop building for showroom/coaching/agency businesses and make this CRM
+Tour & Travel–only, permanently (database, backend and frontend). Confirmed via `/plan` mode
+before implementation; confirmed the local dev DB and this pre-release repo had no real
+customer data to protect, so destructive data deletion was approved.
+
+### Completed
+
+- `apps/organizations/models.py`: `Business.Vertical` trimmed to `TRAVEL` only (was
+  SHOWROOM/COACHING/AGENCY/TRAVEL), default `TRAVEL`.
+- `apps/leads/models.py`: `Pipeline.Preset` trimmed to `TRAVEL` + `CUSTOM` (was
+  SHOWROOM/COACHING/AGENCY/TRAVEL/CUSTOM). Owners can still build their own custom pipeline.
+- `apps/leads/presets.py`: `PRESETS` dict now has only the `"travel"` entry.
+- New migrations, both already applied to the local dev DB:
+  - `apps/organizations/migrations/0003_travel_only_vertical.py` — folds any non-travel
+    `Business.vertical` into `travel`, then shrinks the field's `choices`.
+  - `apps/leads/migrations/0006_travel_only_presets.py` — **permanently deletes** any pipeline
+    (and its leads, deals, payments, follow-ups, activities, import batches) created under the
+    showroom/coaching/agency presets, in FK-safe order, then shrinks `Pipeline.Preset`'s
+    `choices`. Ran for real against the local dev DB, which did have data under all three old
+    presets — verified clean afterward (`Pipeline.objects.values_list("preset")` → `["travel"]`).
+  - `apps/followups/migrations/0002_alter_followup_channel.py` — cosmetic: `Channel.VISIT` label
+    "Showroom / office visit" → "Office visit" (the stored value `"visit"` is unchanged).
+- `apps/accounts/management/commands/setup_business.py`: `--vertical` default now `"travel"`.
+- `apps/leads/management/commands/seed_demo.py`: removed the whole "showroom: 16 enquiries"
+  demo block; now seeds only the Tour & Travel scenario (10 customers/leads, 4 bookings, 1
+  cancelled). Demo business renamed `"Demo Mobiles & Holidays"` → `"Demo Holidays"`.
+- `conftest.py`: `business` fixture now creates a `TRAVEL`-vertical `Business`; the old
+  `showroom` fixture (which called `enable_preset("showroom")`) was replaced with `other_pipeline`
+  — a directly-constructed `CUSTOM`-preset pipeline with the same 6 stage keys/names the old
+  showroom preset had (`new`/`demo`/`negotiation`/`follow_up`/`won`/`lost`), so the many tests
+  that use "a second, non-travel pipeline" to prove travel-only code paths don't break ordinary
+  ones keep working unchanged in spirit. Renamed at every call site across
+  `apps/{assistant,sales,followups,leads,imports,integrations,travel,reports}/tests/*.py`
+  (fixture name, dict keys, a couple of test names and one assertion semantics change in
+  `test_website_enquiry.py` — "falls back to the showroom pipeline" is now "falls back to the
+  default pipeline").
+- Docs updated to match: `README.md` (one-line description), `docs/architecture.md` (pipelines
+  section), `docs/installation.md` (`setup_business` example), `docs/demo.md` (full rewrite of
+  the showroom-specific demo scenes into Tour & Travel-only scenes, with customer
+  names/stages/amounts re-captured from an actual `seed_demo` run so the script stays accurate).
+- `apps/accounts/permissions.py`: docstring example "small showroom" → "small travel agency".
+
+### Test results
+
+- `pytest`: **583 passed** (full suite, after the fixture rename and `seed_demo` count/assertion
+  updates — e.g. `Customer.objects.count()` 26→10, `Deal.objects.filter(status="active").count()`
+  ≥4→≥3, pending `FollowUp` count ≥10→≥4, all re-derived from a real `seed_demo` run rather than
+  guessed).
+- `ruff check` / `ruff format --check`: clean. `manage.py check`: no issues.
+  `makemigrations --check --dry-run`: no changes detected (model state matches migrations exactly).
+- Migration dry run for real: applied all three new migrations to the local dev DB
+  (`innovative_crm_dev`), which had live data under showroom/coaching/agency pipelines; confirmed
+  afterward that only the `travel` pipeline remains and `Business.current().vertical == "travel"`.
+
+### Also done this session (not part of this phase's commit)
+
+- Reset the password for the owner account `nishantgiri581@gmail.com` on the local dev DB via
+  `manage.py reset_owner_password` (new password told to the user directly in chat, never written
+  to a file or to this journal).
+- Started `manage.py runserver 127.0.0.1:8000` for local use — dev-only, not a production
+  deployment.
+
+### Next step
+
+- **Razorpay integration is mid-flight and uncommitted** (`apps/integrations/{adapters.py,
+  providers/razorpay.py, razorpay_urls.py}`, `apps/integrations/tests/test_razorpay.py`, plus
+  edits to `models.py`, `services.py`, `views.py`, `process_outbox.py`, `config/settings/base.py`,
+  `config/urls.py`, `tests/test_offline_assets.py`). It predates this phase, was deliberately left
+  untouched and unstaged throughout this phase's commit, and has **not** been tested or reviewed
+  — pick it up, test it, and commit it as its own phase entry before touching it further.
+- No real Ubuntu server is available yet for an actual on-premise install
+  (`docs/installation.md`). The release-bundle step (`ops/scripts/build_release.sh`) also needs a
+  clean working tree, which is currently blocked by the uncommitted Razorpay work above.
+- Zoho Books, Tally, cloud telephony, travel supplier APIs, the AI-drafting assistant — unchanged
+  from phase 11e's list.
