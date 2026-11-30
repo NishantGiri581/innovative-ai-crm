@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}{% if editing %}Edit quotation{% else %}Create quotation{% endif %}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>{% if editing %}Edit quotation v{{ quotation.version }}{% else %}Create quotation{% endif %}</h1><p>{{ lead.customer.name }} · {{ lead.travel.destination }}</p></div></div>
+<div class="card form">
+  <form method="post" novalidate>{% csrf_token %}
+    {% include "partials/form_fields.html" %}
+    <p class="muted small">Grand total must equal subtotal minus discount plus tax.</p>
+    <button type="submit" class="btn btn-primary">{% if editing %}Save draft{% else %}Create draft{% endif %}</button>
+  </form>
+</div>
+{% endblock %}

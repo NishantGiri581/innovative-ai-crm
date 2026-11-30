@@ -12,6 +12,7 @@ from email.utils import make_msgid
 
 from django.conf import settings
 from django.core.mail import EmailMessage
+from django.utils import timezone
 
 from ..adapters import NotConfigured
 from ..models import OutboundTask
@@ -26,8 +27,7 @@ def _require_config():
 
 
 def send(task: OutboundTask) -> str:
-    """``task.payload`` is ``{"to": [...], "subject": ..., "body": ..., "lead_id": <optional>}``.
-    When ``lead_id`` is present the current quotation PDF for that lead is attached."""
+    """Send an email task, attaching only its explicitly selected deliverable quotation."""
     _require_config()
     payload = task.payload
     to = payload.get("to") or []
@@ -45,11 +45,29 @@ def send(task: OutboundTask) -> str:
     lead_id = payload.get("lead_id")
     if lead_id:
         from apps.leads.models import Lead
+        from apps.travel.models import Quotation
 
         from ..pdf import render_quotation_pdf
 
         lead = Lead.objects.select_related("customer", "assigned_to").filter(pk=lead_id).first()
-        if lead is not None:
-            message.attach(f"quotation-{lead.pk}.pdf", render_quotation_pdf(lead), "application/pdf")
+        if lead is None:
+            raise ValueError("Quotation email task references a missing enquiry.")
+        quotation_id = payload.get("quotation_id")
+        if not quotation_id:
+            raise ValueError("Quotation email task is missing its selected version.")
+        quotation = Quotation.objects.filter(pk=quotation_id, lead=lead).first()
+        if quotation is None:
+            raise ValueError("Quotation email task references a missing version.")
+        if quotation.status not in {Quotation.Status.SHARED, Quotation.Status.ACCEPTED}:
+            raise ValueError("Only a shared or accepted quotation can be emailed.")
+        if quotation.status == Quotation.Status.SHARED and quotation.valid_until < timezone.localdate():
+            raise ValueError("The selected quotation has expired.")
+        if payload.get("quotation_version") != quotation.version:
+            raise ValueError("Quotation email task version does not match the selected record.")
+        message.attach(
+            f"quotation-{lead.pk}-v{quotation.version}.pdf",
+            render_quotation_pdf(lead, quotation),
+            "application/pdf",
+        )
     message.send()
     return message_id

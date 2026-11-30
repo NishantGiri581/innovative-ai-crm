@@ -418,9 +418,23 @@ def quotation_pdf(request, lead_id):
     from .pdf import render_quotation_pdf
 
     lead = get_object_or_404(leads_for(request.user).select_related("customer", "assigned_to"), pk=lead_id)
-    pdf_bytes = render_quotation_pdf(lead)
+    from apps.travel.models import Quotation
+
+    quotation_id = request.GET.get("quotation")
+    quotation = None
+    if "quotation" in request.GET:
+        if not quotation_id or not str(quotation_id).isdigit():
+            raise Http404
+        quotation = Quotation.objects.filter(
+            pk=quotation_id,
+            lead=lead,
+        ).first()
+        if quotation is None:
+            raise Http404
+    pdf_bytes = render_quotation_pdf(lead, quotation)
     response = HttpResponse(pdf_bytes, content_type="application/pdf")
-    response["Content-Disposition"] = f'attachment; filename="quotation-{lead.pk}.pdf"'
+    version = f"-v{quotation.version}" if quotation is not None else ""
+    response["Content-Disposition"] = f'attachment; filename="quotation-{lead.pk}{version}.pdf"'
     return response
 
 
@@ -433,6 +447,14 @@ def email_quotation(request, lead_id):
     if not lead.customer.email:
         messages.error(request, "This customer has no email address on file.")
     else:
-        services.enqueue_quotation_email(lead)
-        messages.success(request, f"Quotation queued to email to {lead.customer.email}.")
+        quotation_id = request.POST.get("quotation_id", "")
+        if not quotation_id.isdigit():
+            messages.error(request, "Select a quotation version before emailing it.")
+        else:
+            try:
+                services.enqueue_quotation_email(lead, int(quotation_id))
+            except services.QuotationDeliveryError as exc:
+                messages.error(request, str(exc))
+            else:
+                messages.success(request, f"Quotation queued to email to {lead.customer.email}.")
     return redirect("leads:detail", pk=lead.pk)

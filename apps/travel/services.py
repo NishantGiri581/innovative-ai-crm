@@ -8,7 +8,7 @@ from apps.audit.services import record_event
 from apps.leads.models import Activity, Stage
 from apps.leads.services import LeadActionError, _lock_open_lead, _touch
 
-from .models import ItineraryDay, ItineraryRevision, TravelEnquiry
+from .models import ItineraryDay, ItineraryRevision, Quotation, TravelEnquiry
 
 QUOTE_STAGE_KEY = "quote_shared"
 
@@ -218,3 +218,252 @@ def save_itinerary_day(request, revision_id: int, scoped_qs, cleaned: dict) -> I
             changes={"day": [None, day_number], "title": [None, day.title]},
         )
     return day
+
+
+def create_quotation(request, scoped_qs, lead_id: int, cleaned: dict) -> Quotation:
+    with transaction.atomic():
+        lead = scoped_qs.select_for_update().filter(pk=lead_id).first()
+        if lead is None:
+            raise LeadActionError("This enquiry is not available to you.")
+        if not lead.pipeline.is_travel:
+            raise LeadActionError("Quotations are available only for Tour & Travel enquiries.")
+        travel = TravelEnquiry.objects.select_for_update().filter(lead=lead).first()
+        if travel is None:
+            raise LeadActionError("Add the travel details before creating a quotation.")
+        latest = (
+            Quotation.objects.select_for_update().filter(lead=lead).aggregate(version=Max("version")).get("version")
+            or 0
+        )
+        quotation = Quotation.objects.create(
+            lead=lead,
+            version=latest + 1,
+            currency=cleaned["currency"],
+            valid_until=cleaned["valid_until"],
+            subtotal=cleaned["subtotal"],
+            discount=cleaned["discount"],
+            tax=cleaned["tax"],
+            grand_total=cleaned["grand_total"],
+            inclusions=cleaned["inclusions"],
+            exclusions=cleaned["exclusions"],
+            terms=cleaned["terms"],
+            created_by=request.user,
+        )
+        record_event(
+            request,
+            "travel.quotation_created",
+            target=quotation,
+            branch=lead.branch,
+            changes={
+                "version": [None, quotation.version],
+                "grand_total": [None, str(quotation.grand_total)],
+            },
+        )
+    return quotation
+
+
+def update_draft_quotation(request, quotation_id: int, scoped_qs, cleaned: dict) -> Quotation:
+    with transaction.atomic():
+        quotation = (
+            Quotation.objects.select_for_update()
+            .select_related("lead")
+            .filter(pk=quotation_id, lead__in=scoped_qs)
+            .first()
+        )
+        if quotation is None:
+            raise LeadActionError("This quotation is not available to you.")
+        if quotation.status != Quotation.Status.DRAFT:
+            raise LeadActionError("Only draft quotations can be edited.")
+        fields = (
+            "currency",
+            "valid_until",
+            "subtotal",
+            "discount",
+            "tax",
+            "grand_total",
+            "inclusions",
+            "exclusions",
+            "terms",
+        )
+        changed_fields = []
+        for field in fields:
+            previous = getattr(quotation, field)
+            current = cleaned[field]
+            if previous != current:
+                changed_fields.append(field)
+            setattr(quotation, field, current)
+        quotation.save(update_fields=[*fields, "updated_at"])
+        record_event(
+            request,
+            "travel.quotation_updated",
+            target=quotation,
+            branch=quotation.lead.branch,
+            changes={"fields": [None, changed_fields]},
+        )
+    return quotation
+
+
+def copy_quotation(
+    request,
+    scoped_qs,
+    lead_id: int,
+    *,
+    currency: str,
+    valid_until,
+) -> Quotation:
+    with transaction.atomic():
+        lead = scoped_qs.select_for_update().filter(pk=lead_id).first()
+        if lead is None:
+            raise LeadActionError("This enquiry is not available to you.")
+        previous = Quotation.objects.select_for_update().filter(lead=lead).order_by("-version").first()
+        if previous is None:
+            raise LeadActionError("Create a quotation before adding a revision.")
+        latest = previous.version
+        quotation = Quotation.objects.create(
+            lead=lead,
+            version=latest + 1,
+            currency=currency,
+            valid_until=valid_until,
+            subtotal=previous.subtotal,
+            discount=previous.discount,
+            tax=previous.tax,
+            grand_total=previous.grand_total,
+            inclusions=previous.inclusions,
+            exclusions=previous.exclusions,
+            terms=previous.terms,
+            status=Quotation.Status.DRAFT,
+            created_by=request.user,
+        )
+        record_event(
+            request,
+            "travel.quotation_created",
+            target=quotation,
+            branch=lead.branch,
+            changes={"version": [None, quotation.version], "copied_from": [None, previous.pk]},
+        )
+    return quotation
+
+
+def scoped_quotation(quotation_id: int, scoped_qs):
+    return Quotation.objects.select_related("lead", "lead__branch").filter(pk=quotation_id, lead__in=scoped_qs).first()
+
+
+def share_quotation(request, quotation_id: int, scoped_qs) -> Quotation:
+    with transaction.atomic():
+        quotation = (
+            Quotation.objects.select_for_update()
+            .select_related("lead")
+            .filter(pk=quotation_id, lead__in=scoped_qs)
+            .first()
+        )
+        if quotation is None:
+            raise LeadActionError("This quotation is not available to you.")
+        if quotation.status == Quotation.Status.ACCEPTED:
+            raise LeadActionError("Accepted quotations cannot be changed.")
+        if quotation.status != Quotation.Status.DRAFT:
+            raise LeadActionError("Only a draft quotation can be shared.")
+        if quotation.valid_until < timezone.localdate():
+            raise LeadActionError("This quotation is already expired.")
+        quotation.status = Quotation.Status.SHARED
+        quotation.save(update_fields=["status", "updated_at"])
+        travel = getattr(quotation.lead, "travel", None)
+        if travel is not None:
+            travel.quoted_amount = quotation.grand_total
+            travel.quote_currency = quotation.currency
+            travel.quote_shared_on = timezone.localdate()
+            travel.save(update_fields=["quoted_amount", "quote_currency", "quote_shared_on", "updated_at"])
+        record_event(
+            request,
+            "travel.quotation_shared",
+            target=quotation,
+            branch=quotation.lead.branch,
+            changes={"status": ["draft", "shared"]},
+        )
+    return quotation
+
+
+def accept_quotation(request, quotation_id: int, scoped_qs, *, approval_name: str) -> Quotation:
+    with transaction.atomic():
+        quotation = (
+            Quotation.objects.select_for_update()
+            .select_related("lead")
+            .filter(pk=quotation_id, lead__in=scoped_qs)
+            .first()
+        )
+        if quotation is None:
+            raise LeadActionError("This quotation is not available to you.")
+        if quotation.status != Quotation.Status.SHARED:
+            raise LeadActionError("Only a shared quotation can be accepted.")
+        if quotation.valid_until < timezone.localdate():
+            raise LeadActionError("This quotation has expired.")
+        name = " ".join(approval_name.split())
+        if not name:
+            raise LeadActionError("Customer approval name is required.")
+        quotation.status = Quotation.Status.ACCEPTED
+        quotation.approved_by_name = name
+        quotation.approved_at = timezone.now()
+        quotation.save(update_fields=["status", "approved_by_name", "approved_at", "updated_at"])
+        record_event(
+            request,
+            "travel.quotation_accepted",
+            target=quotation,
+            branch=quotation.lead.branch,
+            changes={"approved_by": [None, name], "status": ["shared", "accepted"]},
+        )
+    return quotation
+
+
+def reject_quotation(request, quotation_id: int, scoped_qs, *, reason: str) -> Quotation:
+    with transaction.atomic():
+        quotation = (
+            Quotation.objects.select_for_update()
+            .select_related("lead")
+            .filter(pk=quotation_id, lead__in=scoped_qs)
+            .first()
+        )
+        if quotation is None:
+            raise LeadActionError("This quotation is not available to you.")
+        if quotation.status != Quotation.Status.SHARED:
+            raise LeadActionError("Only a shared quotation can be rejected.")
+        if quotation.valid_until < timezone.localdate():
+            raise LeadActionError("This quotation has expired.")
+        reason = " ".join(reason.split())
+        if not reason:
+            raise LeadActionError("A rejection reason is required.")
+        quotation.status = Quotation.Status.REJECTED
+        quotation.rejection_reason = reason
+        quotation.save(update_fields=["status", "rejection_reason", "updated_at"])
+        record_event(
+            request,
+            "travel.quotation_rejected",
+            target=quotation,
+            branch=quotation.lead.branch,
+            changes={"status": ["shared", "rejected"], "reason": [None, reason]},
+        )
+    return quotation
+
+
+def expire_quotation(request, quotation_id: int, scoped_qs) -> Quotation:
+    with transaction.atomic():
+        quotation = (
+            Quotation.objects.select_for_update()
+            .select_related("lead")
+            .filter(pk=quotation_id, lead__in=scoped_qs)
+            .first()
+        )
+        if quotation is None:
+            raise LeadActionError("This quotation is not available to you.")
+        if quotation.status in {Quotation.Status.ACCEPTED, Quotation.Status.REJECTED}:
+            raise LeadActionError("Terminal quotations cannot be expired.")
+        if quotation.valid_until >= timezone.localdate():
+            raise LeadActionError("This quotation has not reached its validity date.")
+        old_status = quotation.status
+        quotation.status = Quotation.Status.EXPIRED
+        quotation.save(update_fields=["status", "updated_at"])
+        record_event(
+            request,
+            "travel.quotation_expired",
+            target=quotation,
+            branch=quotation.lead.branch,
+            changes={"status": [old_status, "expired"]},
+        )
+    return quotation

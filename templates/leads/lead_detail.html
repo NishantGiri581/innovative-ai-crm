@@ -129,17 +129,77 @@
     <div class="card">
       <h2>Quotation</h2>
       <p class="muted small">Generated from this enquiry's own data — works offline, no integration needed.</p>
+      {% if travel %}
+      <div class="actions">
+        <a class="btn btn-secondary" href="{% url 'travel:quotation_create' lead.pk %}">Create quotation</a>
+      </div>
+      {% for quotation in quotations %}
+      <section class="stack-top">
+        <h3>Version {{ quotation.version }} · {{ quotation.grand_total|money:quotation.currency }} · {{ quotation.get_status_display }}</h3>
+        <p class="muted small">Subtotal {{ quotation.subtotal|money:quotation.currency }} · discount {{ quotation.discount|money:quotation.currency }} · tax {{ quotation.tax|money:quotation.currency }} · valid until {{ quotation.valid_until|date:"d M Y" }}</p>
+        <div class="actions">
+          <a class="btn btn-secondary" href="{% url 'integrations:quotation_pdf' lead.pk %}?quotation={{ quotation.pk }}">Download v{{ quotation.version }} PDF</a>
+          {% if quotation.status == "draft" %}
+          <a class="btn btn-secondary" href="{% url 'travel:quotation_edit' quotation.pk %}">Edit draft</a>
+          <form method="post" action="{% url 'travel:quotation_share' quotation.pk %}">
+            {% csrf_token %}<button type="submit" class="btn btn-secondary">Record as shared</button>
+          </form>
+          {% endif %}
+          {% if quotation.status == "shared" %}
+          {% if user.role == "owner" or user.role == "manager" %}
+          <form method="post" action="{% url 'travel:quotation_accept' quotation.pk %}">
+            {% csrf_token %}
+            <label>Approved by <input type="text" name="approval_name" maxlength="160" required></label>
+            <button type="submit" class="btn btn-primary">Record customer approval</button>
+          </form>
+          {% endif %}
+          <form method="post" action="{% url 'travel:quotation_reject' quotation.pk %}">
+            {% csrf_token %}
+            <label>Rejection reason <input type="text" name="reason" maxlength="300" required></label>
+            <button type="submit" class="btn btn-danger">Reject</button>
+          </form>
+          {% endif %}
+          {% if lead.customer.email %}
+          {% if quotation.status == "shared" or quotation.status == "accepted" %}
+          <form method="post" action="{% url 'integrations:email_quotation' lead.pk %}">
+            {% csrf_token %}
+            <input type="hidden" name="quotation_id" value="{{ quotation.pk }}">
+            <button type="submit" class="btn btn-secondary">Email v{{ quotation.version }} to {{ lead.customer.email }}</button>
+          </form>
+          {% endif %}
+          {% endif %}
+          {% if user.role == "owner" or user.role == "manager" %}
+          {% if quotation.valid_until < today %}
+          {% if quotation.status == "shared" or quotation.status == "draft" %}
+          <form method="post" action="{% url 'travel:quotation_expire' quotation.pk %}">
+            {% csrf_token %}<button type="submit" class="btn btn-secondary">Expire quotation</button>
+          </form>
+          {% endif %}
+          {% endif %}
+          {% endif %}
+        </div>
+      </section>
+      {% empty %}
+      <p class="muted small">No versioned quotations yet.</p>
+      {% endfor %}
+      {% if quotations %}
+      <form method="post" action="{% url 'travel:quotation_new_revision' lead.pk %}" class="stack-top">
+        {% csrf_token %}
+        <label>Revision currency
+          <select name="currency">
+            <option value="INR">INR ₹</option><option value="USD">USD $</option><option value="EUR">EUR €</option>
+          </select>
+        </label>
+        <label>New validity date <input type="date" name="valid_until" required></label>
+        <button type="submit" class="btn btn-secondary">Create new draft revision</button>
+      </form>
+      {% endif %}
+      {% endif %}
+      {% if not quotations %}
       <div class="actions">
         <a class="btn btn-secondary" href="{% url 'integrations:quotation_pdf' lead.pk %}">Download PDF</a>
-        {% if lead.customer.email %}
-        <form method="post" action="{% url 'integrations:email_quotation' lead.pk %}" style="display:inline">
-          {% csrf_token %}
-          <button type="submit" class="btn btn-secondary">Email to {{ lead.customer.email }}</button>
-        </form>
-        {% else %}
-        <span class="muted small">Add the customer's email to send it directly.</span>
-        {% endif %}
       </div>
+      {% endif %}
     </div>
 
     {% if reassign_form %}

@@ -6,6 +6,7 @@ from django.core.paginator import Paginator
 from django.db.models import Count
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
 
@@ -243,6 +244,8 @@ def lead_detail(request, pk):
         "can_manage": can_reassign(request.user),
         "is_owner": is_owner(request.user),
         "itinerary_revisions": lead.itinerary_revisions.select_related("created_by").prefetch_related("days").all(),
+        "quotations": lead.quotations.all() if lead.pipeline.is_travel else [],
+        "today": timezone.localdate(),
         "booking": getattr(getattr(lead, "deal", None), "booking", None) if lead.pipeline.is_travel else None,
         "payment_link_form": payment_link_form,
         "payment_link_tasks": payment_link_tasks,

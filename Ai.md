@@ -1364,3 +1364,34 @@ No AI-generated itinerary, external message or supplier integration is included.
 
 Quotation versioning/customer approval, supplier costing, reservations and the later finance,
 integration, marketing, AI and public-gateway phases remain open.
+
+---
+
+## Phase 17 — Quotation versioning and customer approval (implemented)
+
+### Scope
+
+Versioned draft/share/accepted/rejected/expired quotations linked to the existing travel model.
+Quotation email is queued only for an explicitly selected shared/accepted version through the
+existing outbox; tests use Django's in-memory email backend and no real message was sent.
+No live payment or paid accounting API is included.
+
+### Completed
+
+- Added `Quotation` revisions with lead/version uniqueness and decimal constraints.
+- Enforced subtotal, discount, tax and grand-total formula invariants in the form and database.
+- Added scoped draft creation, revision copy, sharing, customer approval, rejection and expiry.
+- Added draft editing and database guards for immutable shared/terminal versions and identity.
+- Added owner/manager approval and expiry policies.
+- Fresh validity dates are required for new revisions.
+- Shared/terminal quotations are protected from model saves and bulk database updates.
+- PDF and email actions select a specific version; draft or expired quotations cannot be emailed.
+- Added lead-detail version display and lifecycle actions.
+- Full suite: 680 tests pass. Ruff, formatting, Django check and migration consistency pass.
+- Email/PDF tests are mocked; SMTP connectivity, real delivery and production rollout are not verified.
+
+### Not complete
+
+Supplier costing, manual reservations, hotel/flight/transport/sightseeing records, vouchers,
+visa/insurance/document records, refunds/vendor settlements and later finance/integration/
+marketing/AI/phases remain open.

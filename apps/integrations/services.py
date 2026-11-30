@@ -42,6 +42,10 @@ class RazorpayReconciliationError(Exception):
     """A verified payment cannot be safely matched to the local balance ledger."""
 
 
+class QuotationDeliveryError(Exception):
+    """A quotation is not in a state that permits external delivery."""
+
+
 # ------------------------------------------------------------------ rate limiting
 
 
@@ -278,22 +282,37 @@ def record_inbound(provider: str, external_event_id: str, payload: dict) -> tupl
 # ------------------------------------------------------------------ quotation email
 
 
-def enqueue_quotation_email(lead) -> OutboundTask:
-    """Queue a quotation email for a lead. Idempotent per (lead, version) so re-clicking "Email
-    quotation" before it's sent doesn't queue it twice; a new quote after that re-enables it (the
-    key changes with ``updated_at``, which a new quote bumps)."""
+def enqueue_quotation_email(lead, quotation_id: int) -> OutboundTask:
+    """Queue the explicitly selected, deliverable quotation version."""
     customer = lead.customer
     destination = getattr(getattr(lead, "travel", None), "destination", None)
     subject = f"Your quotation{f' — {destination}' if destination else ''}"
     body = f"Dear {customer.name},\n\nPlease find your quotation attached.\n\nRegards,\n{lead.assigned_to}"
-    key = f"lead:{lead.pk}:email:quote:{lead.updated_at.isoformat()}"
-    return enqueue_outbound(
-        "email",
-        "send_quotation",
-        {"to": [customer.email], "subject": subject, "body": body, "lead_id": lead.pk},
-        idempotency_key=key,
-        related=lead,
-    )
+    from apps.travel.models import Quotation
+
+    with transaction.atomic():
+        quotation = Quotation.objects.select_for_update().filter(pk=quotation_id, lead=lead).first()
+        if quotation is None:
+            raise QuotationDeliveryError("Select a quotation version belonging to this enquiry.")
+        if quotation.status not in {Quotation.Status.SHARED, Quotation.Status.ACCEPTED}:
+            raise QuotationDeliveryError("Only a shared or accepted quotation can be emailed.")
+        if quotation.status == Quotation.Status.SHARED and quotation.valid_until < timezone.localdate():
+            raise QuotationDeliveryError("This quotation has expired and cannot be emailed.")
+        key = f"lead:{lead.pk}:email:quote:{quotation.pk}:{quotation.updated_at.isoformat()}"
+        return enqueue_outbound(
+            "email",
+            "send_quotation",
+            {
+                "to": [customer.email],
+                "subject": subject,
+                "body": body,
+                "lead_id": lead.pk,
+                "quotation_id": quotation.pk,
+                "quotation_version": quotation.version,
+            },
+            idempotency_key=key,
+            related=lead,
+        )
 
 
 # ------------------------------------------------------------------ Google Calendar sync

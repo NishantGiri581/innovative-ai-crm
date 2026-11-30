@@ -99,10 +99,15 @@ def render_lines_to_pdf(title: str, lines: list[str]) -> bytes:
     return bytes(out)
 
 
-def quotation_lines(lead) -> tuple[str, list[str]]:
+def quotation_lines(lead, quotation=None) -> tuple[str, list[str]]:
     """Build the label/value lines for a Tour & Travel enquiry's quotation from data already on
-    the lead — no external call, works fully offline."""
+    the lead and an optional version snapshot — no external call, works fully offline."""
     from apps.organizations.models import Business
+
+    if quotation is None:
+        from apps.travel.models import Quotation
+
+        quotation = Quotation.objects.filter(lead=lead).order_by("-version").first()
 
     business = Business.current()
     travel = getattr(lead, "travel", None)
@@ -120,7 +125,23 @@ def quotation_lines(lead) -> tuple[str, list[str]]:
             f"Travel dates: {travel.travel_start or '-'} to {travel.travel_end or '-'}",
             f"Travellers: {travel.travellers}",
         ]
-        if travel.quoted_amount:
+        if quotation is not None:
+            lines += [
+                f"Quotation: v{quotation.version}",
+                f"Status: {quotation.get_status_display()}",
+                f"Valid until: {quotation.valid_until}",
+                f"Subtotal: {quotation.currency} {quotation.subtotal}",
+                f"Discount: {quotation.currency} {quotation.discount}",
+                f"Tax: {quotation.currency} {quotation.tax}",
+                f"Grand total: {quotation.currency} {quotation.grand_total}",
+            ]
+            if quotation.inclusions:
+                lines += ["", "Inclusions:", quotation.inclusions]
+            if quotation.exclusions:
+                lines += ["", "Exclusions:", quotation.exclusions]
+            if quotation.terms:
+                lines += ["", "Terms:", quotation.terms]
+        elif travel.quoted_amount:
             lines.append(f"Quoted amount: {travel.quote_currency} {travel.quoted_amount}")
         if travel.package_requirements:
             lines += ["", "Package: " + travel.package_requirements]
@@ -134,6 +155,6 @@ def quotation_lines(lead) -> tuple[str, list[str]]:
     return f"Quotation — {lead.customer.name}", lines
 
 
-def render_quotation_pdf(lead) -> bytes:
-    title, lines = quotation_lines(lead)
+def render_quotation_pdf(lead, quotation=None) -> bytes:
+    title, lines = quotation_lines(lead, quotation)
     return render_lines_to_pdf(title, lines)

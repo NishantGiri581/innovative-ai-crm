@@ -1,6 +1,6 @@
 # Architecture — Innovative Ai CRM
 
-Status: Phase 16 itinerary-builder slice (manual versioned itineraries), following fixed departures and the completed payment/catalog slices. This document grows with each phase.
+Status: Phase 17 quotation-versioning slice (manual versioned quotations), following itineraries, fixed departures and the completed payment/catalog slices. This document grows with each phase.
 
 ## Deployment model
 
@@ -272,6 +272,12 @@ Tested by `tests/test_permission_matrix.py` (51 role×page cases), `tests/test_b
   revisions. Draft revisions are editable; sharing locks business content; only owners finalize a
   shared revision. New revisions copy the latest day rows and preserve prior versions. Day dates
   must remain within the linked trip bounds, and lead trip-date edits cannot exclude saved day dates.
+- **Quotation revisions** (Phase 17): enquiries have numbered immutable draft/shared/accepted/rejected/
+  expired quotations. Totals use subtotal minus discount plus tax and database constraints enforce
+  formula and discount limits. Sharing locks the snapshot; accepted/rejected/expired quotations are
+  terminal. New revisions require a fresh validity date and copy prior financial terms. Customer
+  approval is recorded manually by owner/manager roles. PDF and email attachment paths use the
+  selected versioned snapshot rather than changing legacy quote fields silently.
 - Server-side validation: end ≥ start; start required if end given; new or changed start dates
   cannot be in the past (old enquiries stay editable); dates within 3 years; quote > 0 and
   ≤ ₹9,99,99,99,999; quote date not in the future nor before the enquiry. DB check constraints

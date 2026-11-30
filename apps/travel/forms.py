@@ -189,6 +189,49 @@ class ItineraryDayForm(forms.Form):
         return " ".join(self.cleaned_data["title"].split())
 
 
+class QuotationForm(forms.Form):
+    currency = forms.ChoiceField(choices=Currency.choices, initial=Currency.INR)
+    valid_until = forms.DateField(widget=DateInput())
+    subtotal = forms.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal("0"))
+    discount = forms.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal("0"), initial=Decimal("0"))
+    tax = forms.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal("0"), initial=Decimal("0"))
+    grand_total = forms.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal("0"))
+    inclusions = forms.CharField(required=False, max_length=4000, widget=forms.Textarea(attrs={"rows": 3}))
+    exclusions = forms.CharField(required=False, max_length=4000, widget=forms.Textarea(attrs={"rows": 3}))
+    terms = forms.CharField(required=False, max_length=4000, widget=forms.Textarea(attrs={"rows": 3}))
+
+    def clean(self):
+        cleaned = super().clean()
+        subtotal = cleaned.get("subtotal")
+        discount = cleaned.get("discount")
+        tax = cleaned.get("tax")
+        grand_total = cleaned.get("grand_total")
+        valid_until = cleaned.get("valid_until")
+        if valid_until and valid_until < timezone.localdate():
+            self.add_error("valid_until", "Validity date cannot be in the past.")
+        if None not in (subtotal, discount, tax, grand_total):
+            if discount > subtotal:
+                self.add_error("discount", "Discount cannot exceed subtotal.")
+            expected = (subtotal - discount) + tax
+            if grand_total != expected:
+                self.add_error(
+                    "grand_total",
+                    f"Grand total must equal subtotal minus discount plus tax (expected ₹{expected}).",
+                )
+        return cleaned
+
+
+class QuotationRevisionForm(forms.Form):
+    currency = forms.ChoiceField(choices=Currency.choices, initial=Currency.INR)
+    valid_until = forms.DateField(widget=DateInput())
+
+    def clean_valid_until(self):
+        value = self.cleaned_data["valid_until"]
+        if value < timezone.localdate():
+            raise forms.ValidationError("New revision validity cannot be in the past.")
+        return value
+
+
 class TravelEnquiryForm(forms.ModelForm):
     class Meta:
         model = TravelEnquiry

@@ -24,9 +24,11 @@ from .forms import (
     GroupTourForm,
     ItineraryDayForm,
     ItineraryRevisionForm,
+    QuotationForm,
+    QuotationRevisionForm,
     TravelPackageForm,
 )
-from .models import Destination, FixedDeparture, GroupTour, ItineraryRevision, TravelPackage
+from .models import Destination, FixedDeparture, GroupTour, ItineraryRevision, Quotation, TravelPackage
 
 
 def _lead(request, pk):
@@ -376,3 +378,196 @@ def itinerary_day_save(request, pk):
     else:
         messages.success(request, "Itinerary day saved.")
     return redirect("leads:detail", pk=lead_id)
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def quotation_create(request, pk):
+    lead = get_object_or_404(
+        leads_for(request.user).select_related("pipeline", "branch", "travel"),
+        pk=pk,
+    )
+    form = QuotationForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        from . import services as travel_services
+
+        try:
+            quotation = travel_services.create_quotation(
+                request,
+                leads_for(request.user),
+                pk,
+                form.cleaned_data,
+            )
+        except LeadActionError as exc:
+            messages.error(request, str(exc))
+        else:
+            messages.success(request, f"Quotation v{quotation.version} created.")
+            return redirect("leads:detail", pk=pk)
+    return render(request, "travel/quotation_form.html", {"lead": lead, "form": form})
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def quotation_edit(request, pk):
+    quotation = get_object_or_404(
+        Quotation.objects.select_related("lead", "lead__customer", "lead__travel"),
+        pk=pk,
+        lead__in=leads_for(request.user),
+    )
+    if quotation.status != Quotation.Status.DRAFT:
+        messages.error(request, "Only draft quotations can be edited.")
+        return redirect("leads:detail", pk=quotation.lead_id)
+    initial = {
+        field: getattr(quotation, field)
+        for field in (
+            "currency",
+            "valid_until",
+            "subtotal",
+            "discount",
+            "tax",
+            "grand_total",
+            "inclusions",
+            "exclusions",
+            "terms",
+        )
+    }
+    form = QuotationForm(request.POST or None, initial=initial)
+    if request.method == "POST" and form.is_valid():
+        from . import services as travel_services
+
+        try:
+            travel_services.update_draft_quotation(
+                request,
+                pk,
+                leads_for(request.user),
+                form.cleaned_data,
+            )
+        except LeadActionError as exc:
+            messages.error(request, str(exc))
+        else:
+            messages.success(request, f"Quotation v{quotation.version} updated.")
+            return redirect("leads:detail", pk=quotation.lead_id)
+    return render(
+        request,
+        "travel/quotation_form.html",
+        {"lead": quotation.lead, "form": form, "editing": True, "quotation": quotation},
+    )
+
+
+@login_required
+@require_http_methods(["POST"])
+def quotation_new_revision(request, pk):
+    get_object_or_404(leads_for(request.user).select_related("pipeline", "branch"), pk=pk)
+    form = QuotationRevisionForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Choose a valid quotation currency.")
+        return redirect("leads:detail", pk=pk)
+    from . import services as travel_services
+
+    try:
+        quotation = travel_services.copy_quotation(
+            request,
+            leads_for(request.user),
+            pk,
+            currency=form.cleaned_data["currency"],
+            valid_until=form.cleaned_data["valid_until"],
+        )
+    except LeadActionError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, f"Quotation v{quotation.version} created as a draft.")
+    return redirect("leads:detail", pk=pk)
+
+
+def _quotation_redirect(request, quotation_id: int, action):
+    from . import services as travel_services
+
+    scoped = leads_for(request.user)
+    try:
+        quotation = action(request, quotation_id, scoped)
+    except LeadActionError as exc:
+        quotation = travel_services.scoped_quotation(quotation_id, scoped)
+        if quotation is None:
+            raise Http404 from exc
+        messages.error(request, str(exc))
+    else:
+        return redirect("leads:detail", pk=quotation.lead_id)
+    return redirect("leads:detail", pk=quotation.lead_id)
+
+
+@login_required
+@require_http_methods(["POST"])
+def quotation_share(request, pk):
+    from . import services as travel_services
+
+    try:
+        quotation = travel_services.share_quotation(request, pk, leads_for(request.user))
+    except LeadActionError as exc:
+        quotation = travel_services.scoped_quotation(pk, leads_for(request.user))
+        if quotation is None:
+            raise Http404 from exc
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Quotation marked as shared with the customer.")
+    return redirect("leads:detail", pk=quotation.lead_id)
+
+
+@manager_or_owner_required
+@require_http_methods(["POST"])
+def quotation_accept(request, pk):
+    from . import services as travel_services
+
+    approval_name = " ".join(request.POST.get("approval_name", "").split())
+    if not approval_name:
+        quotation = travel_services.scoped_quotation(pk, leads_for(request.user))
+        if quotation is None:
+            raise Http404
+        messages.error(request, "Customer approval name is required.")
+        return redirect("leads:detail", pk=quotation.lead_id)
+    try:
+        quotation = travel_services.accept_quotation(
+            request,
+            pk,
+            leads_for(request.user),
+            approval_name=approval_name,
+        )
+    except LeadActionError as exc:
+        quotation = travel_services.scoped_quotation(pk, leads_for(request.user))
+        if quotation is None:
+            raise Http404 from exc
+        messages.error(request, str(exc))
+        return redirect("leads:detail", pk=quotation.lead_id)
+    messages.success(request, f"Quotation v{quotation.version} accepted.")
+    return redirect("leads:detail", pk=quotation.lead_id)
+
+
+@login_required
+@require_http_methods(["POST"])
+def quotation_reject(request, pk):
+    from . import services as travel_services
+
+    reason = " ".join(request.POST.get("reason", "").split())
+    if not reason:
+        quotation = travel_services.scoped_quotation(pk, leads_for(request.user))
+        if quotation is None:
+            raise Http404
+        messages.error(request, "A rejection reason is required.")
+        return redirect("leads:detail", pk=quotation.lead_id)
+    return _quotation_redirect(
+        request,
+        pk,
+        lambda req, quotation_id, scoped: travel_services.reject_quotation(
+            req,
+            quotation_id,
+            scoped,
+            reason=reason,
+        ),
+    )
+
+
+@manager_or_owner_required
+@require_http_methods(["POST"])
+def quotation_expire(request, pk):
+    from . import services as travel_services
+
+    return _quotation_redirect(request, pk, travel_services.expire_quotation)

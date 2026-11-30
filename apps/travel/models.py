@@ -1,7 +1,10 @@
+from decimal import Decimal
+
 from django.conf import settings
 from django.db import models
 from django.db.models import F, Q
 from django.db.models.functions import Upper
+from django.utils import timezone
 
 
 class Currency(models.TextChoices):
@@ -276,6 +279,156 @@ class ItineraryRevision(models.Model):
                     or self.status not in {self.Status.SHARED, self.Status.FINAL}
                 ):
                     raise ValueError("Shared itineraries cannot be edited; create a new revision.")
+        super().save(*args, **kwargs)
+
+
+class Quotation(models.Model):
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Draft"
+        SHARED = "shared", "Shared with customer"
+        ACCEPTED = "accepted", "Accepted"
+        REJECTED = "rejected", "Rejected"
+        EXPIRED = "expired", "Expired"
+
+    lead = models.ForeignKey(
+        "leads.Lead",
+        on_delete=models.PROTECT,
+        related_name="quotations",
+    )
+    version = models.PositiveIntegerField()
+    currency = models.CharField(max_length=3, choices=Currency.choices, default=Currency.INR)
+    valid_until = models.DateField()
+    subtotal = models.DecimalField(max_digits=12, decimal_places=2)
+    discount = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0"))
+    tax = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0"))
+    grand_total = models.DecimalField(max_digits=12, decimal_places=2)
+    inclusions = models.TextField(blank=True)
+    exclusions = models.TextField(blank=True)
+    terms = models.TextField(blank=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.DRAFT)
+    approved_by_name = models.CharField(max_length=160, blank=True)
+    approved_at = models.DateTimeField(null=True, blank=True)
+    rejection_reason = models.CharField(max_length=300, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["lead", "-version"]
+        constraints = [
+            models.UniqueConstraint(fields=["lead", "version"], name="quotation_lead_version_unique"),
+            models.CheckConstraint(condition=Q(version__gte=1), name="quotation_version_gte_1"),
+            models.CheckConstraint(condition=Q(subtotal__gte=0), name="quotation_subtotal_gte_0"),
+            models.CheckConstraint(condition=Q(discount__gte=0), name="quotation_discount_gte_0"),
+            models.CheckConstraint(condition=Q(tax__gte=0), name="quotation_tax_gte_0"),
+            models.CheckConstraint(condition=Q(grand_total__gte=0), name="quotation_grand_total_gte_0"),
+            models.CheckConstraint(
+                condition=Q(discount__lte=F("subtotal")),
+                name="quotation_discount_lte_subtotal",
+            ),
+            models.CheckConstraint(
+                condition=Q(grand_total=F("subtotal") - F("discount") + F("tax")),
+                name="quotation_grand_total_formula",
+            ),
+            models.CheckConstraint(
+                condition=Q(status__in=["draft", "shared", "accepted", "rejected", "expired"]),
+                name="quotation_status_valid",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(
+                        status="accepted",
+                        approved_by_name__regex=r"\S",
+                        approved_at__isnull=False,
+                        rejection_reason="",
+                    )
+                    | Q(
+                        status="rejected",
+                        approved_by_name="",
+                        approved_at__isnull=True,
+                        rejection_reason__regex=r"\S",
+                    )
+                    | Q(
+                        status__in=["draft", "shared", "expired"],
+                        approved_by_name="",
+                        approved_at__isnull=True,
+                        rejection_reason="",
+                    )
+                ),
+                name="quotation_status_metadata_valid",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Quotation v{self.version} · {self.currency} {self.grand_total}"
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            previous = (
+                type(self)
+                .objects.only(
+                    "status",
+                    "lead_id",
+                    "version",
+                    "created_by_id",
+                    "created_at",
+                    "currency",
+                    "valid_until",
+                    "subtotal",
+                    "discount",
+                    "tax",
+                    "grand_total",
+                    "inclusions",
+                    "exclusions",
+                    "terms",
+                )
+                .get(pk=self.pk)
+            )
+            if (
+                previous.lead_id != self.lead_id
+                or previous.version != self.version
+                or previous.created_by_id != self.created_by_id
+                or previous.created_at != self.created_at
+            ):
+                raise ValueError("Quotation identity is immutable.")
+            if previous.status in {self.Status.ACCEPTED, self.Status.REJECTED, self.Status.EXPIRED}:
+                raise ValueError("Terminal quotations are immutable.")
+            snapshot_fields = (
+                "currency",
+                "valid_until",
+                "subtotal",
+                "discount",
+                "tax",
+                "grand_total",
+                "inclusions",
+                "exclusions",
+                "terms",
+            )
+            if previous.status == self.Status.SHARED and any(
+                getattr(previous, field) != getattr(self, field) for field in snapshot_fields
+            ):
+                raise ValueError("Shared quotations cannot be edited; create a new revision.")
+            allowed_transitions = {
+                self.Status.DRAFT: {self.Status.DRAFT, self.Status.SHARED, self.Status.EXPIRED},
+                self.Status.SHARED: {
+                    self.Status.SHARED,
+                    self.Status.ACCEPTED,
+                    self.Status.REJECTED,
+                    self.Status.EXPIRED,
+                },
+            }
+            if self.status not in allowed_transitions[previous.status]:
+                raise ValueError("Invalid quotation status transition.")
+            if self.status == self.Status.EXPIRED and self.valid_until >= timezone.localdate():
+                raise ValueError("Quotation cannot expire before its validity date.")
+            if previous.status == self.Status.SHARED and self.status == self.Status.SHARED:
+                metadata_fields = ("approved_by_name", "approved_at", "rejection_reason")
+                if any(getattr(previous, field) != getattr(self, field) for field in metadata_fields):
+                    raise ValueError("Shared quotation approval metadata cannot be edited.")
         super().save(*args, **kwargs)
 
 
