@@ -90,6 +90,47 @@
   </details>
   {% endif %}
 
+  {% if reserved_payment_links %}
+  <p class="muted small stack-top">Outstanding Razorpay links reserve {{ reserved_payment_links|money }} of this balance.
+    {{ available_after_link_reservations|money }} remains available for another link or manual payment.
+    An owner must verify cancellation/expiry in Razorpay before releasing a reservation.</p>
+  {% endif %}
+
+  {% if payment_link_form %}
+  <details class="stack-top">
+    <summary>Create hosted Razorpay payment link</summary>
+    <p class="muted small">This queues a link for the unreserved balance; it does not collect money now. The outbox needs configured Razorpay credentials and an internet connection.</p>
+    <form method="post" action="{% url 'integrations:payment_link' lead.pk %}" novalidate class="stack-top">
+      {% csrf_token %}
+      {% include "partials/form_fields.html" with form=payment_link_form %}
+      <button type="submit" class="btn btn-secondary">Queue payment link</button>
+    </form>
+  </details>
+  {% endif %}
+  {% for task in payment_link_tasks %}
+    {% if task.result.reservation_released %}
+    <p class="muted small stack-top">The owner verified in Razorpay that this link is no longer active; its balance reservation was released.</p>
+    {% elif task.status == 'sent' and task.result.short_url %}
+    <p class="stack-top">Hosted payment link: <a href="{{ task.result.short_url }}">{{ task.result.short_url }}</a></p>
+    {% elif task.status == 'needs_attention' %}
+    <p class="muted small stack-top">Payment link needs attention: {{ task.last_error }}</p>
+    {% elif task.status == 'queued' or task.status == 'syncing' %}
+    <p class="muted small stack-top">Payment link is queued and has not been created yet.</p>
+    {% endif %}
+    {% if is_owner %}
+      {% if task.status == 'sent' or task.status == 'needs_attention' %}
+        {% if not task.result.paid and not task.result.reservation_released %}
+      <form method="post" action="{% url 'integrations:payment_link_release' task.pk %}" class="stack-top">
+        {% csrf_token %}
+        <label class="small"><input type="checkbox" name="confirm_provider_checked" value="yes" required>
+          I verified in Razorpay that this link is canceled, expired, or was not created.</label>
+        <button type="submit" class="btn btn-secondary btn-sm">Release reserved balance</button>
+      </form>
+        {% endif %}
+      {% endif %}
+    {% endif %}
+  {% endfor %}
+
   {% if can_manage and deal.is_active %}
   <details class="stack-top">
     <summary>Correct the amount (owner/manager)</summary>

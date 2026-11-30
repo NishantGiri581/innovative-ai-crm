@@ -4,8 +4,9 @@ A lightweight, self-hosted CRM for Tour & Travel businesses.
 Runs fully offline on an office LAN: Django 5.2 LTS, PostgreSQL, server-rendered pages,
 local CSS only. No cloud services, external APIs or telemetry.
 
-> Status: **Phase 10 of 10** — all planned phases implemented and reviewed locally. Not yet pushed/tagged/released;
-> the 1,000-concurrent-user target still needs a run on a real reference server (see `docs/performance.md`).
+> Status: **Phase 13 in progress** — current work makes the legacy-pipeline migration data-safe and hardens
+> Razorpay payment links/webhooks. Razorpay has not been verified against a real provider account; the
+> 1,000-concurrent-user target still needs a run on a real reference server (see `docs/performance.md`).
 > See [Ai.md](Ai.md) for the full project journal.
 
 ## Documentation

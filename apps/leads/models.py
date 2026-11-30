@@ -17,6 +17,9 @@ class Pipeline(models.Model):
     preset = models.CharField(max_length=20, choices=Preset.choices, default=Preset.CUSTOM)
     is_active = models.BooleanField(default=True)
     is_default = models.BooleanField(default=False, help_text="Used for new enquiries unless another is chosen.")
+    legacy_preset = models.CharField(max_length=20, blank=True, default="")
+    legacy_is_active = models.BooleanField(null=True, blank=True)
+    legacy_is_default = models.BooleanField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

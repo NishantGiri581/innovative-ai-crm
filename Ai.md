@@ -1226,3 +1226,59 @@ customer data to protect, so destructive data deletion was approved.
   clean working tree, which is currently blocked by the uncommitted Razorpay work above.
 - Zoho Books, Tally, cloud telephony, travel supplier APIs, the AI-drafting assistant — unchanged
   from phase 11e's list.
+
+> The "Next step" above records the state at the end of Phase 12. Phase 13 below supersedes it.
+
+---
+
+## Phase 13 — Data-safe legacy pipelines and Razorpay hardening (in progress)
+
+### Approved scope
+
+The user approved one phase at a time: make the Phase 12 pipeline migration data-safe and harden
+the existing Razorpay work using mocked provider calls only. No live credentials, real provider
+verification, public deployment or real-data deletion is authorized.
+
+### Changes made
+
+- Changed `apps/leads/migrations/0006_travel_only_presets.py` to remove its destructive deletion
+  operation while retaining the travel/custom choices.
+- Added reversible migration `0007_archive_legacy_pipelines.py` and nullable legacy metadata fields.
+  It converts showroom/coaching/agency pipelines to inactive custom pipelines and retains their
+  leads, stages and related records. It preserves the former active/default state and moves an
+  archived default to an active travel pipeline when one exists. The reverse operation restores the
+  original preset and active/default state.
+- Important data limitation: Phase 12's old `0006` was already applied to the local development
+  database and deleted its legacy records. Editing an already-applied migration does not restore
+  that data; it is unrecoverable from the current database unless a separate backup exists. The new
+  migration protects installations where that old destructive migration has not yet run.
+- Completed the existing Razorpay implementation around queued payment links and signed webhook
+  reconciliation. Payment link creation requires an explicit default-off `RAZORPAY_ENABLED` flag
+  and all three `RAZORPAY_*` credentials. Outstanding link amounts reserve balance under the deal
+  lock; an owner must confirm provider-side cancellation/expiry before releasing a reservation.
+  Uncertain provider creates are not retried automatically, and retries require explicit owner
+  confirmation. Verified webhook values must match the sent link, currency, status and exact amount.
+  Mismatches stay visible for owner reconciliation. Provider response bodies are excluded from
+  stored errors to avoid leaking customer data.
+- Added focused tests for migration preservation/reversal, payment amounts, status/currency
+  mismatches, duplicate/replayed events, missing configuration, permissions and sensitive provider
+  error output. All Razorpay network calls in tests are mocked.
+- Updated README, architecture, release, installation and environment example documentation.
+
+### Verification status
+
+Focused verification is passing: migration, Razorpay, integration dashboard/outbox and sales
+regression suites pass together (135 tests in the clean combined focused run), Ruff lint and formatting
+checks pass, Django system checks pass, migration consistency reports no model/migration changes,
+and the diff has no whitespace errors. No full-suite run, live provider call, provider sandbox
+check, public webhook reachability check or production acceptance has occurred. No migration was
+applied to the local database during this Phase 13 continuation. The earlier Phase 12 application
+of the destructive migration is the exception noted above.
+
+### Remaining gates
+
+- Run the focused migration and Razorpay tests, then the suite, Ruff, Django checks and migration
+  consistency checks when the host can complete them.
+- Obtain read-only code review and address findings.
+- Do not claim production readiness or proceed to Phase 14 until Phase 13's verification is
+  complete and the user approves the next phase.

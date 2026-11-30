@@ -1,14 +1,15 @@
-"""Business logic for the integrations app: the durable outbox/inbox, and the one integration
-implemented so far (the public website enquiry form). Every write here reuses the same services
-the rest of the app uses (``apps.customers.services``, ``apps.leads.services``) by building a
-synthetic request for the staff member the lead is routed to, so a website lead gets exactly the
-same validation, duplicate handling and audit trail as one typed in by hand.
+"""Business logic for the integrations app: durable outbox/inbox processing, public website
+enquiry intake and provider reconciliation. Website intake reuses the same services as the rest
+of the app (``apps.customers.services``, ``apps.leads.services``) by building a synthetic request
+for the staff member the lead is routed to, so it gets the same validation, duplicate handling
+and audit trail as a lead typed in by hand.
 """
 
 from __future__ import annotations
 
 import uuid
 from datetime import timedelta
+from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
@@ -16,6 +17,7 @@ from django.db import IntegrityError, transaction
 from django.test import RequestFactory
 from django.utils import timezone
 
+from apps.audit.services import record_event
 from apps.customers import services as customer_services
 from apps.customers.forms import CustomerForm
 from apps.customers.selectors import phone_matches
@@ -28,10 +30,16 @@ from apps.travel.forms import TravelEnquiryForm
 
 from .models import InboundEvent, IntegrationSettings, OutboundTask, PublicIntakeAttempt
 
+MAX_RAZORPAY_AMOUNT = Decimal("9999999999.99")
+
 
 class WebsiteIntakeError(Exception):
     """Raised for anything that stops a website submission short of a validation error
     (the view shows a generic message either way — see its docstring for why)."""
+
+
+class RazorpayReconciliationError(Exception):
+    """A verified payment cannot be safely matched to the local balance ledger."""
 
 
 # ------------------------------------------------------------------ rate limiting
@@ -351,3 +359,308 @@ def enqueue_calendar_delete(related) -> OutboundTask | None:
         idempotency_key=key,
         related=related,
     )
+
+
+# ------------------------------------------------------------------ Razorpay
+
+
+def enqueue_razorpay_payment_link(deal, *, amount) -> OutboundTask:
+    """Queue a link within the locked balance remaining after existing link reservations."""
+    from apps.leads.models import Lead
+    from apps.sales.models import Deal
+    from apps.sales.selectors import balance_of
+
+    try:
+        amount = Decimal(str(amount))
+    except (InvalidOperation, TypeError, ValueError) as exc:
+        raise RazorpayReconciliationError("Enter a valid payment amount.") from exc
+    try:
+        has_valid_precision = amount == amount.quantize(Decimal("0.01"))
+    except InvalidOperation:
+        has_valid_precision = False
+    if not amount.is_finite() or amount <= 0 or amount > MAX_RAZORPAY_AMOUNT or not has_valid_precision:
+        raise RazorpayReconciliationError("Payment link amount must be positive with at most two decimal places.")
+    amount = amount.quantize(Decimal("0.01"))
+
+    with transaction.atomic():
+        lead = Lead.objects.select_for_update().get(pk=deal.lead_id)
+        locked_deal = Deal.objects.select_for_update().select_related("customer").get(pk=deal.pk)
+        locked_deal.lead = lead
+        if not locked_deal.is_active:
+            raise RazorpayReconciliationError("A payment link cannot be created for a cancelled sale.")
+        _received, pending = balance_of(locked_deal)
+        content_type = ContentType.objects.get_for_model(locked_deal)
+        link_tasks = _razorpay_payment_link_tasks(locked_deal, lock=True, content_type=content_type)
+        outstanding = [
+            task for task in link_tasks if not task.result.get("paid") and not task.result.get("reservation_released")
+        ]
+        existing = next(
+            (task for task in outstanding if task.payload.get("amount") == str(amount)),
+            None,
+        )
+        if existing is not None:
+            return existing
+        reserved = _sum_razorpay_link_reservations(outstanding)
+        if amount > pending - reserved:
+            raise RazorpayReconciliationError(
+                "Payment link amount exceeds the balance available after outstanding link reservations."
+            )
+        version = len(link_tasks)
+        key = f"razorpay:link:{locked_deal.pk}:{amount}:{version}"
+        return enqueue_outbound(
+            "razorpay",
+            "create_payment_link",
+            {
+                "amount": str(amount),
+                "description": f"{lead.requirement or locked_deal.customer.name} — balance payment",
+                "customer_name": locked_deal.customer.name,
+                "customer_phone": locked_deal.customer.phone,
+                "reference_id": f"deal-{locked_deal.pk}-{version}",
+            },
+            idempotency_key=key,
+            related=locked_deal,
+        )
+
+
+def _razorpay_payment_link_tasks(deal, *, lock=False, content_type=None) -> list[OutboundTask]:
+    content_type = content_type or ContentType.objects.get_for_model(deal)
+    tasks = OutboundTask.objects.filter(
+        provider="razorpay",
+        kind="create_payment_link",
+        content_type=content_type,
+        object_id=deal.pk,
+    )
+    if lock:
+        tasks = tasks.select_for_update()
+    return list(tasks)
+
+
+def _sum_razorpay_link_reservations(tasks) -> Decimal:
+    reserved = Decimal("0.00")
+    try:
+        for task in tasks:
+            amount = Decimal(str(task.payload["amount"]))
+            if (
+                not amount.is_finite()
+                or amount <= 0
+                or amount > MAX_RAZORPAY_AMOUNT
+                or amount != amount.quantize(Decimal("0.01"))
+            ):
+                raise InvalidOperation
+            reserved += amount
+    except (KeyError, InvalidOperation, TypeError, ValueError) as exc:
+        raise RazorpayReconciliationError("An existing payment link needs manual reconciliation.") from exc
+    return reserved
+
+
+def razorpay_reserved_amount(deal, *, lock=False) -> Decimal:
+    """Return all unpaid/unreleased link amounts; callers should hold the deal lock for writes."""
+    tasks = _razorpay_payment_link_tasks(deal, lock=lock)
+    outstanding = [
+        task for task in tasks if not task.result.get("paid") and not task.result.get("reservation_released")
+    ]
+    return _sum_razorpay_link_reservations(outstanding)
+
+
+def release_razorpay_link_reservation(task_id: int, request) -> bool:
+    """Release a link's reserved balance after the owner confirms provider-side cancellation."""
+    from apps.leads.models import Lead
+    from apps.sales.models import Deal
+
+    reference = OutboundTask.objects.select_related("content_type").get(
+        pk=task_id,
+        provider="razorpay",
+        kind="create_payment_link",
+    )
+    if reference.content_type is None or reference.content_type.model != "deal":
+        raise RazorpayReconciliationError("Razorpay payment link is not associated with a sale.")
+    deal_reference = Deal.objects.only("lead_id").get(pk=reference.object_id)
+
+    with transaction.atomic():
+        Lead.objects.select_for_update().get(pk=deal_reference.lead_id)
+        deal = Deal.objects.select_for_update().get(pk=reference.object_id)
+        task = OutboundTask.objects.select_for_update().get(pk=reference.pk)
+        if task.status not in {OutboundTask.Status.SENT, OutboundTask.Status.NEEDS_ATTENTION}:
+            raise RazorpayReconciliationError("Only a sent or unresolved link can have its reservation released.")
+        if task.result.get("paid"):
+            raise RazorpayReconciliationError("A paid link's reservation cannot be released.")
+        if task.result.get("reservation_released"):
+            return False
+        task.result = {
+            **task.result,
+            "reservation_released": True,
+            "reservation_released_at": timezone.now().isoformat(),
+        }
+        task.save(update_fields=["result", "updated_at"])
+        record_event(
+            request,
+            "payment_link.reservation_released",
+            target=deal.lead,
+            branch=deal.branch,
+            changes={
+                "payment_link": [task.provider_reference or "unresolved", "reservation released"],
+                "amount": [task.payload.get("amount", ""), "released"],
+            },
+        )
+    return True
+
+
+def attach_razorpay_payment_link(task_id: int, *, payment_link_id: str, short_url: str, request) -> bool:
+    """Adopt a link found in Razorpay for an uncertain create, after owner verification."""
+    from apps.leads.models import Lead
+    from apps.sales.models import Deal
+
+    task = OutboundTask.objects.select_related("content_type").get(
+        pk=task_id,
+        provider="razorpay",
+        kind="create_payment_link",
+    )
+    if task.content_type is None or task.content_type.model != "deal":
+        raise RazorpayReconciliationError("Razorpay payment link is not associated with a sale.")
+    if task.status not in {OutboundTask.Status.SENT, OutboundTask.Status.NEEDS_ATTENTION}:
+        raise RazorpayReconciliationError("Only an unresolved or sent link can be adopted.")
+    if task.result.get("paid") or task.result.get("reservation_released"):
+        raise RazorpayReconciliationError("Paid or released links cannot be adopted.")
+
+    deal_reference = Deal.objects.only("lead_id", "branch_id").get(pk=task.object_id)
+    with transaction.atomic():
+        Lead.objects.select_for_update().get(pk=deal_reference.lead_id)
+        deal = Deal.objects.select_for_update().get(pk=task.object_id)
+        for sibling in _razorpay_payment_link_tasks(deal, lock=True):
+            if sibling.provider_reference == payment_link_id and sibling.pk != task.pk:
+                raise RazorpayReconciliationError("This Razorpay payment link is already adopted by another task.")
+        locked_task = OutboundTask.objects.select_for_update().get(pk=task.pk)
+        duplicate = (
+            OutboundTask.objects.filter(
+                provider="razorpay",
+                provider_reference=payment_link_id,
+            )
+            .exclude(pk=locked_task.pk)
+            .exists()
+        )
+        if duplicate:
+            raise RazorpayReconciliationError("This Razorpay payment link is already adopted by another task.")
+        locked_task.status = OutboundTask.Status.SENT
+        locked_task.attempts = 0
+        locked_task.last_error = ""
+        locked_task.provider_reference = payment_link_id
+        locked_task.result = {
+            **(locked_task.result or {}),
+            "short_url": short_url,
+            "adopted_after_manual_check": True,
+        }
+        locked_task.save(
+            update_fields=[
+                "status",
+                "attempts",
+                "last_error",
+                "provider_reference",
+                "result",
+                "updated_at",
+            ]
+        )
+        record_event(
+            request,
+            "payment_link.adopted",
+            target=deal.lead,
+            branch=deal.branch,
+            changes={
+                "payment_link": [None, payment_link_id],
+                "amount": [None, locked_task.payload.get("amount", "")],
+            },
+        )
+    return True
+
+
+def apply_razorpay_payment(event: dict) -> None:
+    """Record a verified payment exactly as captured, or raise for owner reconciliation."""
+    from apps.leads.models import Lead
+    from apps.sales import services as sales_services
+    from apps.sales.models import Deal, Payment
+    from apps.sales.selectors import balance_of
+
+    link_task = OutboundTask.objects.filter(
+        provider="razorpay", provider_reference=event["payment_link_id"], status=OutboundTask.Status.SENT
+    ).first()
+    if link_task is None or link_task.related_object is None:
+        raise RazorpayReconciliationError(f"No known deal for Razorpay payment link {event['payment_link_id']}.")
+    if link_task.content_type.model != "deal":
+        raise RazorpayReconciliationError("Razorpay payment link is not associated with a sale.")
+
+    try:
+        event_amount = Decimal(str(event["amount"]))
+        expected_amount = Decimal(str(link_task.payload["amount"]))
+    except (KeyError, InvalidOperation, TypeError, ValueError) as exc:
+        raise RazorpayReconciliationError("Razorpay payment has an invalid or incomplete amount.") from exc
+    if (
+        not event_amount.is_finite()
+        or event_amount <= 0
+        or event.get("currency") != "INR"
+        or event.get("link_currency") != "INR"
+        or event.get("payment_status") != "captured"
+        or event.get("link_status") != "paid"
+        or event_amount != expected_amount
+    ):
+        raise RazorpayReconciliationError("Razorpay payment details differ from the expected captured link.")
+
+    deal_reference = link_task.related_object
+    with transaction.atomic():
+        lead = Lead.objects.select_for_update().get(pk=deal_reference.lead_id)
+        deal = Deal.objects.select_for_update().select_related("assigned_to").get(pk=link_task.object_id)
+        link_task = OutboundTask.objects.select_for_update().get(pk=link_task.pk)
+        deal.lead = lead
+        if not deal.is_active:
+            raise RazorpayReconciliationError("A captured payment belongs to a cancelled sale.")
+
+        reference = f"razorpay:{event['payment_id']}"
+        prior = Payment.objects.filter(reference=reference).first()
+        if prior is not None:
+            if prior.deal_id == deal.pk and prior.amount == event_amount and not prior.is_void:
+                link_task.result = {**(link_task.result or {}), "paid": True}
+                link_task.save(update_fields=["result", "updated_at"])
+                return
+            raise RazorpayReconciliationError("Razorpay payment reference is already recorded differently.")
+
+        _received, pending = balance_of(deal)
+        if event_amount > pending:
+            raise RazorpayReconciliationError("Captured amount exceeds the current pending balance.")
+        link_task.result = {**(link_task.result or {}), "paid": True}
+        link_task.save(update_fields=["result", "updated_at"])
+        actor = deal.assigned_to
+        request = _fake_request(actor)
+        try:
+            sales_services.record_payment(
+                request,
+                Deal.objects.filter(pk=deal.pk),
+                deal.pk,
+                amount=event_amount,
+                received_on=timezone.localdate(),
+                method=event["method"],
+                reference=reference,
+            )
+        except sales_services.LeadActionError as exc:
+            raise RazorpayReconciliationError(str(exc)) from exc
+
+
+def process_razorpay_event(event_id: int) -> bool:
+    """Apply a durable Razorpay inbox event once; failed events can be retried by an owner."""
+    with transaction.atomic():
+        event = InboundEvent.objects.select_for_update().get(pk=event_id, provider="razorpay")
+        if event.status == InboundEvent.Status.PROCESSED:
+            return False
+        apply_razorpay_payment(event.payload)
+        event.status = InboundEvent.Status.PROCESSED
+        event.error = ""
+        event.processed_at = timezone.now()
+        event.save(update_fields=["status", "error", "processed_at"])
+    return True
+
+
+def razorpay_payment_links_for_deal(deal):
+    content_type = ContentType.objects.get_for_model(deal)
+    return OutboundTask.objects.filter(
+        provider="razorpay",
+        kind="create_payment_link",
+        content_type=content_type,
+        object_id=deal.pk,
+    ).order_by("-created_at")

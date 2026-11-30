@@ -214,6 +214,33 @@ webhook's verify token — this install is LAN-only by default (§4), so that is
 deliberate decision (a port opened to the office's own public IP with its own certificate, or a
 small relay service) made and approved per customer, not a default of this installer.
 
+### Razorpay payment links (optional; disabled by default)
+
+The app only creates Razorpay-hosted payment links; it never receives or stores card, UPI or bank
+details. The feature remains unavailable until `RAZORPAY_ENABLED=true` and all three credentials
+below are present in the protected `/etc/innovative-crm/crm.env` file. Do not put credentials in
+source code, `.env.example`, logs or the project journal:
+
+```text
+RAZORPAY_ENABLED=true
+RAZORPAY_KEY_ID=<merchant API key id>
+RAZORPAY_KEY_SECRET=<merchant API key secret>
+RAZORPAY_WEBHOOK_SECRET=<webhook secret configured in Razorpay>
+```
+
+Restart the service after changing environment values. Staff can then queue a link for an active
+sale, limited to its current pending balance. The outbox worker creates the link when network access
+is available; staff must deliver the resulting URL through an approved customer channel.
+Outstanding payment-link amounts reserve part of the sale balance so separate links cannot together
+exceed it. After checking Razorpay, an owner can release a reservation only when the link is
+canceled, expired or was never created; that action is audited. Uncertain API outcomes are held for
+manual reconciliation rather than retried automatically.
+Razorpay's signed webhook endpoint is `/public/razorpay/webhook/`. The standard install is LAN-only:
+receiving provider webhooks requires a separately approved public HTTPS gateway/relay decision.
+Do not expose PostgreSQL or the local application database to the internet. This implementation has
+only mocked provider tests; do not enable it for real payments until sandbox and provider acceptance,
+webhook reachability, timeout/retry behavior, and payment reconciliation have been verified.
+
 ## 8. Verified
 
 The full sequence above (offline install, HTTPS via the local CA, login, localhost-only ports, encrypted

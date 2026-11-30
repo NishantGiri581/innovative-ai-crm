@@ -65,3 +65,29 @@ def test_owner_can_retry_a_failed_task(login, org):
     task.refresh_from_db()
     assert task.status == OutboundTask.Status.QUEUED
     assert task.attempts == 0
+
+
+@pytest.mark.django_db
+def test_razorpay_task_retry_requires_provider_check(login, org):
+    task = services.enqueue_outbound(
+        "razorpay",
+        "create_payment_link",
+        {"amount": "5000.00"},
+        idempotency_key="razorpay-retry-check",
+    )
+    task.status = OutboundTask.Status.NEEDS_ATTENTION
+    task.save(update_fields=["status"])
+    client = login(org["owner"])
+
+    response = client.post(reverse("integrations:outbox_retry", args=[task.pk]))
+    task.refresh_from_db()
+    assert response.status_code == 302
+    assert task.status == OutboundTask.Status.NEEDS_ATTENTION
+
+    response = client.post(
+        reverse("integrations:outbox_retry", args=[task.pk]),
+        {"confirm_provider_checked": "yes"},
+    )
+    task.refresh_from_db()
+    assert response.status_code == 302
+    assert task.status == OutboundTask.Status.QUEUED

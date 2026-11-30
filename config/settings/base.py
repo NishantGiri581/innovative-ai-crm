@@ -146,6 +146,13 @@ GOOGLE_CLIENT_SECRET = env("GOOGLE_CLIENT_SECRET", "")
 GOOGLE_REFRESH_TOKEN = env("GOOGLE_REFRESH_TOKEN", "")
 GOOGLE_CALENDAR_ID = env("GOOGLE_CALENDAR_ID", "primary")
 
+# Razorpay (payment links; no card data ever touches this server — Razorpay's own hosted page
+# collects it). Explicitly disabled unless the owner enables it and supplies every credential.
+RAZORPAY_ENABLED = env_bool("RAZORPAY_ENABLED", False)
+RAZORPAY_KEY_ID = env("RAZORPAY_KEY_ID", "")
+RAZORPAY_KEY_SECRET = env("RAZORPAY_KEY_SECRET", "")
+RAZORPAY_WEBHOOK_SECRET = env("RAZORPAY_WEBHOOK_SECRET", "")
+
 # Phone numbers without a leading + are treated as national numbers of this country.
 # v1 supports India (+91, 10-digit national numbers).
 CRM_DEFAULT_COUNTRY_CODE = "91"

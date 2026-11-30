@@ -22,6 +22,7 @@ urlpatterns = [
     path("public/enquiry/", include("apps.integrations.public_urls")),
     path("public/whatsapp/webhook/", include("apps.integrations.whatsapp_urls")),
     path("public/facebook/webhook/", include("apps.integrations.facebook_urls")),
+    path("public/razorpay/webhook/", include("apps.integrations.razorpay_urls")),
 ]
 
 handler403 = "apps.accounts.views.permission_denied"

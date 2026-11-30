@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from django.core.management.base import BaseCommand
 
-from apps.integrations.adapters import ADAPTERS, NotConfigured
+from apps.integrations.adapters import ADAPTERS, NeedsAttention, NotConfigured
 from apps.integrations.models import OutboundTask
 from apps.integrations.services import claim_due_tasks
 
@@ -24,6 +24,18 @@ class Command(BaseCommand):
         parser.add_argument("--limit", type=int, default=50)
 
     def handle(self, *args, **opts):
+        from django.db import transaction
+        from django.utils import timezone
+
+        with transaction.atomic():
+            OutboundTask.objects.select_for_update().filter(
+                status=OutboundTask.Status.SYNCING,
+                updated_at__lt=timezone.now() - timezone.timedelta(minutes=15),
+            ).update(
+                status=OutboundTask.Status.QUEUED,
+                last_error="Recovered after the outbox worker stopped during delivery.",
+                next_attempt_at=timezone.now(),
+            )
         attempted = sent = failed = unconfigured = 0
         for task in claim_due_tasks(opts["limit"]):
             attempted += 1
@@ -40,18 +52,25 @@ class Command(BaseCommand):
             task.status = OutboundTask.Status.SYNCING
             task.save(update_fields=["status", "updated_at"])
             try:
-                reference = adapter(task)
+                outcome = adapter(task)
             except NotConfigured as exc:
                 # A human needs to set up credentials; retrying on a timer would not help.
                 task.status = OutboundTask.Status.NEEDS_ATTENTION
                 task.last_error = str(exc)
                 task.save(update_fields=["status", "last_error", "updated_at"])
                 unconfigured += 1
+            except NeedsAttention as exc:
+                task.status = OutboundTask.Status.NEEDS_ATTENTION
+                task.last_error = str(exc)[:4000]
+                task.save(update_fields=["status", "last_error", "updated_at"])
+                unconfigured += 1
             except Exception as exc:  # noqa: BLE001 - any adapter failure is a retryable delivery failure
                 task.mark_failed(str(exc))
                 failed += 1
             else:
-                task.mark_sent(reference or "")
+                # An adapter returns either a bare reference id, or (reference, extra result data).
+                reference, result = outcome if isinstance(outcome, tuple) else (outcome, None)
+                task.mark_sent(reference or "", result)
                 sent += 1
         self.stdout.write(
             f"Attempted {attempted}: {sent} sent, {failed} failed/retrying, {unconfigured} needs attention "

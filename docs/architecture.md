@@ -318,7 +318,7 @@ Stage moves, notes, contacts and follow-up changes go to the enquiry timeline (`
 - Staff pages show all branches a visible staff member belongs to.
 - Phone lookup reports only a *count* of out-of-scope matches (needed to prevent hidden duplicates).
 
-## Integrations (`apps.integrations`, phase 11, in progress)
+## Integrations (`apps.integrations`, phases 11–13, in progress)
 
 Started at the user's request to connect external lead sources and services (website form,
 WhatsApp, Meta Lead Ads, email, Google Calendar, Razorpay, Tally/Zoho Books, cloud telephony,
@@ -330,22 +330,25 @@ working fully offline; integrations queue their work locally and only reach out 
 configured provider and a network connection are both present.
 
 **Durable outbox/inbox**, so nothing is sent synchronously from a request and a crash or a
-disconnected office never loses or duplicates work:
+disconnected office does not lose queued work:
 - `OutboundTask` — one row per unit of outbound work (send a quotation, sync a calendar event,
   push an accounting entry, …), with `status` (queued → syncing → sent, or failed → needs_attention
   after `max_attempts`), exponential backoff, and a caller-chosen `idempotency_key` so enqueuing
   the same work twice (a retried request, a replayed event) is a no-op, not a duplicate send.
 - `InboundEvent` — one row per event a provider delivers (a webhook, a polled pull), with
-  `(provider, external_event_id)` unique so an at-least-once delivery is processed exactly once,
-  even out of order or after a restart.
+  `(provider, external_event_id)` unique so an at-least-once delivery is recorded once and
+  application-level processing is idempotent, even out of order or after a restart.
 - `manage.py process_outbox` claims due tasks and hands them to a provider adapter registered in
-  `apps/integrations/adapters.py`; none are implemented yet (every provider needs its own account,
-  API/webhook credentials and, for several, Meta/Google/Razorpay approval that only the business
-  owner can provision — see `docs/release.md` for what each needs). Until an adapter exists for a
-  provider, its tasks sit as `needs_attention` with a clear reason instead of being silently lost
-  or retried forever. Runs every 5 minutes via `innovative-crm-outbox.timer` — the **one** systemd
-  unit in this install allowed outbound internet (every other unit, including the app itself, has
-  `IPAddressDeny=any`; see `ops/systemd/innovative-crm-outbox.service`).
+  `apps/integrations/adapters.py`. Website intake, WhatsApp, Facebook/Instagram Lead Ads, email,
+  Google Calendar and Razorpay adapters exist, but each external service remains gated by its
+  configuration and provider account; see `docs/release.md`. An unavailable adapter or missing
+  credentials puts a task in `needs_attention` rather than silently losing it or retrying forever.
+  Runs every 5 minutes via `innovative-crm-outbox.timer` — the **one** systemd unit in this install
+  allowed outbound internet (every other unit, including the app itself, has `IPAddressDeny=any`;
+  see `ops/systemd/innovative-crm-outbox.service`).
+- A provider accepting a request and the local database recording success are not one distributed
+  transaction. If a timeout occurs after remote acceptance, an outbox retry can duplicate the
+  external action unless the provider honors a remote idempotency key.
 
 **Implemented: the public website enquiry form** (`apps/integrations/views.py::website_enquiry`,
 mounted at `/public/enquiry/`, no login). Needs no provider account, so it works fully offline on
@@ -393,10 +396,31 @@ not a new dependency) against the one fixed host `graph.facebook.com`.
   `WHATSAPP_*` values in `crm.env` (never in code or git) **and** a public-reachable HTTPS URL for
   the webhook (a deployment decision — see `docs/release.md`).
 
-**Not yet implemented** (each needs a provider decision and/or paid account from the owner before
-work can start on it — see `docs/release.md`): Facebook/Instagram Lead Ads, email delivery, Google
-Calendar sync, Razorpay, Tally, Zoho Books, cloud telephony, travel supplier APIs, the AI
-quotation-drafting assistant.
+**Implemented: Razorpay payment links** (`apps/integrations/providers/razorpay.py`), with provider
+calls mocked in tests only:
+- Disabled by default. `RAZORPAY_ENABLED=true` and all three credentials
+  (`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`) are required before the
+  payment-link form or signed webhook is active.
+- Staff with access to a sale can queue a positive, two-decimal amount not exceeding its locked
+  pending balance after subtracting unpaid/outstanding link reservations under the same deal lock.
+  A repeated request for the same amount reuses its outstanding task. Link creation runs through
+  the outbox; only Razorpay's hosted page handles card/UPI/bank details. The validated payment URL
+  is stored as outbox result data and shown on the lead page.
+- `payment_link.paid` webhooks are HMAC-verified over the raw body before parsing, matched to a
+  sent link and sale, and checked for currency, captured/paid statuses and exact amount. Duplicate
+  events/payments do not add another ledger entry. A mismatch or overpayment is retained as a
+  failed inbox event for owner reconciliation; it is never rounded/capped silently.
+- Razorpay error response bodies are not copied into task errors/logs because they may echo
+  customer data. No live credentials, provider calls, public webhook reachability or provider-side
+  verification have been tested. An uncertain create is moved to `needs_attention` instead of
+  retried automatically. Only an owner can retry after checking the provider dashboard or release
+  a reserved amount after confirming that the link is canceled, expired or was never created; the
+  release is audited. The remote-create/local-commit boundary can still yield duplicate links if
+  a human retries without first reconciling provider state.
+
+**Still not implemented**: Tally/Zoho Books, cloud telephony, travel supplier APIs, and the AI
+quotation-drafting assistant. No integration is production-ready solely because its adapter or
+mocked tests exist; required provider setup and acceptance evidence are in `docs/release.md`.
 
 ## Production security settings (`config/settings/prod.py`)
 

@@ -13,7 +13,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.db.models import Count
-from django.http import HttpResponse, HttpResponseForbidden
+from django.http import Http404, HttpResponse, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
@@ -27,9 +27,9 @@ from apps.leads.models import Activity
 from apps.organizations.models import Branch
 
 from . import services
-from .forms import WebsiteEnquiryForm
+from .forms import RazorpayAttachLinkForm, RazorpayPaymentLinkForm, WebsiteEnquiryForm
 from .models import InboundEvent, IntegrationSettings, OutboundTask
-from .providers import facebook_leads, whatsapp
+from .providers import facebook_leads, razorpay, whatsapp
 
 logger = logging.getLogger(__name__)
 
@@ -168,6 +168,36 @@ def facebook_leads_webhook(request):
     return HttpResponse("OK")
 
 
+@csrf_exempt
+@require_http_methods(["POST"])
+def razorpay_webhook(request):
+    """Razorpay's webhook: POST only, ``X-Razorpay-Signature`` (HMAC-SHA256 of the raw body).
+    Only a verified, previously-unseen ``payment_link.paid`` event ever touches the ledger;
+    unsupported and malformed payloads are ignored."""
+    if not razorpay.verify_webhook_signature(request.body, request.META.get("HTTP_X_RAZORPAY_SIGNATURE")):
+        return HttpResponseForbidden("Invalid signature.")
+
+    try:
+        payload = json.loads(request.body)
+    except ValueError:
+        return HttpResponse(status=400)
+
+    parsed = razorpay.parse_webhook_event(payload)
+    if parsed is None:
+        return HttpResponse("OK")  # an event type this integration doesn't act on
+
+    event, _is_new = services.record_inbound("razorpay", parsed["event_id"], parsed)
+    try:
+        services.process_razorpay_event(event.pk)
+    except Exception:  # noqa: BLE001 - retain the signed event for owner review and provider retries
+        logger.exception("Failed to apply Razorpay payment event %s", parsed["event_id"])
+        event.status = InboundEvent.Status.FAILED
+        event.error = "Payment needs reconciliation."
+        event.processed_at = timezone.now()
+        event.save(update_fields=["status", "error", "processed_at"])
+    return HttpResponse("OK")
+
+
 class IntegrationSettingsForm(forms.ModelForm):
     class Meta:
         model = IntegrationSettings
@@ -196,6 +226,9 @@ def dashboard(request):
     recent_errors = OutboundTask.objects.filter(
         status__in=[OutboundTask.Status.FAILED, OutboundTask.Status.NEEDS_ATTENTION]
     ).order_by("-updated_at")[:20]
+    recent_inbound_errors = InboundEvent.objects.filter(
+        provider="razorpay", status=InboundEvent.Status.FAILED
+    ).order_by("-received_at")[:20]
     return render(
         request,
         "integrations/dashboard.html",
@@ -204,7 +237,9 @@ def dashboard(request):
             "outbox_rows": outbox_rows,
             "inbox_rows": inbox_rows,
             "recent_errors": recent_errors,
+            "recent_inbound_errors": recent_inbound_errors,
             "public_form_url": request.build_absolute_uri("/public/enquiry/"),
+            "razorpay_configured": razorpay.is_configured(),
         },
     )
 
@@ -225,7 +260,20 @@ def settings_update(request):
 @owner_required
 @require_http_methods(["POST"])
 def outbox_retry(request, pk):
-    task = get_object_or_404(OutboundTask, pk=pk)
+    task = get_object_or_404(
+        OutboundTask,
+        pk=pk,
+        status__in=[OutboundTask.Status.FAILED, OutboundTask.Status.NEEDS_ATTENTION],
+    )
+    if task.result.get("reservation_released"):
+        raise Http404
+    if (
+        task.provider == "razorpay"
+        and task.kind == "create_payment_link"
+        and request.POST.get("confirm_provider_checked") != "yes"
+    ):
+        messages.error(request, "Confirm that no active payment link exists before retrying.")
+        return redirect("integrations:dashboard")
     task.status = OutboundTask.Status.QUEUED
     task.attempts = 0
     task.last_error = ""
@@ -233,6 +281,131 @@ def outbox_retry(request, pk):
     task.save(update_fields=["status", "attempts", "last_error", "next_attempt_at", "updated_at"])
     messages.success(request, f"Queued {task.get_provider_display()} task for retry.")
     return redirect("integrations:dashboard")
+
+
+@owner_required
+@require_http_methods(["POST"])
+def payment_link_release(request, pk):
+    task = get_object_or_404(
+        OutboundTask,
+        pk=pk,
+        provider="razorpay",
+        kind="create_payment_link",
+        status__in=[OutboundTask.Status.SENT, OutboundTask.Status.NEEDS_ATTENTION],
+    )
+    if task.content_type is None or task.content_type.model != "deal":
+        raise Http404
+    deal = task.related_object
+    if deal is None:
+        raise Http404
+    lead_id = deal.lead_id
+    if request.POST.get("confirm_provider_checked") != "yes":
+        messages.error(request, "Verify the link in Razorpay and confirm before releasing its reservation.")
+        return redirect("leads:detail", pk=lead_id)
+    try:
+        released = services.release_razorpay_link_reservation(task.pk, request)
+    except services.RazorpayReconciliationError as exc:
+        messages.error(request, str(exc))
+    else:
+        if released:
+            messages.success(request, "Payment-link reservation released after your provider-side confirmation.")
+        else:
+            messages.info(request, "Payment-link reservation was already released.")
+    return redirect("leads:detail", pk=lead_id)
+
+
+@owner_required
+@require_http_methods(["POST"])
+def payment_link_attach(request, pk):
+    task = get_object_or_404(
+        OutboundTask,
+        pk=pk,
+        provider="razorpay",
+        kind="create_payment_link",
+        status__in=[OutboundTask.Status.SENT, OutboundTask.Status.NEEDS_ATTENTION],
+    )
+    if task.content_type is None or task.content_type.model != "deal":
+        raise Http404
+    deal = task.related_object
+    if deal is None:
+        raise Http404
+    lead_id = deal.lead_id
+    form = RazorpayAttachLinkForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Could not adopt the link: " + form.errors.as_text())
+        return redirect("integrations:dashboard")
+    try:
+        services.attach_razorpay_payment_link(
+            task.pk,
+            payment_link_id=form.cleaned_data["payment_link_id"],
+            short_url=form.cleaned_data["short_url"],
+            request=request,
+        )
+    except services.RazorpayReconciliationError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Razorpay payment link adopted for this sale.")
+    return redirect("leads:detail", pk=lead_id)
+
+
+@owner_required
+@require_http_methods(["POST"])
+def inbound_retry(request, pk):
+    event = get_object_or_404(
+        InboundEvent,
+        pk=pk,
+        provider="razorpay",
+        status=InboundEvent.Status.FAILED,
+    )
+    try:
+        services.process_razorpay_event(event.pk)
+    except Exception as exc:  # noqa: BLE001 - failed payments remain visible for reconciliation
+        logger.exception("Owner retry failed for Razorpay event %s", event.external_event_id)
+        event.refresh_from_db()
+        event.status = InboundEvent.Status.FAILED
+        event.error = str(exc)[:1000]
+        event.processed_at = timezone.now()
+        event.save(update_fields=["status", "error", "processed_at"])
+        messages.error(request, f"Razorpay event still needs reconciliation: {exc}")
+    else:
+        messages.success(request, "Razorpay payment event processed.")
+    return redirect("integrations:dashboard")
+
+
+@login_required
+@require_http_methods(["POST"])
+def payment_link(request, lead_id):
+    from apps.leads.selectors import leads_for
+    from apps.sales.selectors import balance_of
+
+    lead = get_object_or_404(leads_for(request.user).select_related("deal__customer"), pk=lead_id)
+    deal = getattr(lead, "deal", None)
+    if deal is None or not deal.is_active:
+        messages.error(request, "A payment link is available only for an active sale or booking.")
+        return redirect("leads:detail", pk=lead.pk)
+    if not razorpay.is_configured():
+        messages.error(request, "Razorpay is disabled or not fully configured.")
+        return redirect("leads:detail", pk=lead.pk)
+
+    _received, pending = balance_of(deal)
+    if pending <= 0:
+        messages.error(request, "There is no outstanding balance for this sale or booking.")
+        return redirect("leads:detail", pk=lead.pk)
+    form = RazorpayPaymentLinkForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Enter a valid payment amount.")
+    else:
+        try:
+            services.enqueue_razorpay_payment_link(deal, amount=form.cleaned_data["amount"])
+        except services.RazorpayReconciliationError as exc:
+            messages.error(request, str(exc))
+        else:
+            messages.success(
+                request,
+                f"Payment link queued for ₹{form.cleaned_data['amount']}. "
+                "It will be created when Razorpay is configured and the office is online.",
+            )
+    return redirect("leads:detail", pk=lead.pk)
 
 
 @login_required
