@@ -6,7 +6,7 @@ from django.db.models import Q
 class Channel(models.TextChoices):
     CALL = "call", "Phone call"
     WHATSAPP = "whatsapp", "WhatsApp"
-    VISIT = "visit", "Showroom / office visit"
+    VISIT = "visit", "Office visit"
     MEETING = "meeting", "Meeting"
     EMAIL = "email", "Email"
     OTHER = "other", "Other"

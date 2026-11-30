@@ -22,14 +22,14 @@ TODAY = timezone.localdate()
 
 
 @pytest.fixture
-def world(org, showroom):
+def world(org, other_pipeline):
     c_a = make_customer("Rahul Sharma", "+919876543210", org["branch_a"], org["sales_a"])
     c_b = make_customer("Vikram Rao", "+919822222222", org["branch_b"], org["sales_b"])
     return {
         **org,
-        "pipeline": showroom,
-        "lead_a": make_lead(c_a, showroom, requirement="iPhone 16", expected_value=Decimal("79900")),
-        "lead_b": make_lead(c_b, showroom, requirement="Galaxy S25"),
+        "pipeline": other_pipeline,
+        "lead_a": make_lead(c_a, other_pipeline, requirement="iPhone 16", expected_value=Decimal("79900")),
+        "lead_b": make_lead(c_b, other_pipeline, requirement="Galaxy S25"),
     }
 
 
@@ -146,10 +146,10 @@ def test_closed_lead_cannot_move_stage_or_get_followup(client, world):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_concurrent_close_won_creates_exactly_one_deal(org, showroom):
+def test_concurrent_close_won_creates_exactly_one_deal(org, other_pipeline):
     """Two real database connections close the same enquiry at the same moment."""
     customer = make_customer("Race Test", "+919800000001", org["branch_a"], org["sales_a"])
-    lead = make_lead(customer, showroom)
+    lead = make_lead(customer, other_pipeline)
     barrier = threading.Barrier(2)
     results = []
 
@@ -310,8 +310,8 @@ def test_lead_detail_query_count_with_deal(client, world, deal, django_assert_ma
 
 
 @pytest.mark.django_db
-def test_showroom_customer_to_sale_flow(client, org, showroom):
-    """Existing showroom workflow end to end: customer → enquiry → follow-up contact → sale → payment."""
+def test_other_pipeline_customer_to_sale_flow(client, org, other_pipeline):
+    """Existing other_pipeline workflow end to end: customer → enquiry → follow-up contact → sale → payment."""
     client.force_login(org["sales_a"])
     client.post(
         reverse("customers:create"),
@@ -387,7 +387,7 @@ def test_amount_correction_audited(client, world, deal):
 
 
 @pytest.mark.django_db
-def test_cancel_showroom_sale_keeps_payments(client, world, deal):
+def test_cancel_other_pipeline_sale_keeps_payments(client, world, deal):
     _pay(client, deal, amount="1000")
     assert client.post(reverse("sales:cancel_sale", args=[deal.pk]), {"reason": "Returned"}).status_code == 404
     client.force_login(world["manager_a"])

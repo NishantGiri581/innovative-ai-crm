@@ -119,12 +119,12 @@ Tested by `tests/test_permission_matrix.py` (51 role×page cases), `tests/test_b
 
 ## Enquiries and pipelines (phase 3)
 
-- **Pipelines and stages** are data, not code. `apps/leads/presets.py` defines four presets —
-  showroom, coaching, agency and **Tour & Travel** — each with ordered stages of kind `open`,
-  `won` or `lost`. One pipeline per preset (DB constraint), exactly one default (partial unique
-  index). The owner enables presets, renames/reorders/adds open stages and switches stages off
-  (blocked while open enquiries sit in them; won/lost stages cannot be switched off). Stage
-  `key`s are stable identifiers, so renaming never breaks behaviour.
+- **Pipelines and stages** are data, not code. `apps/leads/presets.py` defines the
+  **Tour & Travel** preset — ordered stages of kind `open`, `won` or `lost`. Owners can also
+  create their own custom pipelines. One pipeline per preset (DB constraint), exactly one
+  default (partial unique index). The owner enables presets, renames/reorders/adds open stages
+  and switches stages off (blocked while open enquiries sit in them; won/lost stages cannot be
+  switched off). Stage `key`s are stable identifiers, so renaming never breaks behaviour.
 - Existing installations get a default pipeline matching the business type (data migration
   `leads.0002`); `setup_business` creates it on new installs.
 - **Lead (enquiry)**: customer, pipeline, stage, denormalized `status`, branch, assignee, source

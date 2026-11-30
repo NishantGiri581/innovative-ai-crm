@@ -137,12 +137,12 @@ def test_refuses_when_no_intake_branch_is_configured(org, travel_pipeline):
 
 
 @pytest.mark.django_db
-def test_falls_back_to_the_showroom_pipeline_when_no_destination_given(org, showroom):
+def test_falls_back_to_the_default_pipeline_when_no_destination_given(org, other_pipeline):
     _enable(org["branch_a"])
     form = WebsiteEnquiryForm(_data(destination=""))
     assert form.is_valid()
     lead = services.intake_website_enquiry(form.cleaned_data, "203.0.113.5")
-    assert lead.pipeline.preset == "showroom"
+    assert lead.pipeline == other_pipeline
     assert not hasattr(lead, "travel")
 
 

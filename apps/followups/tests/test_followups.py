@@ -20,16 +20,16 @@ def local_fmt(value):
 
 
 @pytest.fixture
-def world(org, showroom):
+def world(org, other_pipeline):
     c_a = make_customer("Rahul Sharma", "+919876543210", org["branch_a"], org["sales_a"])
     c_a2 = make_customer("Priya Mehta", "+919811111111", org["branch_a"], org["sales_a2"])
     c_b = make_customer("Vikram Rao", "+919822222222", org["branch_b"], org["sales_b"])
     return {
         **org,
-        "pipeline": showroom,
-        "lead_a": make_lead(c_a, showroom, requirement="iPhone"),
-        "lead_a2": make_lead(c_a2, showroom, requirement="Pixel"),
-        "lead_b": make_lead(c_b, showroom, requirement="Galaxy"),
+        "pipeline": other_pipeline,
+        "lead_a": make_lead(c_a, other_pipeline, requirement="iPhone"),
+        "lead_a2": make_lead(c_a2, other_pipeline, requirement="Pixel"),
+        "lead_b": make_lead(c_b, other_pipeline, requirement="Galaxy"),
     }
 
 

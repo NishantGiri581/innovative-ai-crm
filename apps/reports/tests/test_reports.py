@@ -35,7 +35,7 @@ def _deal(lead, amount, *, status="active", won_on=None):
 
 
 @pytest.fixture
-def biz(org, showroom, travel_pipeline):
+def biz(org, other_pipeline, travel_pipeline):
     a = make_customer("Rahul Verma", "+919876501234", org["branch_a"], org["sales_a"])
     b = make_customer("Vikram Rao", "+919822222222", org["branch_b"], org["sales_b"])
     goa = make_lead(a, travel_pipeline, requirement="Goa")
@@ -50,13 +50,13 @@ def biz(org, showroom, travel_pipeline):
         travellers=4,
     )
     Payment.objects.create(deal=deal, amount=Decimal("10000"), received_on=TODAY, recorded_by=org["sales_a"])
-    phone_b = make_lead(b, showroom, requirement="Galaxy")
+    phone_b = make_lead(b, other_pipeline, requirement="Galaxy")
     _deal(phone_b, "80000")
-    lost = make_lead(a, showroom, requirement="Case")
+    lost = make_lead(a, other_pipeline, requirement="Case")
     lost.status, lost.closed_at = "lost", timezone.now()
-    lost.stage = showroom.stages.get(key="lost")
+    lost.stage = other_pipeline.stages.get(key="lost")
     lost.save()
-    make_lead(a, showroom, requirement="Pixel")  # open
+    make_lead(a, other_pipeline, requirement="Pixel")  # open
     return {**org, "goa": goa, "deal": deal}
 
 

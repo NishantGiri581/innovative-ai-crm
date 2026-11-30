@@ -1,6 +1,6 @@
 # Innovative Ai CRM
 
-A lightweight, self-hosted CRM for showrooms, coaching institutes, agencies and Tour & Travel businesses.
+A lightweight, self-hosted CRM for Tour & Travel businesses.
 Runs fully offline on an office LAN: Django 5.2 LTS, PostgreSQL, server-rendered pages,
 local CSS only. No cloud services, external APIs or telemetry.
 
@@ -36,7 +36,7 @@ cp .env.example .env        # then set DJANGO_SECRET_KEY and DATABASE_PASSWORD
 
 # 4. Create tables and the first Owner account (asks for a password)
 uv run python manage.py migrate
-uv run python manage.py setup_business --business "My Showroom" --owner owner
+uv run python manage.py setup_business --business "My Holidays" --owner owner
 
 # 5. Run
 uv run python manage.py runserver 127.0.0.1:8000

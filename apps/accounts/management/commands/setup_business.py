@@ -1,7 +1,7 @@
 """First-time setup: create the business record, a first branch and the first Owner.
 
 Usage (interactive password prompt):
-    python manage.py setup_business --business "My Showroom" --owner admin
+    python manage.py setup_business --business "My Holidays" --owner admin
 
 Non-interactive (installer scripts): set CRM_OWNER_PASSWORD in the environment.
 """
@@ -24,7 +24,7 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--business", required=True, help="Business name shown in the CRM.")
-        parser.add_argument("--vertical", default="showroom", choices=Business.Vertical.values)
+        parser.add_argument("--vertical", default="travel", choices=Business.Vertical.values)
         parser.add_argument("--branch", default="Main Branch", help="Name of the first branch.")
         parser.add_argument("--branch-code", default="main")
         parser.add_argument("--owner", required=True, help="Owner username.")

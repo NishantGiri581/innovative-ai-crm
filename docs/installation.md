@@ -76,7 +76,7 @@ Then create the business and the first owner, and set up backups:
 
 ```bash
 sudo /opt/innovative-crm/current/ops/scripts/manage.sh setup_business \
-     --business "Your Business" --owner owner --vertical showroom   # or travel, coaching, agency
+     --business "Your Business" --owner owner --vertical travel
 sudo /opt/innovative-crm/current/ops/scripts/backup.sh --init /mnt/crm-backups   # a separate disk/NAS mount
 ```
 

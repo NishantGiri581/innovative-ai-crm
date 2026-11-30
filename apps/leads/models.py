@@ -10,9 +10,6 @@ class Pipeline(models.Model):
     """A sales process with ordered stages. One per enabled industry preset (plus custom ones)."""
 
     class Preset(models.TextChoices):
-        SHOWROOM = "showroom", "Showroom / retail"
-        COACHING = "coaching", "Coaching institute"
-        AGENCY = "agency", "Agency / services"
         TRAVEL = "travel", "Tour & travel"
         CUSTOM = "custom", "Custom"
 

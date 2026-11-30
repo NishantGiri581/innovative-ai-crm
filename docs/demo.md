@@ -1,6 +1,6 @@
 # Demo walkthrough — Innovative Ai CRM
 
-Audience: jo bhi is CRM ko kisi client/showroom owner/travel agency ko dikha raha hai, ya khud explore kar raha
+Audience: jo bhi is CRM ko kisi client/travel agency owner ko dikha raha hai, ya khud explore kar raha
 hai. Yeh ek **live demo script** hai — har step mein exact kya type karna hai, kahan click karna hai, aur kya
 dikhna chahiye, saath mein ek **offline** moment jo "no internet needed" ka wo hi claim live prove karta hai jo
 marketing page pe hai.
@@ -14,7 +14,7 @@ data hai.
 ```bash
 cp .env.example .env        # DJANGO_SECRET_KEY aur DATABASE_PASSWORD set karo
 uv run python manage.py migrate
-uv run python manage.py setup_business --business "Demo Mobiles" --owner owner
+uv run python manage.py setup_business --business "Demo Holidays" --owner owner
 uv run python manage.py seed_demo
 uv run python manage.py runserver 127.0.0.1:8000
 ```
@@ -26,7 +26,7 @@ kisi customer ke live server pe nahi.
 Seeding ke baad terminal pe yeh line dikhegi:
 
 ```
-Demo data loaded: 26 customers, 26 enquiries, 6 sales, 4 bookings, 7 payments, 18 follow-ups, 2 pipelines
+Demo data loaded: 10 customers, 10 enquiries, 4 sales, 4 bookings, 5 payments, 6 follow-ups, 1 pipelines
 Demo logins were written to .demo-credentials (git-ignored).
 ```
 
@@ -49,14 +49,15 @@ Login: `owner` / (password from `.demo-credentials`) → `http://127.0.0.1:8000`
 Login hote hi **Dashboard** khulta hai. Owner yahan apna poora business ek nazar mein dekhta hai — follow-ups
 due/overdue, open enquiries, aaj ke sales. Point out karo:
 
-- Yeh ek hi business mein **do industries chal rahi hain** — Showroom (mobile retail) aur Tour & Travel — har
-  ek apni alag pipeline aur apne fields ke saath. "Aapka business jo bhi ho, preset usi ke hisaab se set hota hai."
+- Yeh CRM **Tour & Travel** businesses ke liye bana hai — enquiry se lekar quote, booking aur payment tak,
+  sab ek hi jagah. Owner chahe to apni khud ki custom pipeline bhi bana sakta hai, lekin travel preset
+  out-of-the-box ready hai.
 - Sidebar role ke hisaab se badalta hai. Owner ko sab kuch dikhta hai:
   **Work** — Dashboard · Customers · Follow-ups · Enquiries · Pipeline board · Duplicate review · Assistant.
   **Reports** — Business dashboard · Import CSV. **Team** — Staff · Branches. **Owner** — Pipelines ·
   Business settings · **Audit history**.
   Sales staff ko **Reports** aur **Owner** section bilkul nahi dikhte, aur "Staff" ki jagah apna **"My account"**
-  dikhta hai — yeh scene 10 mein live dikhayenge.
+  dikhta hai — yeh scene 9 mein live dikhayenge.
 
 ### Scene 2 — Customers aur duplicate check
 
@@ -69,86 +70,66 @@ due/overdue, open enquiries, aaj ke sales. Point out karo:
 - Usi customer ka phone number dusri baar try karo add karne ko → CRM duplicate warning dega. *"Ek hi customer
   do baar nahi banta — sales staff se galti se bhi duplicate nahi banta."*
 
-### Scene 3 — Enquiries aur Pipeline board (Showroom)
+### Scene 3 — Enquiries aur Pipeline board
 
-**Enquiries** par jao, phir **Pipeline board** button click karo. Yeh poora showroom pipeline columns mein
-dikhega — New → Negotiation → Demo → Won/Lost.
+**Enquiries** par jao, phir **Pipeline board** button click karo. Yeh poora Tour & Travel pipeline columns
+mein dikhega — New → Requirements Collected → Quote Shared → Follow-up → Booking Confirmed/Lost.
 
-Live data mein yeh dikhega (names/products exact rahenge, dates relative):
+Live data mein yeh dikhega (names/destinations exact rahenge, dates relative):
 
-| Customer | Product | Stage | Follow-up |
+| Customer | Destination | Stage | Follow-up |
 |---|---|---|---|
-| Aarav Chopra | Pixel 9 | Negotiation | **Overdue** — "Share EMI options" |
-| Divya Menon | OnePlus 13 | Negotiation | **Overdue** — "Share EMI options" |
-| Siddharth Bose | Redmi Note 14 | Demo | **Due today** — "Confirm colour and stock" |
-| Nisha Desai | iPhone 15 | Demo | **Due today** — "Confirm colour and stock" |
-| Riya Reddy | iPhone 15 | New | Follow-up kal complete hua tha ("Will visit with family on Saturday") |
+| Simran Bose | Kerala | Requirements Collected | **Due today** — "Send options" (WhatsApp) |
+| Aarav Chopra | Dubai | Quote Shared | Due tomorrow — "Check if quote is fine" |
+| Aarav Pillai | Kashmir | Quote Shared | Due tomorrow — "Check if quote is fine" |
+| Ananya Shah | Manali | Quote Shared | Due tomorrow — "Check if quote is fine" |
+| Ishaan Gupta | Manali | New Enquiry | Aaj hi ek call complete hua ("Will confirm hotel preference by tomorrow"), agla follow-up 2 din baad |
 
-**Aarav Chopra (Pixel 9) kholo** — card pe "Overdue" badge dikhega. Yeh ek real negotiation scenario hai: customer
-EMI options maang raha hai, follow-up miss ho gaya. Yahan dikhao:
+**Simran Bose (Kerala) kholo** — card pe "Due today" badge dikhega. Yahan dikhao:
 
 - Lead detail page pe timeline — kab enquiry aayi, kab stage change hua, sab audit ho raha hai.
-- **Follow-up card** — "Share EMI options" ko complete karo: outcome choose karo (jaise *Interested*), note
-  likho, aur agla follow-up date set karo. Submit karte hi button **"Save & complete follow-up"** kehta hai —
-  yeh ek click mein purana follow-up close karta hai aur naya schedule karta hai.
+- **Follow-up card** — "Send options" ko complete karo: outcome choose karo (jaise *Interested*), note likho,
+  aur agla follow-up date set karo. Submit karte hi button **"Save & complete follow-up"** kehta hai — yeh ek
+  click mein purana follow-up close karta hai aur naya schedule karta hai.
 
 ### Scene 4 — Follow-ups list (sab kuch ek jagah)
 
 **Follow-ups** par jao. Tabs milenge — *Today / Overdue / Upcoming*. Yahi list pura team subah dekh ke apna din
 plan karta hai.
 
-- **Overdue** tab: Aarav Chopra, Divya Menon jaise leads (jo abhi complete nahi kiye) yahan dikhenge.
-- **Today** tab: Siddharth Bose, Nisha Desai ("Confirm colour and stock").
-- Riya Reddy ka row dikhao jahan ek call **aaj hi complete hua** dikhega — outcome "Interested", note "Will
-  visit with family on Saturday." — yeh dikhata hai ki jo follow-up complete hota hai uska record permanently
-  save rehta hai, delete nahi hota.
+- **Today** tab: Simran Bose ("Send options").
+- **Upcoming** tab: Aarav Chopra, Aarav Pillai, Ananya Shah ("Check if quote is fine", kal due) aur Ishaan
+  Gupta (2 din baad).
+- Ishaan Gupta ka row dikhao jahan ek call **aaj hi complete hua** dikhega — outcome "Interested" — yeh
+  dikhata hai ki jo follow-up complete hota hai uska record permanently save rehta hai, delete nahi hota.
 
-### Scene 5 — Ek sale close karna
+### Scene 5 — Quote se booking tak
 
-Ek "Demo" ya "Negotiation" stage ka lead kholo (jaise Varun Menon — Pixel 9, ya Aarav Shah — OnePlus 13) aur:
+Pehle dikhao kaise quote share hota hai: **Aarav Chopra (Dubai)** ya **Aarav Pillai (Kashmir)** jaisa lead
+kholo — quote already share ho chuka hai, customer se response ka wait hai. **"Update quote"** button
+dikhega (agar change karna ho) — yahi button naye enquiry pe **"Record quote shared with customer"** kehta hai.
 
-1. **"Close this enquiry"** card mein **"Close as won (sale)"** click karo.
-2. Amount confirm karo, won date set karo → sale ban jaata hai.
-3. Deal page pe **payment add karo** — amount, method (UPI/Cash/Card/Bank/Cheque), reference number. Pending
-   balance automatically calculate hota hai agar poora amount nahi diya.
+**Ananya Shah (Manali)** bhi quote-shared stage mein hai — isi par **live Confirm Booking demo karo**:
 
-Already-closed examples bhi hain: **Ishaan Gupta** (iPhone 16, won + full payment ek hi baar mein) aur
-**Simran Bose** (Galaxy S25, lost — note: "Customer compared online prices.") — dono kholo aur dikhao ki closed
-enquiries ka bhi pura history/reason save rehta hai, delete nahi hota.
-
-### Scene 6 — Tour & Travel: quote se booking tak
-
-Same CRM, **Enquiries → pipeline switch karo → Tour & Travel**. Yeh dusra business vertical hai, bilkul alag
-fields ke saath (destination, dates, travellers, budget).
-
-Walk through karo:
-
-- **Ishaan Menon — Manali**: naya enquiry, follow-up overdue ("Ask preferred hotel category"). Abhi koi quote
-  nahi diya.
-- **Riya Mehta — Kerala**: "Requirements Collected" stage, aaj follow-up due (WhatsApp — "Send options").
-- **Pooja Iyer — Dubai** ya **Harsh Bose — Kashmir**: quote already share ho chuka hai, customer se response ka
-  wait hai. Lead kholo, **"Update quote"** dikhega (agar change karna ho) — yahi button naye enquiry pe
-  **"Record quote shared with customer"** kehta hai.
-- **Neha Shah — Manali**: bhi quote-shared stage mein hai. Isi par **live Confirm Booking demo karo**:
-  1. Lead detail → **"Confirm booking"** button.
-  2. Booking reference, agreed amount, trip dates, travellers, booking date bharo → submit.
-  3. Ab ek **payment add karo** (jaise 30% advance) → dikhega "paid ₹X of ₹Y", baaki **pending balance** apne
-     aap calculate hoga.
+1. Lead detail → **"Confirm booking"** button.
+2. Booking reference, agreed amount, trip dates, travellers, booking date bharo → submit.
+3. Ab ek **payment add karo** (jaise 30% advance) → dikhega "paid ₹X of ₹Y", baaki **pending balance** apne
+   aap calculate hoga.
 
 Already-booked examples (travel ka pura lifecycle dikhane ke liye):
 
 | Customer | Trip | Status |
 |---|---|---|
-| Vivaan Bose | Andaman | Confirmed, **fully paid** (2 payments — advance + balance) |
-| Nisha Kulkarni | Rajasthan | Confirmed, advance paid, **₹37,800.00 pending** |
-| Divya Iyer | Singapore | Confirmed, advance paid, **₹84,000.00 pending** |
-| Kabir Reddy | Ooty | **Cancelled** ("Customer had a medical emergency") — payment history phir bhi safe hai |
-| Arjun Mehta | Kerala | **Lost** — "Trip moved to next year" (postponed) |
+| Neha Gupta | Andaman | Confirmed, **fully paid** (2 payments — advance + balance) |
+| Ananya Pillai | Rajasthan | Confirmed, advance paid, **₹37,800.00 pending** |
+| Aditya Reddy | Singapore | Confirmed, advance paid, **₹84,000.00 pending** |
+| Varun Desai | Ooty | **Cancelled** ("Customer had a medical emergency") — payment history phir bhi safe hai |
+| Ananya Menon | Kerala | **Lost** — "Trip moved to next year" (postponed) |
 
-Kabir Reddy ka booking kholo: cancel hone ke baad bhi uska advance payment record delete nahi hua — *"Cancel
+Varun Desai ka booking kholo: cancel hone ke baad bhi uska advance payment record delete nahi hua — *"Cancel
 hone par bhi aapka financial record kabhi gayab nahi hota."*
 
-### Scene 7 — Business dashboard aur CSV export
+### Scene 6 — Business dashboard aur CSV export
 
 **Business dashboard** (sidebar → Reports) par jao — owner/manager hi yeh dekh sakte hain, sales staff nahi.
 Yahan milega: branch-wise aur staff-wise sales, win rate, pipeline funnel, aur ek alag **"Tour & Travel"**
@@ -157,7 +138,7 @@ section — "Upcoming departures (30 days)", "Pending balances on active booking
 **"Export enquiries (CSV)"** aur **"Export sales (CSV)"** — jo bhi filter (date range, branch, staff) laga ho
 usi ke saath Excel-ready file nikal dete hain.
 
-### Scene 8 — CSV import (existing Excel list laana)
+### Scene 7 — CSV import (existing Excel list laana)
 
 **Import CSV** par jao. Dikhao ki agar client ke paas already Excel mein customer list ho, wo seedha import ho
 sakti hai. Sample header (CSV mein exactly yeh columns chahiye):
@@ -170,7 +151,7 @@ Chhota sample file banao aur upload karo — **preview page** row-by-row dikhaye
 phone hai, kya import hoga kya skip hoga. Confirm karne tak kuch save nahi hota — *"Pehle dikhega kya galat hai,
 phir hi aap confirm karte ho."*
 
-### Scene 9 — Built-in Assistant (sabse accha "wow" moment)
+### Scene 8 — Built-in Assistant (sabse accha "wow" moment)
 
 **Assistant** par jao. Top pe badge dikhega: **"Rule-based · offline"** — yeh important hai, saaf bata do ki
 *"isme koi AI model/ChatGPT jaisa kuch nahi hai, yeh fix rules se aapka hi CRM data padh ke jawab deta hai, aur
@@ -189,18 +170,18 @@ internet ki zaroorat bilkul nahi hoti."*
 
 | Customer | Detail | Pending |
 |---|---|---|
-| Nisha Kulkarni | Rajasthan · paid ₹16,200.00 of ₹54,000.00 | ₹37,800.00 |
-| Divya Iyer | Singapore · paid ₹36,000.00 of ₹1,20,000.00 | ₹84,000.00 |
+| Ananya Pillai | Rajasthan · paid ₹16,200.00 of ₹54,000.00 | ₹37,800.00 |
+| Aditya Reddy | Singapore · paid ₹36,000.00 of ₹1,20,000.00 | ₹84,000.00 |
 
 Har answer ke neeche ek line hoti hai **"How this was worked out: ..."** — rule explain karta hai. Phir free-text
 box mein khud type karo — *"overdue follow ups"* ya *"pending payments"* — same jawab aayega, keyword matching se.
 Yeh dikhata hai ki answer hamesha explainable hai, kisi "black box AI" jaisa guess nahi.
 
-### Scene 10 — Role switch: Manager aur Sales staff
+### Scene 9 — Role switch: Manager aur Sales staff
 
 Logout karo, ab **`demo.amit`** (Sales Staff) se login karo:
 
-- Dashboard aur Customers list sirf **apne khud ke customers** dikhayega — Aarav Chopra jaisa customer jo
+- Dashboard aur Customers list sirf **apne khud ke customers** dikhayega — Ishaan Gupta jaisa customer jo
   `demo.amit` ko assign nahi hai, usko nahi dikhega.
 - Sidebar mein **Reports** aur **Owner** section poore gayab hain — "Business dashboard", "Pipelines",
   "Audit history" kuch bhi nahi dikhta. "Staff" ki jagah apna hi **"My account"** page dikhta hai.

@@ -11,16 +11,13 @@ class Business(models.Model):
     """
 
     class Vertical(models.TextChoices):
-        SHOWROOM = "showroom", "Showroom / retail"
-        COACHING = "coaching", "Coaching institute"
-        AGENCY = "agency", "Agency / services"
         TRAVEL = "travel", "Tour & travel"
 
     SINGLETON_ID = 1
 
     id = models.PositiveSmallIntegerField(primary_key=True, default=SINGLETON_ID, editable=False)
     name = models.CharField(max_length=150)
-    vertical = models.CharField(max_length=20, choices=Vertical.choices, default=Vertical.SHOWROOM)
+    vertical = models.CharField(max_length=20, choices=Vertical.choices, default=Vertical.TRAVEL)
     phone = models.CharField(max_length=20, blank=True)
     address = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
