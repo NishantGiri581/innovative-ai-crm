@@ -1,8 +1,10 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
 
@@ -15,8 +17,8 @@ from apps.sales.forms import ReasonForm
 from apps.sales.services import AlreadyClosed
 
 from . import booking_services
-from .forms import BookingForm, DestinationForm, TravelPackageForm
-from .models import Destination, TravelPackage
+from .forms import BookingForm, DestinationForm, FixedDepartureForm, GroupTourForm, TravelPackageForm
+from .models import Destination, FixedDeparture, GroupTour, TravelPackage
 
 
 def _lead(request, pk):
@@ -142,3 +144,95 @@ def package_create(request):
         messages.success(request, f"Package {package.name} created.")
         return redirect("travel:package_list")
     return render(request, "travel/package_form.html", {"form": form})
+
+
+@manager_or_owner_required
+def departure_list(request):
+    departures = FixedDeparture.objects.select_related("package", "package__destination", "group_tour").order_by(
+        "departure_date", "code"
+    )
+    page = Paginator(departures, 25).get_page(request.GET.get("page"))
+    return render(request, "travel/departure_list.html", {"departures": page.object_list, "page": page})
+
+
+@owner_required
+@require_http_methods(["GET", "POST"])
+def departure_create(request):
+    form = FixedDepartureForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            with transaction.atomic():
+                departure = form.save()
+                record_event(request, "travel.fixed_departure_created", target=departure, branch=None)
+        except IntegrityError:
+            form.add_error("code", "A fixed departure with this code already exists.")
+            return render(request, "travel/departure_form.html", {"form": form})
+        messages.success(request, f"Fixed departure {departure.code} created.")
+        return redirect("travel:departure_list")
+    return render(request, "travel/departure_form.html", {"form": form})
+
+
+@owner_required
+@require_http_methods(["GET", "POST"])
+def group_tour_create(request):
+    form = GroupTourForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            with transaction.atomic():
+                tour = form.save()
+                record_event(request, "travel.group_tour_created", target=tour, branch=None)
+        except IntegrityError:
+            form.add_error(None, "That departure already has a group tour or the reference is duplicated.")
+            return render(request, "travel/group_tour_form.html", {"form": form})
+        messages.success(request, f"Group tour {tour.reference} created.")
+        return redirect("travel:departure_list")
+    return render(request, "travel/group_tour_form.html", {"form": form})
+
+
+@owner_required
+@require_POST
+def group_tour_confirm(request, pk):
+    with transaction.atomic():
+        tour = GroupTour.objects.select_for_update().filter(pk=pk).first()
+        if tour is None:
+            raise Http404
+        departure = FixedDeparture.objects.select_for_update().get(pk=tour.fixed_departure_id)
+        if departure.status != FixedDeparture.Status.OPEN:
+            messages.error(
+                request, "A group tour cannot be confirmed while its fixed departure is closed or cancelled."
+            )
+            return redirect("travel:departure_list")
+        if tour.status != GroupTour.Status.PLANNING:
+            messages.error(request, "Only a planning group tour can be confirmed.")
+            return redirect("travel:departure_list")
+        tour.status = GroupTour.Status.CONFIRMED
+        tour.save(update_fields=["status", "updated_at"])
+        record_event(request, "travel.group_tour_confirmed", target=tour, branch=None)
+    messages.success(request, f"Group tour {tour.reference} confirmed.")
+    return redirect("travel:departure_list")
+
+
+@owner_required
+@require_POST
+def group_tour_complete(request, pk):
+    with transaction.atomic():
+        tour = GroupTour.objects.select_for_update().filter(pk=pk).first()
+        if tour is None:
+            raise Http404
+        departure = FixedDeparture.objects.select_for_update().get(pk=tour.fixed_departure_id)
+        if departure.status != FixedDeparture.Status.OPEN:
+            messages.error(
+                request, "A group tour cannot be completed while its fixed departure is closed or cancelled."
+            )
+            return redirect("travel:departure_list")
+        if departure.return_date > timezone.localdate():
+            messages.error(request, "A group tour can be completed only after the fixed departure ends.")
+            return redirect("travel:departure_list")
+        if tour.status != GroupTour.Status.CONFIRMED:
+            messages.error(request, "Only a confirmed group tour can be completed.")
+            return redirect("travel:departure_list")
+        tour.status = GroupTour.Status.COMPLETED
+        tour.save(update_fields=["status", "updated_at"])
+        record_event(request, "travel.group_tour_completed", target=tour, branch=None)
+    messages.success(request, f"Group tour {tour.reference} completed.")
+    return redirect("travel:departure_list")

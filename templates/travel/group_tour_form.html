@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Create group tour{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Create group tour</h1><p>A group tour is linked to exactly one fixed departure.</p></div></div>
+<div class="card form">
+  <form method="post" novalidate>{% csrf_token %}
+    {% include "partials/form_fields.html" %}
+    <button type="submit" class="btn btn-primary">Create group tour</button>
+  </form>
+</div>
+{% endblock %}

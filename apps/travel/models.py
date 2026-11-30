@@ -152,3 +152,75 @@ class TravelBooking(models.Model):
 
     def __str__(self) -> str:
         return f"{self.reference} · {self.destination}"
+
+
+class FixedDeparture(models.Model):
+    class Status(models.TextChoices):
+        OPEN = "open", "Open"
+        CLOSED = "closed", "Closed"
+        CANCELLED = "cancelled", "Cancelled"
+
+    code = models.CharField(max_length=30)
+    package = models.ForeignKey(TravelPackage, on_delete=models.PROTECT, related_name="fixed_departures")
+    departure_date = models.DateField()
+    return_date = models.DateField()
+    total_seats = models.PositiveSmallIntegerField()
+    booked_seats = models.PositiveSmallIntegerField(default=0)
+    selling_price = models.DecimalField(max_digits=12, decimal_places=2)
+    currency = models.CharField(max_length=3, choices=Currency.choices, default=Currency.INR)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.OPEN)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["departure_date", "code"]
+        constraints = [
+            models.UniqueConstraint(Upper("code"), name="fixeddeparture_code_unique_ci"),
+            models.CheckConstraint(
+                condition=Q(return_date__gte=F("departure_date")), name="fixeddeparture_dates_valid"
+            ),
+            models.CheckConstraint(condition=Q(total_seats__gte=1), name="fixeddeparture_total_seats_gte_1"),
+            models.CheckConstraint(
+                condition=Q(booked_seats__lte=F("total_seats")), name="fixeddeparture_booked_lte_total"
+            ),
+            models.CheckConstraint(condition=Q(selling_price__gt=0), name="fixeddeparture_price_gt_0"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.code} · {self.departure_date:%d %b %Y}"
+
+    @property
+    def seats_remaining(self) -> int:
+        if self.status != self.Status.OPEN:
+            return 0
+        return max(self.total_seats - self.booked_seats, 0)
+
+
+class GroupTour(models.Model):
+    class Status(models.TextChoices):
+        PLANNING = "planning", "Planning"
+        CONFIRMED = "confirmed", "Confirmed"
+        COMPLETED = "completed", "Completed"
+        CANCELLED = "cancelled", "Cancelled"
+
+    fixed_departure = models.OneToOneField(
+        FixedDeparture,
+        on_delete=models.PROTECT,
+        primary_key=True,
+        related_name="group_tour",
+    )
+    reference = models.CharField(max_length=40)
+    tour_leader = models.CharField(max_length=120, blank=True)
+    notes = models.TextField(blank=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PLANNING)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["fixed_departure__departure_date", "reference"]
+        constraints = [
+            models.UniqueConstraint(Upper("reference"), name="grouptour_reference_unique_ci"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.reference} · {self.fixed_departure.code}"

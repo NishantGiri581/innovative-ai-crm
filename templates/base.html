@@ -43,6 +43,7 @@
       {% if user.role == 'owner' %}
       <div class="nav-section">Owner</div>
       <a href="{% url 'travel:destination_list' %}" {% if url_name|slice:':7' == 'travel:' %}aria-current="page"{% endif %}>Travel catalog</a>
+      <a href="{% url 'travel:departure_list' %}" {% if url_name|slice:':20' == 'travel:departure' or url_name|slice:':24' == 'travel:group_tour' %}aria-current="page"{% endif %}>Fixed departures</a>
       <a href="{% url 'leads:pipelines' %}" {% if 'pipeline' in url_name and url_name != 'leads:board' %}aria-current="page"{% endif %}>Pipelines</a>
       <a href="{% url 'integrations:dashboard' %}" {% if url_name|slice:':13' == 'integrations:' %}aria-current="page"{% endif %}>Integrations</a>
       <a href="{% url 'organizations:business' %}" {% if url_name == 'organizations:business' %}aria-current="page"{% endif %}>Business settings</a>

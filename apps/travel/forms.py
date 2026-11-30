@@ -8,9 +8,16 @@ from django.utils import timezone
 
 from apps.leads.forms import limit_number, money_field
 
-from .models import Currency, Destination, TravelEnquiry, TravelPackage
+from .models import Currency, Destination, FixedDeparture, GroupTour, TravelEnquiry, TravelPackage
 
 MAX_YEARS_AHEAD = 3
+
+
+class DateInput(forms.DateInput):
+    input_type = "date"
+
+    def __init__(self, **kwargs):
+        super().__init__(format="%Y-%m-%d", **kwargs)
 
 
 class DestinationForm(forms.ModelForm):
@@ -77,11 +84,79 @@ class TravelPackageForm(forms.ModelForm):
         return cleaned
 
 
-class DateInput(forms.DateInput):
-    input_type = "date"
+class FixedDepartureForm(forms.ModelForm):
+    class Meta:
+        model = FixedDeparture
+        fields = [
+            "code",
+            "package",
+            "departure_date",
+            "return_date",
+            "total_seats",
+            "booked_seats",
+            "selling_price",
+            "currency",
+            "status",
+        ]
+        widgets = {
+            "departure_date": DateInput(),
+            "return_date": DateInput(),
+        }
 
-    def __init__(self, **kwargs):
-        super().__init__(format="%Y-%m-%d", **kwargs)
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["package"].queryset = TravelPackage.objects.filter(is_active=True).select_related("destination")
+        money_field(self.fields["selling_price"], min_value=Decimal("0.01"))
+
+    def clean_code(self):
+        value = " ".join(self.cleaned_data["code"].split()).upper()
+        if not re.fullmatch(r"[A-Z0-9_-]+", value):
+            raise forms.ValidationError("Use letters, numbers, hyphen or underscore.")
+        if FixedDeparture.objects.filter(code__iexact=value).exclude(pk=getattr(self.instance, "pk", None)).exists():
+            raise forms.ValidationError("A fixed departure with this code already exists.")
+        return value
+
+    def clean(self):
+        cleaned = super().clean()
+        departure = cleaned.get("departure_date")
+        returns = cleaned.get("return_date")
+        total = cleaned.get("total_seats")
+        booked = cleaned.get("booked_seats")
+        if departure and departure < timezone.localdate():
+            self.add_error("departure_date", "A fixed departure cannot start in the past.")
+        if departure and returns and returns < departure:
+            self.add_error("return_date", "Return date cannot be before departure.")
+        if total is not None and total < 1:
+            self.add_error("total_seats", "Total seats must be at least one.")
+        if booked is not None and total is not None and booked > total:
+            self.add_error("booked_seats", "Booked seats cannot exceed total seats.")
+        return cleaned
+
+
+class GroupTourForm(forms.ModelForm):
+    class Meta:
+        model = GroupTour
+        fields = ["reference", "fixed_departure", "tour_leader", "notes", "status"]
+        widgets = {"notes": forms.Textarea(attrs={"rows": 3})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        used_departure_ids = GroupTour.objects.values("fixed_departure_id")
+        self.fields["fixed_departure"].queryset = FixedDeparture.objects.exclude(
+            pk__in=used_departure_ids
+        ).select_related("package")
+
+    def clean_reference(self):
+        value = " ".join(self.cleaned_data["reference"].split()).upper()
+        if not re.fullmatch(r"[A-Z0-9_-]+", value):
+            raise forms.ValidationError("Use letters, numbers, hyphen or underscore.")
+        if (
+            GroupTour.objects.filter(reference__iexact=value)
+            .exclude(fixed_departure_id=getattr(self.instance, "fixed_departure_id", None))
+            .exists()
+        ):
+            raise forms.ValidationError("A group tour with this reference already exists.")
+        return value
 
 
 class TravelEnquiryForm(forms.ModelForm):

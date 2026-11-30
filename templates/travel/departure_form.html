@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Add fixed departure{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Add fixed departure</h1><p>Enter only manually confirmed dates, pricing and seat counts.</p></div></div>
+<div class="card form">
+  <form method="post" novalidate>{% csrf_token %}
+    {% include "partials/form_fields.html" %}
+    <button type="submit" class="btn btn-primary">Save departure</button>
+  </form>
+</div>
+{% endblock %}

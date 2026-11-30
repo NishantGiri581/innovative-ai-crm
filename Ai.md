@@ -1311,3 +1311,29 @@ supplier availability, live supplier APIs or booking confirmation.
 Phase 14 is only the catalog slice. Fixed departures, group tours, itinerary-builder versioning,
 supplier costing, manual reservation confirmation, vouchers, refunds and completion workflows
 remain separate phases requiring explicit approval.
+
+---
+
+## Phase 15 — Fixed departures and group tours (implemented, not pushed)
+
+### Scope
+
+Fixed-departure schedules and one manually managed group tour per departure. The implementation
+does not call a GDS, hotel, airline or supplier API and does not claim live availability.
+
+### Completed
+
+- Added `FixedDeparture` and `GroupTour` models with unique codes/references, date/seat/price
+  constraints and one-to-one tour/departure linkage.
+- Added owner-only create/confirm/complete actions and owner/manager read access.
+- Closed/cancelled departures show zero remaining seats.
+- Group-tour confirmation requires an open departure; completion requires the departure to end.
+- Added paginated/selected-relation departure listing and audit events.
+- Added 71 travel/fixed-departure/catalog tests in the combined travel run.
+- Ruff lint/format, Django check and migration consistency pass.
+
+### Not complete
+
+Still open: itinerary-builder versioning, supplier costing, manual reservation records, quotation
+versioning/customer approval, hotel/flight/transport/sightseeing records, vouchers, visas,
+insurance, documents, refund/settlement workflows and later phases.

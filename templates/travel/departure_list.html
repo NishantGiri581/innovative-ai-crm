@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% load sales_tags %}
+{% block title %}Fixed departures{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Fixed departures</h1><p>Manually maintained dates and seat counts. Availability is not supplier-confirmed.</p></div>
+  {% if user.role == "owner" %}
+  <a class="btn btn-primary" href="{% url 'travel:departure_create' %}">Add departure</a>
+  <a class="btn btn-secondary" href="{% url 'travel:group_tour_create' %}">Create group tour</a>
+  {% endif %}
+</div>
+<section class="card table-wrap">
+  <table class="data">
+    <thead><tr><th>Code</th><th>Package</th><th>Dates</th><th>Seats</th><th>Price</th><th>Status</th><th>Group tour</th></tr></thead>
+    <tbody>
+    {% for departure in departures %}
+      <tr>
+        <td>{{ departure.code }}</td>
+        <td>{{ departure.package.name }}</td>
+        <td>{{ departure.departure_date|date:"d M Y" }} – {{ departure.return_date|date:"d M Y" }}</td>
+        <td>{{ departure.seats_remaining }} / {{ departure.total_seats }}</td>
+        <td>{{ departure.selling_price|money:departure.currency }}</td>
+        <td>{{ departure.get_status_display }}</td>
+        <td>
+          {% if departure.group_tour %}
+            {{ departure.group_tour.reference }} · {{ departure.group_tour.get_status_display }}
+            {% if user.role == "owner" and departure.group_tour.status == "planning" %}
+            <form method="post" action="{% url 'travel:group_tour_confirm' departure.group_tour.pk %}">{% csrf_token %}
+              <button type="submit" class="btn btn-secondary btn-sm">Confirm</button>
+            </form>
+            {% elif user.role == "owner" and departure.group_tour.status == "confirmed" %}
+            <form method="post" action="{% url 'travel:group_tour_complete' departure.group_tour.pk %}">{% csrf_token %}
+              <button type="submit" class="btn btn-secondary btn-sm">Complete</button>
+            </form>
+            {% endif %}
+          {% else %}—{% endif %}
+        </td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="7" class="empty">No fixed departures.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}
