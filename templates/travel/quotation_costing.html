@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% load sales_tags %}
+{% block title %}Supplier costing{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Supplier costing · v{{ quotation.version }}</h1>
+    <p>{{ lead.customer.name }} · {{ lead.travel.destination }} · Quote currency {{ quotation.currency }}</p>
+  </div>
+  <a class="btn btn-secondary" href="{% url 'leads:detail' lead.pk %}">Back to enquiry</a>
+</div>
+<div class="card">
+  <p>Supplier prices are manually entered. Costs must use {{ quotation.currency }}; no FX rates, supplier availability or bookings are fetched.</p>
+  {% if quotation.status != "draft" %}
+  <p class="muted">This quotation is {{ quotation.get_status_display }}. Supplier costs are read-only.</p>
+  {% elif quotation.costing_applied %}
+  <p class="muted">Applied cost {{ quotation.supplier_cost_total|money:quotation.currency }} ·
+    cost-plus markup {{ quotation.markup_percent }}% ({{ quotation.markup_amount|money:quotation.currency }}) ·
+    subtotal {{ quotation.subtotal|money:quotation.currency }}.
+  </p>
+  {% else %}
+  <p class="muted">Costing is not applied. Changes to supplier lines must be recalculated before sharing.</p>
+  {% endif %}
+</div>
+
+<section class="card table-wrap">
+  <h2>Supplier cost lines</h2>
+  <table class="data">
+    <thead><tr><th>Supplier</th><th>Category</th><th>Description</th><th>Quantity</th><th>Unit cost</th><th>Line total</th><th></th></tr></thead>
+    <tbody>
+    {% for line in cost_lines %}
+      <tr>
+        <td>{{ line.supplier.name }}</td>
+        <td>{{ line.get_category_display }}</td>
+        <td>{{ line.description }}</td>
+        <td>{{ line.quantity }}</td>
+        <td>{{ line.unit_cost|money:quotation.currency }}</td>
+        <td>{{ line.extended_cost|money:quotation.currency }}</td>
+        <td>
+          {% if quotation.status == "draft" %}
+          <form method="post" action="{% url 'travel:quotation_cost_remove' line.pk %}">
+            {% csrf_token %}<button type="submit" class="btn btn-danger btn-sm">Remove</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="7" class="empty">No supplier cost lines yet.</td></tr>
+    {% endfor %}
+      <tr><th colspan="5">Supplier cost total</th><th>{{ cost_total|money:quotation.currency }}</th><td></td></tr>
+    </tbody>
+  </table>
+</section>
+
+{% if quotation.status == "draft" %}
+<div class="grid-2">
+  <section class="card form">
+    <h2>Add supplier cost</h2>
+    {% if line_form.fields.supplier.queryset %}
+    <form method="post" action="{% url 'travel:quotation_cost_add' quotation.pk %}" novalidate>
+      {% csrf_token %}
+      {% include "partials/form_fields.html" with form=line_form %}
+      <button type="submit" class="btn btn-primary">Add cost line</button>
+    </form>
+    {% else %}
+    <p class="muted">Create an active supplier before adding costs.</p>
+    {% if user.role == "owner" %}<a class="btn btn-secondary" href="{% url 'travel:supplier_create' %}">Add supplier</a>{% endif %}
+    {% endif %}
+  </section>
+  <section class="card form">
+    <h2>Apply cost-plus markup</h2>
+    <p class="muted">Selling subtotal = supplier cost total + percentage markup. Discount and tax remain separate.</p>
+    <form method="post" action="{% url 'travel:quotation_apply_costing' quotation.pk %}" novalidate>
+      {% csrf_token %}
+      {% include "partials/form_fields.html" with form=markup_form %}
+      <button type="submit" class="btn btn-primary">Apply markup to draft</button>
+    </form>
+  </section>
+</div>
+{% endif %}
+{% endblock %}

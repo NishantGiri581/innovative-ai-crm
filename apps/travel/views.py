@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
@@ -26,9 +28,21 @@ from .forms import (
     ItineraryRevisionForm,
     QuotationForm,
     QuotationRevisionForm,
+    SupplierCostLineForm,
+    SupplierMarkupForm,
     TravelPackageForm,
+    TravelSupplierForm,
 )
-from .models import Destination, FixedDeparture, GroupTour, ItineraryRevision, Quotation, TravelPackage
+from .models import (
+    Destination,
+    FixedDeparture,
+    GroupTour,
+    ItineraryRevision,
+    Quotation,
+    SupplierCostLine,
+    TravelPackage,
+    TravelSupplier,
+)
 
 
 def _lead(request, pk):
@@ -154,6 +168,63 @@ def package_create(request):
         messages.success(request, f"Package {package.name} created.")
         return redirect("travel:package_list")
     return render(request, "travel/package_form.html", {"form": form})
+
+
+@manager_or_owner_required
+def supplier_list(request):
+    suppliers = TravelSupplier.objects.all()
+    page = Paginator(suppliers, 25).get_page(request.GET.get("page"))
+    return render(request, "travel/supplier_list.html", {"suppliers": page.object_list, "page": page})
+
+
+@owner_required
+@require_http_methods(["GET", "POST"])
+def supplier_create(request):
+    form = TravelSupplierForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            with transaction.atomic():
+                supplier = form.save(commit=False)
+                supplier.created_by = request.user
+                supplier.save()
+                record_event(
+                    request,
+                    "travel.supplier_created",
+                    target=supplier,
+                    branch=None,
+                    changes={"name": [None, supplier.name], "type": [None, supplier.supplier_type]},
+                )
+        except IntegrityError:
+            form.add_error("name", "A supplier with this name already exists.")
+        else:
+            messages.success(request, f"Supplier {supplier.name} created.")
+            return redirect("travel:supplier_list")
+    return render(request, "travel/supplier_form.html", {"form": form, "creating": True})
+
+
+@owner_required
+@require_http_methods(["GET", "POST"])
+def supplier_edit(request, pk):
+    supplier = get_object_or_404(TravelSupplier, pk=pk)
+    form = TravelSupplierForm(request.POST or None, instance=supplier)
+    if request.method == "POST" and form.is_valid():
+        changed_fields = form.changed_data
+        try:
+            with transaction.atomic():
+                supplier = form.save()
+                record_event(
+                    request,
+                    "travel.supplier_updated",
+                    target=supplier,
+                    branch=None,
+                    changes={"fields": [None, changed_fields]},
+                )
+        except IntegrityError:
+            form.add_error("name", "A supplier with this name already exists.")
+        else:
+            messages.success(request, f"Supplier {supplier.name} updated.")
+            return redirect("travel:supplier_list")
+    return render(request, "travel/supplier_form.html", {"form": form, "supplier": supplier})
 
 
 @manager_or_owner_required
@@ -406,6 +477,106 @@ def quotation_create(request, pk):
     return render(request, "travel/quotation_form.html", {"lead": lead, "form": form})
 
 
+def _quotation_costing_page(request, quotation, *, line_form=None, markup_form=None):
+    cost_lines = list(quotation.cost_lines.select_related("supplier"))
+    cost_total = sum((line.extended_cost for line in cost_lines), Decimal("0.00"))
+    return render(
+        request,
+        "travel/quotation_costing.html",
+        {
+            "quotation": quotation,
+            "lead": quotation.lead,
+            "cost_lines": cost_lines,
+            "cost_total": cost_total,
+            "line_form": line_form if line_form is not None else SupplierCostLineForm(),
+            "markup_form": (
+                markup_form
+                if markup_form is not None
+                else SupplierMarkupForm(initial={"markup_percent": quotation.markup_percent})
+            ),
+        },
+    )
+
+
+@login_required
+def quotation_costing(request, pk):
+    quotation = get_object_or_404(
+        Quotation.objects.select_related("lead", "lead__customer", "lead__branch"),
+        pk=pk,
+        lead__in=leads_for(request.user),
+    )
+    return _quotation_costing_page(request, quotation)
+
+
+@login_required
+@require_POST
+def quotation_cost_add(request, pk):
+    quotation = get_object_or_404(
+        Quotation.objects.select_related("lead", "lead__customer", "lead__branch"),
+        pk=pk,
+        lead__in=leads_for(request.user),
+    )
+    form = SupplierCostLineForm(request.POST)
+    if not form.is_valid():
+        return _quotation_costing_page(request, quotation, line_form=form)
+    from . import services as travel_services
+
+    try:
+        travel_services.add_supplier_cost(request, pk, leads_for(request.user), form.cleaned_data)
+    except LeadActionError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Supplier cost added. Apply costing again before sharing.")
+    return redirect("travel:quotation_costing", pk=pk)
+
+
+@login_required
+@require_POST
+def quotation_cost_remove(request, pk):
+    line = get_object_or_404(
+        SupplierCostLine.objects.select_related("quotation", "quotation__lead"),
+        pk=pk,
+        quotation__lead__in=leads_for(request.user),
+    )
+    quotation_id = line.quotation_id
+    from . import services as travel_services
+
+    try:
+        travel_services.remove_supplier_cost(request, pk, leads_for(request.user))
+    except LeadActionError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Supplier cost removed. Apply costing again before sharing.")
+    return redirect("travel:quotation_costing", pk=quotation_id)
+
+
+@login_required
+@require_POST
+def quotation_apply_costing(request, pk):
+    quotation = get_object_or_404(
+        Quotation.objects.select_related("lead", "lead__customer", "lead__branch"),
+        pk=pk,
+        lead__in=leads_for(request.user),
+    )
+    form = SupplierMarkupForm(request.POST)
+    if not form.is_valid():
+        return _quotation_costing_page(request, quotation, markup_form=form)
+    from . import services as travel_services
+
+    try:
+        travel_services.apply_supplier_costing(
+            request,
+            pk,
+            leads_for(request.user),
+            markup_percent=form.cleaned_data["markup_percent"],
+        )
+    except LeadActionError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Supplier costs and markup applied to the quotation.")
+    return redirect("travel:quotation_costing", pk=pk)
+
+
 @login_required
 @require_http_methods(["GET", "POST"])
 def quotation_edit(request, pk):
@@ -432,6 +603,9 @@ def quotation_edit(request, pk):
         )
     }
     form = QuotationForm(request.POST or None, initial=initial)
+    if quotation.cost_lines.exists():
+        form.fields["subtotal"].disabled = True
+        form.fields["currency"].disabled = True
     if request.method == "POST" and form.is_valid():
         from . import services as travel_services
 

@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Travel suppliers{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Travel suppliers</h1><p>Manually maintained supplier contacts; no availability, booking or pricing is fetched.</p></div>
+  {% if user.role == "owner" %}
+  <a class="btn btn-primary" href="{% url 'travel:supplier_create' %}">Add supplier</a>
+  {% endif %}
+</div>
+<section class="card table-wrap">
+  <table class="data">
+    <thead><tr><th>Supplier</th><th>Type</th><th>Contact</th><th>City</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+    {% for supplier in suppliers %}
+      <tr>
+        <td>{{ supplier.name }}</td>
+        <td>{{ supplier.get_supplier_type_display }}</td>
+        <td>{% if supplier.contact_name %}{{ supplier.contact_name }}<br>{% endif %}{{ supplier.email|default:supplier.phone|default:"—" }}</td>
+        <td>{{ supplier.city|default:"—" }}</td>
+        <td>{% if supplier.is_active %}Active{% else %}Inactive{% endif %}</td>
+        <td>{% if user.role == "owner" %}<a href="{% url 'travel:supplier_edit' supplier.pk %}">Edit</a>{% endif %}</td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="6" class="empty">No suppliers recorded.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

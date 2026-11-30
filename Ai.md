@@ -1231,7 +1231,7 @@ customer data to protect, so destructive data deletion was approved.
 
 ---
 
-## Phase 13 — Data-safe legacy pipelines and Razorpay hardening (in progress)
+## Phase 13 — Data-safe legacy pipelines and Razorpay hardening (implemented, pushed)
 
 ### Approved scope
 
@@ -1267,25 +1267,20 @@ verification, public deployment or real-data deletion is authorized.
 
 ### Verification status
 
-Focused verification is passing: migration, Razorpay, integration dashboard/outbox and sales
-regression suites pass together (135 tests in the clean combined focused run), Ruff lint and formatting
-checks pass, Django system checks pass, migration consistency reports no model/migration changes,
-and the diff has no whitespace errors. No full-suite run, live provider call, provider sandbox
-check, public webhook reachability check or production acceptance has occurred. No migration was
-applied to the local database during this Phase 13 continuation. The earlier Phase 12 application
-of the destructive migration is the exception noted above.
+Phase 13 is in pushed commit `c11150f`. The current full project suite passes, including migration,
+Razorpay and reconciliation coverage; calls are mocked. Ruff, Django checks and migration
+consistency pass. No live Razorpay call, sandbox verification, public webhook reachability check or
+production acceptance has occurred. No migration was applied to the local business database during
+Phase 13. The earlier Phase 12 application of the destructive migration is the exception noted above.
 
 ### Remaining gates
 
-- Run the focused migration and Razorpay tests, then the suite, Ruff, Django checks and migration
-  consistency checks when the host can complete them.
-- Obtain read-only code review and address findings.
-- Do not claim production readiness or proceed to Phase 14 until Phase 13's verification is
-  complete and the user approves the next phase.
+The migration cannot restore records deleted by the already-applied Phase 12 migration. Any recovery
+requires a separate verified backup. Razorpay remains unverified against a live provider.
 
 ---
 
-## Phase 14 — Travel catalog foundation (in progress)
+## Phase 14 — Travel catalog foundation (implemented, pushed)
 
 ### Approved scope
 
@@ -1308,13 +1303,13 @@ supplier availability, live supplier APIs or booking confirmation.
 
 ### Not complete
 
-Phase 14 is only the catalog slice. Fixed departures, group tours, itinerary-builder versioning,
-supplier costing, manual reservation confirmation, vouchers, refunds and completion workflows
-remain separate phases requiring explicit approval.
+Phase 14 delivered only the catalog slice. Fixed departures, itineraries, quotations and supplier
+costing were added in subsequent pushed or active phases. Manual reservation confirmation, vouchers,
+refunds and completion workflows remain open.
 
 ---
 
-## Phase 15 — Fixed departures and group tours (implemented, not pushed)
+## Phase 15 — Fixed departures and group tours (implemented, pushed)
 
 ### Scope
 
@@ -1334,13 +1329,12 @@ does not call a GDS, hotel, airline or supplier API and does not claim live avai
 
 ### Not complete
 
-Still open: itinerary-builder versioning, supplier costing, manual reservation records, quotation
-versioning/customer approval, hotel/flight/transport/sightseeing records, vouchers, visas,
+Still open: manual reservation records, hotel/flight/transport/sightseeing bookings, vouchers, visas,
 insurance, documents, refund/settlement workflows and later phases.
 
 ---
 
-## Phase 16 — Versioned itinerary builder (implemented, not pushed)
+## Phase 16 — Versioned itinerary builder (implemented, pushed)
 
 ### Scope
 
@@ -1362,12 +1356,12 @@ No AI-generated itinerary, external message or supplier integration is included.
 
 ### Not complete
 
-Quotation versioning/customer approval, supplier costing, reservations and the later finance,
-integration, marketing, AI and public-gateway phases remain open.
+Manual reservations and the later finance, integration, marketing, AI and public-gateway phases
+remain open.
 
 ---
 
-## Phase 17 — Quotation versioning and customer approval (implemented)
+## Phase 17 — Quotation versioning and customer approval (implemented, pushed)
 
 ### Scope
 
@@ -1392,6 +1386,38 @@ No live payment or paid accounting API is included.
 
 ### Not complete
 
-Supplier costing, manual reservations, hotel/flight/transport/sightseeing records, vouchers,
-visa/insurance/document records, refunds/vendor settlements and later finance/integration/
-marketing/AI/phases remain open.
+Manual reservation records, hotel/flight/transport/sightseeing bookings, vouchers, visa/insurance/
+document records, refunds/vendor settlements and later finance/integration/marketing/AI/gateway
+phases remain open.
+
+---
+
+## Phase 18 — Supplier directory, quotation costs and markup (implemented, not pushed)
+
+### Scope
+
+Manually maintained travel-supplier records and supplier cost lines attached to quotation drafts.
+Cost-plus markup is applied to the sum of supplier costs in the quotation currency. No FX rate,
+supplier availability, reservation, or supplier API is fetched or inferred.
+
+### Completed
+
+- Added owner-managed supplier records with active/inactive lifecycle and manager/owner directory access.
+- Added supplier cost lines with positive unit cost/quantity that use the quotation's currency;
+  no separate currency conversion is implied.
+- Added cost-plus markup calculation with cent rounding, discount/tax separation and decimal-range guards.
+- Cost changes invalidate applied costing; quotes with cost lines cannot be shared until costing is applied.
+- New revisions copy supplier cost lines and recalculate applied snapshots; costed revisions cannot
+  change currency without an explicitly supported conversion workflow.
+- Added PostgreSQL guards for cost-line lifecycle, applied-cost totals and shared quotation immutability.
+- Added audit events and branch-scoped costing actions.
+- Full suite: 693 tests pass. Ruff, formatting, Django check and migration consistency pass.
+- Read-only CRM review found no issues in the Phase 18 slice.
+- Tests use the PostgreSQL test database; no migration was applied to the local business database and
+  no supplier booking/availability or external provider behavior was verified.
+
+### Not complete
+
+Manual reservation records, hotel/flight/transport/sightseeing bookings, vouchers, visa/insurance/
+document records, cancellation/refund/vendor settlement workflows, and later finance, integration,
+marketing, AI and gateway phases remain open.

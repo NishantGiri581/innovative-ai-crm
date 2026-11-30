@@ -1,4 +1,4 @@
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.conf import settings
 from django.db import models
@@ -64,6 +64,38 @@ class TravelPackage(models.Model):
 
     def __str__(self) -> str:
         return f"{self.code} · {self.name}"
+
+
+class TravelSupplier(models.Model):
+    class Type(models.TextChoices):
+        HOTEL = "hotel", "Hotel"
+        AIRLINE = "airline", "Airline"
+        TRANSPORT = "transport", "Transport"
+        SIGHTSEEING = "sightseeing", "Sightseeing"
+        VISA = "visa", "Visa"
+        INSURANCE = "insurance", "Travel insurance"
+        OTHER = "other", "Other"
+
+    name = models.CharField(max_length=160)
+    supplier_type = models.CharField(max_length=16, choices=Type.choices, default=Type.OTHER)
+    contact_name = models.CharField(max_length=120, blank=True)
+    email = models.EmailField(blank=True)
+    phone = models.CharField(max_length=40, blank=True)
+    city = models.CharField(max_length=80, blank=True)
+    notes = models.TextField(blank=True)
+    is_active = models.BooleanField(default=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint(Upper("name"), name="travel_supplier_name_unique_ci"),
+        ]
+
+    def __str__(self) -> str:
+        return self.name
 
 
 class TravelEnquiry(models.Model):
@@ -309,6 +341,10 @@ class Quotation(models.Model):
     approved_by_name = models.CharField(max_length=160, blank=True)
     approved_at = models.DateTimeField(null=True, blank=True)
     rejection_reason = models.CharField(max_length=300, blank=True)
+    supplier_cost_total = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0"))
+    markup_percent = models.DecimalField(max_digits=6, decimal_places=2, default=Decimal("0"))
+    markup_amount = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0"))
+    costing_applied = models.BooleanField(default=False)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -361,6 +397,20 @@ class Quotation(models.Model):
                 ),
                 name="quotation_status_metadata_valid",
             ),
+            models.CheckConstraint(
+                condition=Q(supplier_cost_total__gte=0),
+                name="quotation_supplier_cost_total_gte_0",
+            ),
+            models.CheckConstraint(condition=Q(markup_percent__gte=0), name="quotation_markup_percent_gte_0"),
+            models.CheckConstraint(
+                condition=Q(markup_percent__lte=Decimal("1000")),
+                name="quotation_markup_percent_lte_1000",
+            ),
+            models.CheckConstraint(condition=Q(markup_amount__gte=0), name="quotation_markup_amount_gte_0"),
+            models.CheckConstraint(
+                condition=Q(costing_applied=False) | Q(subtotal=F("supplier_cost_total") + F("markup_amount")),
+                name="quotation_costing_totals_valid",
+            ),
         ]
 
     def __str__(self) -> str:
@@ -385,6 +435,10 @@ class Quotation(models.Model):
                     "inclusions",
                     "exclusions",
                     "terms",
+                    "supplier_cost_total",
+                    "markup_percent",
+                    "markup_amount",
+                    "costing_applied",
                 )
                 .get(pk=self.pk)
             )
@@ -407,6 +461,10 @@ class Quotation(models.Model):
                 "inclusions",
                 "exclusions",
                 "terms",
+                "supplier_cost_total",
+                "markup_percent",
+                "markup_amount",
+                "costing_applied",
             )
             if previous.status == self.Status.SHARED and any(
                 getattr(previous, field) != getattr(self, field) for field in snapshot_fields
@@ -430,6 +488,59 @@ class Quotation(models.Model):
                 if any(getattr(previous, field) != getattr(self, field) for field in metadata_fields):
                     raise ValueError("Shared quotation approval metadata cannot be edited.")
         super().save(*args, **kwargs)
+
+
+class SupplierCostLine(models.Model):
+    class Category(models.TextChoices):
+        HOTEL = "hotel", "Hotel"
+        AIRFARE = "airfare", "Airfare"
+        TRANSPORT = "transport", "Transport"
+        SIGHTSEEING = "sightseeing", "Sightseeing"
+        VISA = "visa", "Visa"
+        INSURANCE = "insurance", "Travel insurance"
+        OTHER = "other", "Other"
+
+    quotation = models.ForeignKey(Quotation, on_delete=models.PROTECT, related_name="cost_lines")
+    supplier = models.ForeignKey(TravelSupplier, on_delete=models.PROTECT, related_name="cost_lines")
+    category = models.CharField(max_length=16, choices=Category.choices, default=Category.OTHER)
+    description = models.CharField(max_length=200)
+    quantity = models.DecimalField(max_digits=10, decimal_places=3, default=Decimal("1"))
+    unit_cost = models.DecimalField(max_digits=12, decimal_places=2)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["category", "supplier__name", "pk"]
+        constraints = [
+            models.CheckConstraint(condition=Q(quantity__gt=0), name="supplier_cost_quantity_gt_0"),
+            models.CheckConstraint(condition=Q(unit_cost__gt=0), name="supplier_cost_unit_cost_gt_0"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.supplier.name} · {self.description}"
+
+    def save(self, *args, **kwargs):
+        quotation = Quotation.objects.select_for_update().filter(pk=self.quotation_id).first()
+        if quotation is None:
+            raise ValueError("Cost line quotation does not exist.")
+        if quotation.status != Quotation.Status.DRAFT:
+            raise ValueError("Supplier costs can only be edited while the quotation is a draft.")
+        if self.pk:
+            previous = type(self).objects.only("quotation_id").get(pk=self.pk)
+            if previous.quotation_id != self.quotation_id:
+                raise ValueError("Supplier cost lines cannot be moved between quotations.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        quotation_status = Quotation.objects.filter(pk=self.quotation_id).values_list("status", flat=True).first()
+        if quotation_status != Quotation.Status.DRAFT:
+            raise ValueError("Supplier costs can only be removed while the quotation is a draft.")
+        return super().delete(*args, **kwargs)
+
+    @property
+    def extended_cost(self) -> Decimal:
+        return (self.quantity * self.unit_cost).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 class ItineraryDay(models.Model):

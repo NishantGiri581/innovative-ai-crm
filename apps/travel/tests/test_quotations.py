@@ -361,6 +361,27 @@ def test_revision_requires_fresh_valid_until(client, org, quote_lead):
 
 
 @pytest.mark.django_db
+def test_overdue_draft_quotation_can_be_expired(client, org, quote_lead):
+    quotation = Quotation.objects.create(
+        lead=quote_lead,
+        version=1,
+        currency="INR",
+        valid_until=timezone.localdate() - dt.timedelta(days=1),
+        subtotal=Decimal("10000"),
+        discount=Decimal("0"),
+        tax=Decimal("1800"),
+        grand_total=Decimal("11800"),
+        status=Quotation.Status.DRAFT,
+        created_by=org["sales_a"],
+    )
+    client.force_login(org["manager_a"])
+    response = client.post(reverse("travel:quotation_expire", args=[quotation.pk]))
+    assert response.status_code == 302
+    quotation.refresh_from_db()
+    assert quotation.status == Quotation.Status.EXPIRED
+
+
+@pytest.mark.django_db
 def test_quotation_pdf_uses_version_snapshot(quote_lead, org):
     from apps.integrations.pdf import quotation_lines
 

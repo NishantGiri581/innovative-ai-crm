@@ -137,10 +137,16 @@
       <section class="stack-top">
         <h3>Version {{ quotation.version }} · {{ quotation.grand_total|money:quotation.currency }} · {{ quotation.get_status_display }}</h3>
         <p class="muted small">Subtotal {{ quotation.subtotal|money:quotation.currency }} · discount {{ quotation.discount|money:quotation.currency }} · tax {{ quotation.tax|money:quotation.currency }} · valid until {{ quotation.valid_until|date:"d M Y" }}</p>
+        {% if quotation.costing_applied %}
+        <p class="muted small">Supplier cost {{ quotation.supplier_cost_total|money:quotation.currency }} · markup {{ quotation.markup_percent }}% ({{ quotation.markup_amount|money:quotation.currency }})</p>
+        {% elif quotation.cost_lines.all %}
+        <p class="muted small">Supplier costs changed or not yet applied; apply costing before sharing.</p>
+        {% endif %}
         <div class="actions">
           <a class="btn btn-secondary" href="{% url 'integrations:quotation_pdf' lead.pk %}?quotation={{ quotation.pk }}">Download v{{ quotation.version }} PDF</a>
           {% if quotation.status == "draft" %}
           <a class="btn btn-secondary" href="{% url 'travel:quotation_edit' quotation.pk %}">Edit draft</a>
+          <a class="btn btn-secondary" href="{% url 'travel:quotation_costing' quotation.pk %}">Manage supplier costs</a>
           <form method="post" action="{% url 'travel:quotation_share' quotation.pk %}">
             {% csrf_token %}<button type="submit" class="btn btn-secondary">Record as shared</button>
           </form>

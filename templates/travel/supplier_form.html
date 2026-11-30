@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}{% if creating %}Add supplier{% else %}Edit supplier{% endif %}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>{% if creating %}Add supplier{% else %}Edit supplier{% endif %}</h1><p>Supplier records are staff-maintained. No live vendor calls are made.</p></div></div>
+<div class="card form">
+  <form method="post" novalidate>
+    {% csrf_token %}
+    {% include "partials/form_fields.html" %}
+    <button type="submit" class="btn btn-primary">Save supplier</button>
+  </form>
+</div>
+{% endblock %}

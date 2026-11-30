@@ -4,10 +4,11 @@ A lightweight, self-hosted CRM for Tour & Travel businesses.
 Runs fully offline on an office LAN: Django 5.2 LTS, PostgreSQL, server-rendered pages,
 local CSS only. Optional external integrations remain disabled until explicitly configured.
 
-> Status: **Phase 17 quotation versioning implemented** — immutable quotation revisions, customer approval
-> and rejection/expiry workflows are available. Selected shared/accepted versions can be queued for
-> email; Phase 17 tests used an in-memory backend and did not verify real delivery.
-> Phases 13–16 have been committed/pushed. The 1,000-concurrent-user target still
+> Status: **Phase 18 supplier costing implemented, not pushed** — supplier costs are manually
+> recorded in the quotation currency, with cost-plus markup and no automatic FX or live supplier calls.
+> Phase 17 quotation revisions are pushed; configured email is queued only for a selected shared/
+> accepted version, but live SMTP delivery has not been verified. Phases 13–17 are pushed.
+> The 1,000-concurrent-user target still
 > needs a run on a real reference server (see `docs/performance.md`).
 > See [Ai.md](Ai.md) for the full project journal.
 

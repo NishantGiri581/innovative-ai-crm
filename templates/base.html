@@ -40,6 +40,10 @@
       <a href="{% url 'staff:detail' user.pk %}" {% if url_name|slice:':6' == 'staff:' %}aria-current="page"{% endif %}>My account</a>
       {% endif %}
       <a href="{% url 'organizations:branch_list' %}" {% if 'branch' in url_name %}aria-current="page"{% endif %}>Branches</a>
+      {% if user.role != 'sales' %}
+      <div class="nav-section">Travel</div>
+      <a href="{% url 'travel:supplier_list' %}" {% if url_name|slice:':7' == 'travel:' and 'supplier' in url_name %}aria-current="page"{% endif %}>Suppliers</a>
+      {% endif %}
       {% if user.role == 'owner' %}
       <div class="nav-section">Owner</div>
       <a href="{% url 'travel:destination_list' %}" {% if url_name|slice:':7' == 'travel:' %}aria-current="page"{% endif %}>Travel catalog</a>

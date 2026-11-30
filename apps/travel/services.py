@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from decimal import ROUND_HALF_UP, Decimal
+
 from django.db import transaction
 from django.db.models import Max
 from django.utils import timezone
@@ -8,9 +10,10 @@ from apps.audit.services import record_event
 from apps.leads.models import Activity, Stage
 from apps.leads.services import LeadActionError, _lock_open_lead, _touch
 
-from .models import ItineraryDay, ItineraryRevision, Quotation, TravelEnquiry
+from .models import ItineraryDay, ItineraryRevision, Quotation, SupplierCostLine, TravelEnquiry
 
 QUOTE_STAGE_KEY = "quote_shared"
+MAX_QUOTATION_AMOUNT = Decimal("9999999999.99")
 
 
 def record_quote(request, scoped_qs, lead_id: int, *, amount, currency, shared_on) -> TravelEnquiry:
@@ -273,10 +276,12 @@ def update_draft_quotation(request, quotation_id: int, scoped_qs, cleaned: dict)
             raise LeadActionError("This quotation is not available to you.")
         if quotation.status != Quotation.Status.DRAFT:
             raise LeadActionError("Only draft quotations can be edited.")
+        has_cost_lines = quotation.cost_lines.exists()
+        if has_cost_lines and cleaned["currency"] != quotation.currency:
+            raise LeadActionError("A costed quotation must keep its currency; FX conversion is not automatic.")
         fields = (
             "currency",
             "valid_until",
-            "subtotal",
             "discount",
             "tax",
             "grand_total",
@@ -284,6 +289,10 @@ def update_draft_quotation(request, quotation_id: int, scoped_qs, cleaned: dict)
             "exclusions",
             "terms",
         )
+        if not has_cost_lines:
+            fields = ("subtotal", *fields)
+        else:
+            cleaned["subtotal"] = quotation.subtotal
         changed_fields = []
         for field in fields:
             previous = getattr(quotation, field)
@@ -298,6 +307,148 @@ def update_draft_quotation(request, quotation_id: int, scoped_qs, cleaned: dict)
             target=quotation,
             branch=quotation.lead.branch,
             changes={"fields": [None, changed_fields]},
+        )
+    return quotation
+
+
+def add_supplier_cost(request, quotation_id: int, scoped_qs, cleaned: dict) -> SupplierCostLine:
+    with transaction.atomic():
+        quotation = Quotation.objects.select_for_update().filter(pk=quotation_id, lead__in=scoped_qs).first()
+        if quotation is None:
+            raise LeadActionError("This quotation is not available to you.")
+        if quotation.status != Quotation.Status.DRAFT:
+            raise LeadActionError("Supplier costs can only be added to a draft quotation.")
+        supplier = cleaned["supplier"]
+        if not supplier.is_active:
+            raise LeadActionError("Choose an active supplier.")
+        line = SupplierCostLine.objects.create(
+            quotation=quotation,
+            supplier=supplier,
+            category=cleaned["category"],
+            description=cleaned["description"],
+            quantity=cleaned["quantity"],
+            unit_cost=cleaned["unit_cost"],
+            created_by=request.user,
+        )
+        record_event(
+            request,
+            "travel.supplier_cost_added",
+            target=quotation,
+            branch=quotation.lead.branch,
+            changes={
+                "supplier": [None, supplier.name],
+                "category": [None, line.category],
+                "line_total": [None, str(line.extended_cost)],
+            },
+        )
+    return line
+
+
+def remove_supplier_cost(request, cost_line_id: int, scoped_qs) -> int:
+    with transaction.atomic():
+        line = (
+            SupplierCostLine.objects.select_for_update()
+            .select_related("quotation", "quotation__lead")
+            .filter(pk=cost_line_id, quotation__lead__in=scoped_qs)
+            .first()
+        )
+        if line is None:
+            raise LeadActionError("This supplier cost is not available to you.")
+        quotation = Quotation.objects.select_for_update().get(pk=line.quotation_id)
+        if quotation.status != Quotation.Status.DRAFT:
+            raise LeadActionError("Supplier costs can only be removed from a draft quotation.")
+        reference = f"{line.supplier.name}: {line.description}"
+        line.delete()
+        record_event(
+            request,
+            "travel.supplier_cost_removed",
+            target=quotation,
+            branch=quotation.lead.branch,
+            changes={"supplier_cost": [reference, None]},
+        )
+        return quotation.pk
+
+
+def _supplier_cost_snapshot(quotation, markup_percent: Decimal) -> dict:
+    cost_lines = list(quotation.cost_lines.all())
+    if not cost_lines:
+        raise LeadActionError("Add at least one supplier cost before applying markup.")
+    supplier_cost_total = sum((line.extended_cost for line in cost_lines), Decimal("0.00")).quantize(
+        Decimal("0.01"),
+        rounding=ROUND_HALF_UP,
+    )
+    markup_amount = (supplier_cost_total * markup_percent / Decimal("100")).quantize(
+        Decimal("0.01"),
+        rounding=ROUND_HALF_UP,
+    )
+    subtotal = supplier_cost_total + markup_amount
+    if subtotal > MAX_QUOTATION_AMOUNT:
+        raise LeadActionError("Supplier costs and markup exceed the supported quotation amount.")
+    if quotation.discount > subtotal:
+        raise LeadActionError("Discount cannot exceed the supplier-cost subtotal.")
+    grand_total = subtotal - quotation.discount + quotation.tax
+    if grand_total > MAX_QUOTATION_AMOUNT:
+        raise LeadActionError("Supplier costs, markup and tax exceed the supported quotation amount.")
+    return {
+        "supplier_cost_total": supplier_cost_total,
+        "markup_percent": markup_percent,
+        "markup_amount": markup_amount,
+        "subtotal": subtotal,
+        "grand_total": grand_total,
+        "costing_applied": True,
+    }
+
+
+def apply_supplier_costing(request, quotation_id: int, scoped_qs, *, markup_percent: Decimal) -> Quotation:
+    with transaction.atomic():
+        quotation = (
+            Quotation.objects.select_for_update()
+            .select_related("lead")
+            .filter(pk=quotation_id, lead__in=scoped_qs)
+            .first()
+        )
+        if quotation is None:
+            raise LeadActionError("This quotation is not available to you.")
+        if quotation.status != Quotation.Status.DRAFT:
+            raise LeadActionError("Supplier costing can only be applied to a draft quotation.")
+        previous = {
+            "supplier_cost_total": str(quotation.supplier_cost_total),
+            "markup_percent": str(quotation.markup_percent),
+            "markup_amount": str(quotation.markup_amount),
+            "subtotal": str(quotation.subtotal),
+            "grand_total": str(quotation.grand_total),
+        }
+        snapshot = _supplier_cost_snapshot(quotation, markup_percent)
+        for field, value in snapshot.items():
+            setattr(quotation, field, value)
+        quotation.save(
+            update_fields=[
+                "supplier_cost_total",
+                "markup_percent",
+                "markup_amount",
+                "subtotal",
+                "grand_total",
+                "costing_applied",
+                "updated_at",
+            ]
+        )
+        record_event(
+            request,
+            "travel.quotation_costing_applied",
+            target=quotation,
+            branch=quotation.lead.branch,
+            changes={
+                "costing": [
+                    previous,
+                    {
+                        "supplier_cost_total": str(snapshot["supplier_cost_total"]),
+                        "markup_percent": str(snapshot["markup_percent"]),
+                        "markup_amount": str(snapshot["markup_amount"]),
+                        "subtotal": str(snapshot["subtotal"]),
+                        "grand_total": str(quotation.grand_total),
+                    },
+                ]
+            },
         )
     return quotation
 
@@ -317,6 +468,9 @@ def copy_quotation(
         previous = Quotation.objects.select_for_update().filter(lead=lead).order_by("-version").first()
         if previous is None:
             raise LeadActionError("Create a quotation before adding a revision.")
+        previous_cost_lines = list(previous.cost_lines.all())
+        if previous_cost_lines and currency != previous.currency:
+            raise LeadActionError("A costed quotation must keep its currency; FX conversion is not automatic.")
         latest = previous.version
         quotation = Quotation.objects.create(
             lead=lead,
@@ -330,9 +484,44 @@ def copy_quotation(
             inclusions=previous.inclusions,
             exclusions=previous.exclusions,
             terms=previous.terms,
+            supplier_cost_total=previous.supplier_cost_total,
+            markup_percent=previous.markup_percent,
+            markup_amount=previous.markup_amount,
+            costing_applied=False,
             status=Quotation.Status.DRAFT,
             created_by=request.user,
         )
+        if previous_cost_lines:
+            SupplierCostLine.objects.bulk_create(
+                [
+                    SupplierCostLine(
+                        quotation=quotation,
+                        supplier=line.supplier,
+                        category=line.category,
+                        description=line.description,
+                        quantity=line.quantity,
+                        unit_cost=line.unit_cost,
+                        created_by=request.user,
+                    )
+                    for line in previous_cost_lines
+                ]
+            )
+            if previous.costing_applied:
+                quotation.refresh_from_db()
+                snapshot = _supplier_cost_snapshot(quotation, previous.markup_percent)
+                for field, value in snapshot.items():
+                    setattr(quotation, field, value)
+                quotation.save(
+                    update_fields=[
+                        "supplier_cost_total",
+                        "markup_percent",
+                        "markup_amount",
+                        "subtotal",
+                        "grand_total",
+                        "costing_applied",
+                        "updated_at",
+                    ]
+                )
         record_event(
             request,
             "travel.quotation_created",
@@ -363,6 +552,8 @@ def share_quotation(request, quotation_id: int, scoped_qs) -> Quotation:
             raise LeadActionError("Only a draft quotation can be shared.")
         if quotation.valid_until < timezone.localdate():
             raise LeadActionError("This quotation is already expired.")
+        if quotation.cost_lines.exists() and not quotation.costing_applied:
+            raise LeadActionError("Apply supplier costing before sharing this quotation.")
         quotation.status = Quotation.Status.SHARED
         quotation.save(update_fields=["status", "updated_at"])
         travel = getattr(quotation.lead, "travel", None)

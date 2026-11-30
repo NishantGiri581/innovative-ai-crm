@@ -13,8 +13,10 @@ from .models import (
     Destination,
     FixedDeparture,
     GroupTour,
+    SupplierCostLine,
     TravelEnquiry,
     TravelPackage,
+    TravelSupplier,
 )
 
 MAX_YEARS_AHEAD = 3
@@ -89,6 +91,64 @@ class TravelPackageForm(forms.ModelForm):
         if price is not None and price <= 0:
             self.add_error("selling_price", "Selling price must be greater than zero.")
         return cleaned
+
+
+class TravelSupplierForm(forms.ModelForm):
+    class Meta:
+        model = TravelSupplier
+        fields = [
+            "name",
+            "supplier_type",
+            "contact_name",
+            "email",
+            "phone",
+            "city",
+            "notes",
+            "is_active",
+        ]
+        widgets = {"notes": forms.Textarea(attrs={"rows": 3})}
+
+    def clean_name(self):
+        value = " ".join(self.cleaned_data["name"].split())
+        if TravelSupplier.objects.filter(name__iexact=value).exclude(pk=getattr(self.instance, "pk", None)).exists():
+            raise forms.ValidationError("A supplier with this name already exists.")
+        return value
+
+
+class SupplierCostLineForm(forms.ModelForm):
+    quantity = forms.DecimalField(max_digits=10, decimal_places=3, min_value=Decimal("0.001"))
+
+    class Meta:
+        model = SupplierCostLine
+        fields = ["supplier", "category", "description", "quantity", "unit_cost"]
+        widgets = {"description": forms.TextInput(attrs={"maxlength": 200})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["supplier"].queryset = TravelSupplier.objects.filter(is_active=True).order_by("name")
+        money_field(self.fields["unit_cost"], min_value=Decimal("0.01"))
+
+    def clean_description(self):
+        return " ".join(self.cleaned_data["description"].split())
+
+    def clean(self):
+        cleaned = super().clean()
+        quantity = cleaned.get("quantity")
+        unit_cost = cleaned.get("unit_cost")
+        if quantity is not None and unit_cost is not None:
+            extended = (quantity * unit_cost).quantize(Decimal("0.01"))
+            if extended > Decimal("9999999999.99"):
+                self.add_error("unit_cost", "Extended supplier cost exceeds the supported amount.")
+        return cleaned
+
+
+class SupplierMarkupForm(forms.Form):
+    markup_percent = forms.DecimalField(
+        min_value=Decimal("0"),
+        max_value=Decimal("1000"),
+        max_digits=6,
+        decimal_places=2,
+    )
 
 
 class FixedDepartureForm(forms.ModelForm):

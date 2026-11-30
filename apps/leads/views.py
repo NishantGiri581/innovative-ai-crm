@@ -244,7 +244,11 @@ def lead_detail(request, pk):
         "can_manage": can_reassign(request.user),
         "is_owner": is_owner(request.user),
         "itinerary_revisions": lead.itinerary_revisions.select_related("created_by").prefetch_related("days").all(),
-        "quotations": lead.quotations.all() if lead.pipeline.is_travel else [],
+        "quotations": (
+            lead.quotations.prefetch_related("cost_lines", "cost_lines__supplier").all()
+            if lead.pipeline.is_travel
+            else []
+        ),
         "today": timezone.localdate(),
         "booking": getattr(getattr(lead, "deal", None), "booking", None) if lead.pipeline.is_travel else None,
         "payment_link_form": payment_link_form,

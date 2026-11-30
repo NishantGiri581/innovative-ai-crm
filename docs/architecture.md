@@ -1,6 +1,6 @@
 # Architecture — Innovative Ai CRM
 
-Status: Phase 17 quotation-versioning slice (manual versioned quotations), following itineraries, fixed departures and the completed payment/catalog slices. This document grows with each phase.
+Status: Phase 18 supplier-costing slice (manual supplier directory and quotation costs), following quotation versions, itineraries, fixed departures and the completed payment/catalog slices. This document grows with each phase.
 
 ## Deployment model
 
@@ -9,8 +9,8 @@ Status: Phase 17 quotation-versioning slice (manual versioned quotations), follo
 - A business has many **branches**. Staff are assigned to branches.
 - Server: Ubuntu LTS (v1 official target). Staff use any modern browser over the office LAN.
   Gunicorn (app) behind Caddy (HTTPS, static files), managed by systemd. *(Ops files arrive in phase 7.)*
-- **Offline by design:** no CDN, web fonts, telemetry, external APIs or hosted auth. Enforced by
-  `tests/test_offline_assets.py`.
+- **Offline-capable core:** no CDN, web fonts, telemetry or hosted authentication. Optional
+  external integrations are not required for local CRM use and run only when configured.
 
 ## Stack (pinned in `uv.lock`)
 
@@ -278,6 +278,12 @@ Tested by `tests/test_permission_matrix.py` (51 role×page cases), `tests/test_b
   terminal. New revisions require a fresh validity date and copy prior financial terms. Customer
   approval is recorded manually by owner/manager roles. PDF and email attachment paths use the
   selected versioned snapshot rather than changing legacy quote fields silently.
+- **Supplier costing** (Phase 18): owners maintain supplier records; managers can view the directory.
+  Draft quotations can include manually entered supplier cost lines. Each line uses the quotation's
+  currency, with no automatic FX conversion. Cost-plus markup is applied to summed line totals before
+  discount and tax. Cost-line edits invalidate the applied costing, and sharing is blocked until it is
+  recalculated. PostgreSQL guards protect cost lines and applied snapshots after sharing. No supplier
+  availability, price, reservation or booking confirmation is fetched or inferred.
 - Server-side validation: end ≥ start; start required if end given; new or changed start dates
   cannot be in the past (old enquiries stay editable); dates within 3 years; quote > 0 and
   ≤ ₹9,99,99,99,999; quote date not in the future nor before the enquiry. DB check constraints
