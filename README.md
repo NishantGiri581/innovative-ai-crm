@@ -4,9 +4,9 @@ A lightweight, self-hosted CRM for Tour & Travel businesses.
 Runs fully offline on an office LAN: Django 5.2 LTS, PostgreSQL, server-rendered pages,
 local CSS only. No cloud services, external APIs or telemetry.
 
-> Status: **Phase 15 fixed departures implemented** — manual fixed-departure and group-tour operations are
-> available behind owner/manager permissions. No live supplier confirmation or availability is claimed.
-> Phase 13 and Phase 14 work have been committed/pushed. The 1,000-concurrent-user target still
+> Status: **Phase 16 itinerary builder implemented** — versioned day-wise travel itineraries are available
+> with draft, shared and final states. No live supplier confirmation or availability is claimed.
+> Phases 13–15 have been committed/pushed. The 1,000-concurrent-user target still
 > needs a run on a real reference server (see `docs/performance.md`).
 > See [Ai.md](Ai.md) for the full project journal.
 

@@ -1337,3 +1337,30 @@ does not call a GDS, hotel, airline or supplier API and does not claim live avai
 Still open: itinerary-builder versioning, supplier costing, manual reservation records, quotation
 versioning/customer approval, hotel/flight/transport/sightseeing records, vouchers, visas,
 insurance, documents, refund/settlement workflows and later phases.
+
+---
+
+## Phase 16 — Versioned itinerary builder (implemented, not pushed)
+
+### Scope
+
+Day-wise itinerary drafts with revision history, customer-sharing status and owner finalization.
+No AI-generated itinerary, external message or supplier integration is included.
+
+### Completed
+
+- Added `ItineraryRevision` and `ItineraryDay` models with revision/day uniqueness and minimum
+  version/day constraints.
+- Added draft, shared and final lifecycle states.
+- Shared/final revisions and shared/final day rows are protected from direct editing.
+- Added latest-version copy behavior for a new revision.
+- Added trip-date bounds and lead-edit revalidation against existing itinerary days.
+- Added owner-only finalization and scope-safe share/day/create actions.
+- Added audit events and lead-detail itinerary UI.
+- Added cross-scope, immutability and lifecycle tests.
+- Ruff lint/format, Django check and migration consistency pass.
+
+### Not complete
+
+Quotation versioning/customer approval, supplier costing, reservations and the later finance,
+integration, marketing, AI and public-gateway phases remain open.

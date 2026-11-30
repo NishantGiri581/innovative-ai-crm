@@ -1,6 +1,6 @@
 # Architecture — Innovative Ai CRM
 
-Status: Phase 15 fixed-departure/group-tour slice (manual operations only), following the completed Phase 13 payment hardening and Phase 14 catalog. This document grows with each phase.
+Status: Phase 16 itinerary-builder slice (manual versioned itineraries), following fixed departures and the completed payment/catalog slices. This document grows with each phase.
 
 ## Deployment model
 
@@ -268,6 +268,10 @@ Tested by `tests/test_permission_matrix.py` (51 role×page cases), `tests/test_b
   Seat availability becomes zero for closed/cancelled departures; confirmation requires an open
   departure and completion requires the departure to end first. No supplier or GDS availability
   is inferred or claimed.
+- **Itinerary revisions** (Phase 16): enquiries have numbered immutable draft/shared/final itinerary
+  revisions. Draft revisions are editable; sharing locks business content; only owners finalize a
+  shared revision. New revisions copy the latest day rows and preserve prior versions. Day dates
+  must remain within the linked trip bounds, and lead trip-date edits cannot exclude saved day dates.
 - Server-side validation: end ≥ start; start required if end given; new or changed start dates
   cannot be in the past (old enquiries stay editable); dates within 3 years; quote > 0 and
   ≤ ₹9,99,99,99,999; quote date not in the future nor before the enquiry. DB check constraints

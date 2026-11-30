@@ -206,6 +206,25 @@ def update_lead(request, scoped_qs, form, travel_form=None) -> Lead:
             travel_before = {f: getattr(travel, f) if travel else None for f in TRAVEL_FIELDS}
             if travel is None:
                 travel = TravelEnquiry(lead=lead)
+            new_start = travel_form.cleaned_data.get("travel_start")
+            new_end = travel_form.cleaned_data.get("travel_end")
+            effective_start = new_start if new_start is not None else travel.travel_start
+            effective_end = new_end if new_end is not None else travel.travel_end
+            from apps.travel.models import ItineraryDay
+
+            invalid_day = False
+            if effective_start is not None or effective_end is not None:
+                for day in ItineraryDay.objects.filter(revision__lead=lead).exclude(date__isnull=True).only("date"):
+                    if day.date is not None and (
+                        (effective_start is not None and day.date < effective_start)
+                        or (effective_end is not None and day.date > effective_end)
+                    ):
+                        invalid_day = True
+                        break
+            if invalid_day:
+                raise LeadActionError(
+                    "The trip dates cannot exclude existing itinerary days. Update or revise the itinerary first."
+                )
             for f in TRAVEL_FIELDS:
                 setattr(travel, f, travel_form.cleaned_data[f])
             travel.save()

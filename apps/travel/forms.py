@@ -8,7 +8,14 @@ from django.utils import timezone
 
 from apps.leads.forms import limit_number, money_field
 
-from .models import Currency, Destination, FixedDeparture, GroupTour, TravelEnquiry, TravelPackage
+from .models import (
+    Currency,
+    Destination,
+    FixedDeparture,
+    GroupTour,
+    TravelEnquiry,
+    TravelPackage,
+)
 
 MAX_YEARS_AHEAD = 3
 
@@ -157,6 +164,29 @@ class GroupTourForm(forms.ModelForm):
         ):
             raise forms.ValidationError("A group tour with this reference already exists.")
         return value
+
+
+class ItineraryRevisionForm(forms.Form):
+    title = forms.CharField(max_length=160)
+    notes = forms.CharField(required=False, max_length=4000, widget=forms.Textarea(attrs={"rows": 3}))
+
+    def clean_title(self):
+        return " ".join(self.cleaned_data["title"].split())
+
+
+class ItineraryDayForm(forms.Form):
+    day_number = forms.IntegerField(min_value=1, max_value=999)
+    date = forms.DateField(required=False, widget=DateInput())
+    title = forms.CharField(max_length=160)
+    destination = forms.CharField(required=False, max_length=120)
+    activities = forms.CharField(required=False, max_length=4000, widget=forms.Textarea(attrs={"rows": 3}))
+    hotel = forms.CharField(required=False, max_length=160)
+    meals = forms.CharField(required=False, max_length=200)
+    transfer = forms.CharField(required=False, max_length=200)
+    notes = forms.CharField(required=False, max_length=4000, widget=forms.Textarea(attrs={"rows": 3}))
+
+    def clean_title(self):
+        return " ".join(self.cleaned_data["title"].split())
 
 
 class TravelEnquiryForm(forms.ModelForm):

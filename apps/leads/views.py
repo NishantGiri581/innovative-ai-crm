@@ -242,6 +242,7 @@ def lead_detail(request, pk):
         "lost_form": CloseLostForm(lead=lead) if lead.is_open else None,
         "can_manage": can_reassign(request.user),
         "is_owner": is_owner(request.user),
+        "itinerary_revisions": lead.itinerary_revisions.select_related("created_by").prefetch_related("days").all(),
         "booking": getattr(getattr(lead, "deal", None), "booking", None) if lead.pipeline.is_travel else None,
         "payment_link_form": payment_link_form,
         "payment_link_tasks": payment_link_tasks,

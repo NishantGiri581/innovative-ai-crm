@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 from django.db.models import F, Q
 from django.db.models.functions import Upper
@@ -224,3 +225,95 @@ class GroupTour(models.Model):
 
     def __str__(self) -> str:
         return f"{self.reference} · {self.fixed_departure.code}"
+
+
+class ItineraryRevision(models.Model):
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Draft"
+        SHARED = "shared", "Shared with customer"
+        FINAL = "final", "Final"
+
+    lead = models.ForeignKey(
+        "leads.Lead",
+        on_delete=models.PROTECT,
+        related_name="itinerary_revisions",
+    )
+    version = models.PositiveIntegerField()
+    title = models.CharField(max_length=160)
+    notes = models.TextField(blank=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.DRAFT)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    shared_at = models.DateTimeField(null=True, blank=True)
+    finalized_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["lead", "-version"]
+        constraints = [
+            models.UniqueConstraint(fields=["lead", "version"], name="itinerary_revision_unique"),
+            models.CheckConstraint(condition=Q(version__gte=1), name="itinerary_version_gte_1"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Itinerary v{self.version} · {self.title}"
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            previous = type(self).objects.only("status", "title", "notes", "lead_id", "version").get(pk=self.pk)
+            if previous.status == self.Status.FINAL:
+                raise ValueError("Final itineraries are immutable.")
+            if previous.status == self.Status.SHARED:
+                if (
+                    previous.title != self.title
+                    or previous.notes != self.notes
+                    or previous.lead_id != self.lead_id
+                    or previous.version != self.version
+                    or self.status not in {self.Status.SHARED, self.Status.FINAL}
+                ):
+                    raise ValueError("Shared itineraries cannot be edited; create a new revision.")
+        super().save(*args, **kwargs)
+
+
+class ItineraryDay(models.Model):
+    revision = models.ForeignKey(
+        ItineraryRevision,
+        on_delete=models.CASCADE,
+        related_name="days",
+    )
+    day_number = models.PositiveSmallIntegerField()
+    date = models.DateField(null=True, blank=True)
+    title = models.CharField(max_length=160)
+    destination = models.CharField(max_length=120, blank=True)
+    activities = models.TextField(blank=True)
+    hotel = models.CharField(max_length=160, blank=True)
+    meals = models.CharField(max_length=200, blank=True)
+    transfer = models.CharField(max_length=200, blank=True)
+    notes = models.TextField(blank=True)
+    position = models.PositiveSmallIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["position", "day_number", "pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["revision", "day_number"], name="itinerary_day_unique"),
+            models.CheckConstraint(condition=Q(day_number__gte=1), name="itinerary_day_gte_1"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Day {self.day_number} · {self.title}"
+
+    def save(self, *args, **kwargs):
+        if self.revision_id:
+            if self.pk:
+                current_status = type(self).objects.select_related("revision").get(pk=self.pk).revision.status
+            else:
+                current_status = ItineraryRevision.objects.only("status").get(pk=self.revision_id).status
+            if current_status != ItineraryRevision.Status.DRAFT:
+                raise ValueError("Shared or final itinerary days are immutable.")
+        super().save(*args, **kwargs)

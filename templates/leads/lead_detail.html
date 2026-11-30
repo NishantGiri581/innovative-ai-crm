@@ -73,6 +73,59 @@
     </div>
     {% endif %}
 
+    {% if travel %}
+    <div class="card">
+      <h2>Itinerary versions</h2>
+      <a class="btn btn-secondary" href="{% url 'travel:itinerary_create' lead.pk %}">Create itinerary draft</a>
+      {% if itinerary_revisions %}
+      {% for revision in itinerary_revisions %}
+      <section class="stack-top">
+        <h3>Version {{ revision.version }} · {{ revision.title }} · {{ revision.get_status_display }}</h3>
+        <div class="actions">
+          {% if revision.status == "draft" %}
+          <form method="post" action="{% url 'travel:itinerary_share' revision.pk %}">
+            {% csrf_token %}<button type="submit" class="btn btn-secondary">Share with customer</button>
+          </form>
+          {% elif revision.status == "shared" and is_owner %}
+          <form method="post" action="{% url 'travel:itinerary_finalize' revision.pk %}">
+            {% csrf_token %}<button type="submit" class="btn btn-primary">Finalize</button>
+          </form>
+          {% endif %}
+        </div>
+        {% if revision.status == "draft" %}
+        <form method="post" action="{% url 'travel:itinerary_day_save' revision.pk %}" class="stack-top">
+          {% csrf_token %}
+          <div class="grid grid-2">
+            <label>Day number <input type="number" name="day_number" min="1" max="999" required></label>
+            <label>Date <input type="date" name="date"></label>
+            <label>Title <input type="text" name="title" maxlength="160" required></label>
+            <label>Destination <input type="text" name="destination" maxlength="120"></label>
+          </div>
+          <label>Activities <textarea name="activities" rows="2"></textarea></label>
+          <label>Hotel <input type="text" name="hotel" maxlength="160"></label>
+          <label>Meals <input type="text" name="meals" maxlength="200"></label>
+          <label>Transfer <input type="text" name="transfer" maxlength="200"></label>
+          <label>Notes <textarea name="notes" rows="2"></textarea></label>
+          <button type="submit" class="btn btn-secondary">Save itinerary day</button>
+        </form>
+        {% endif %}
+        <ol class="stack-top">
+          {% for day in revision.days.all %}
+          <li><strong>Day {{ day.day_number }}{% if day.date %} · {{ day.date|date:"d M Y" }}{% endif %}</strong>
+            {{ day.title }}{% if day.destination %} — {{ day.destination }}{% endif %}</li>
+          {% empty %}<li class="muted">No days added.</li>{% endfor %}
+        </ol>
+      </section>
+      {% endfor %}
+      {% endif %}
+      {% if itinerary_revisions %}
+      <form method="post" action="{% url 'travel:itinerary_new_revision' lead.pk %}" class="stack-top">
+        {% csrf_token %}<button type="submit" class="btn btn-secondary">Create new draft from latest version</button>
+      </form>
+      {% endif %}
+    </div>
+    {% endif %}
+
     <div class="card">
       <h2>Quotation</h2>
       <p class="muted small">Generated from this enquiry's own data — works offline, no integration needed.</p>

@@ -17,8 +17,16 @@ from apps.sales.forms import ReasonForm
 from apps.sales.services import AlreadyClosed
 
 from . import booking_services
-from .forms import BookingForm, DestinationForm, FixedDepartureForm, GroupTourForm, TravelPackageForm
-from .models import Destination, FixedDeparture, GroupTour, TravelPackage
+from .forms import (
+    BookingForm,
+    DestinationForm,
+    FixedDepartureForm,
+    GroupTourForm,
+    ItineraryDayForm,
+    ItineraryRevisionForm,
+    TravelPackageForm,
+)
+from .models import Destination, FixedDeparture, GroupTour, ItineraryRevision, TravelPackage
 
 
 def _lead(request, pk):
@@ -236,3 +244,135 @@ def group_tour_complete(request, pk):
         record_event(request, "travel.group_tour_completed", target=tour, branch=None)
     messages.success(request, f"Group tour {tour.reference} completed.")
     return redirect("travel:departure_list")
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def itinerary_create(request, pk):
+    lead = get_object_or_404(
+        leads_for(request.user).select_related("pipeline", "branch", "travel"),
+        pk=pk,
+    )
+    form = ItineraryRevisionForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            from . import services as travel_services
+
+            revision = travel_services.create_itinerary_revision(
+                request,
+                leads_for(request.user),
+                pk,
+                title=form.cleaned_data["title"],
+                notes=form.cleaned_data["notes"],
+            )
+        except LeadActionError as exc:
+            messages.error(request, str(exc))
+            return redirect("leads:detail", pk=pk)
+        messages.success(request, f"Itinerary v{revision.version} created.")
+        return redirect("leads:detail", pk=pk)
+    return render(request, "travel/itinerary_form.html", {"lead": lead, "form": form})
+
+
+@login_required
+@require_http_methods(["POST"])
+def itinerary_new_revision(request, pk):
+    get_object_or_404(leads_for(request.user).select_related("pipeline", "branch"), pk=pk)
+    from . import services as travel_services
+
+    try:
+        revision = travel_services.create_itinerary_revision(
+            request,
+            leads_for(request.user),
+            pk,
+            title="Itinerary v0",
+        )
+    except LeadActionError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, f"Itinerary v{revision.version} created as a draft.")
+    return redirect("leads:detail", pk=pk)
+
+
+@login_required
+@require_http_methods(["POST"])
+def itinerary_share(request, pk):
+    from . import services as travel_services
+
+    revision = (
+        ItineraryRevision.objects.select_related("lead")
+        .filter(
+            pk=pk,
+            lead__in=leads_for(request.user),
+        )
+        .first()
+    )
+    if revision is None:
+        raise Http404
+    lead_id = revision.lead_id
+    try:
+        revision = travel_services.share_itinerary(request, pk, leads_for(request.user))
+    except LeadActionError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, f"Itinerary v{revision.version} shared with the customer.")
+    return redirect("leads:detail", pk=lead_id)
+
+
+@owner_required
+@require_http_methods(["POST"])
+def itinerary_finalize(request, pk):
+    from . import services as travel_services
+
+    revision = (
+        ItineraryRevision.objects.select_related("lead")
+        .filter(
+            pk=pk,
+            lead__in=leads_for(request.user),
+        )
+        .first()
+    )
+    if revision is None:
+        raise Http404
+    lead_id = revision.lead_id
+    try:
+        revision = travel_services.finalize_itinerary(request, pk, leads_for(request.user))
+    except LeadActionError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, f"Itinerary v{revision.version} finalized.")
+    return redirect("leads:detail", pk=lead_id)
+
+
+@login_required
+@require_http_methods(["POST"])
+def itinerary_day_save(request, pk):
+    revision = (
+        ItineraryRevision.objects.select_related("lead")
+        .filter(
+            pk=pk,
+            lead__in=leads_for(request.user),
+        )
+        .first()
+    )
+    if revision is None:
+        raise Http404
+    lead_id = revision.lead_id
+    form = ItineraryDayForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Check the itinerary day details.")
+        return redirect("leads:detail", pk=lead_id)
+    from . import services as travel_services
+
+    try:
+        day = travel_services.save_itinerary_day(
+            request,
+            pk,
+            leads_for(request.user),
+            form.cleaned_data,
+        )
+        lead_id = day.revision.lead_id
+    except LeadActionError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Itinerary day saved.")
+    return redirect("leads:detail", pk=lead_id)
