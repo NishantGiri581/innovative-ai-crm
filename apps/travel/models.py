@@ -13,6 +13,55 @@ class Currency(models.TextChoices):
     THB = "THB", "THB"
 
 
+class Destination(models.Model):
+    name = models.CharField(max_length=120)
+    country = models.CharField(max_length=80)
+    state = models.CharField(max_length=80, blank=True)
+    code = models.CharField(max_length=20)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["country", "state", "name"]
+        constraints = [
+            models.UniqueConstraint(Upper("code"), name="destination_code_unique_ci"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.name}, {self.country}"
+
+
+class TravelPackage(models.Model):
+    code = models.CharField(max_length=30)
+    name = models.CharField(max_length=160)
+    destination = models.ForeignKey(Destination, on_delete=models.PROTECT, related_name="packages")
+    duration_nights = models.PositiveSmallIntegerField()
+    duration_days = models.PositiveSmallIntegerField()
+    selling_price = models.DecimalField(max_digits=12, decimal_places=2)
+    currency = models.CharField(max_length=3, choices=Currency.choices, default=Currency.INR)
+    inclusions = models.TextField(blank=True)
+    exclusions = models.TextField(blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["name", "code"]
+        constraints = [
+            models.UniqueConstraint(Upper("code"), name="travelpackage_code_unique_ci"),
+            models.CheckConstraint(condition=Q(duration_nights__gte=0), name="travelpackage_nights_gte_0"),
+            models.CheckConstraint(condition=Q(duration_days__gte=1), name="travelpackage_days_gte_1"),
+            models.CheckConstraint(
+                condition=Q(duration_nights__lte=F("duration_days")), name="travelpackage_nights_lte_days"
+            ),
+            models.CheckConstraint(condition=Q(selling_price__gt=0), name="travelpackage_price_gt_0"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.code} · {self.name}"
+
+
 class TravelEnquiry(models.Model):
     """Travel-specific details for a lead in the Tour & Travel pipeline.
 
@@ -32,6 +81,13 @@ class TravelEnquiry(models.Model):
     quoted_amount = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
     quote_currency = models.CharField(max_length=3, choices=Currency.choices, default=Currency.INR)
     quote_shared_on = models.DateField(null=True, blank=True)
+    package = models.ForeignKey(
+        "travel.TravelPackage",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="enquiries",
+    )
 
     updated_at = models.DateTimeField(auto_now=True)
 

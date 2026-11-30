@@ -1,18 +1,22 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db import IntegrityError, transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
 
 from apps.accounts.assignment import can_reassign
+from apps.accounts.permissions import manager_or_owner_required, owner_required
+from apps.audit.services import record_event
 from apps.leads.selectors import leads_for
 from apps.leads.services import LeadActionError
 from apps.sales.forms import ReasonForm
 from apps.sales.services import AlreadyClosed
 
 from . import booking_services
-from .forms import BookingForm
+from .forms import BookingForm, DestinationForm, TravelPackageForm
+from .models import Destination, TravelPackage
 
 
 def _lead(request, pk):
@@ -92,3 +96,49 @@ def cancel_booking(request, pk):
     else:
         messages.success(request, "Booking cancelled. Its history and payment entries are kept.")
     return redirect("leads:detail", pk=pk)
+
+
+@manager_or_owner_required
+def destination_list(request):
+    destinations = Destination.objects.filter(is_active=True).order_by("country", "state", "name")
+    return render(request, "travel/destination_list.html", {"destinations": destinations})
+
+
+@owner_required
+@require_http_methods(["GET", "POST"])
+def destination_create(request):
+    form = DestinationForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            with transaction.atomic():
+                destination = form.save()
+                record_event(request, "travel.destination_created", target=destination, branch=None)
+        except IntegrityError:
+            form.add_error("code", "A destination with this code already exists.")
+            return render(request, "travel/destination_form.html", {"form": form})
+        messages.success(request, f"Destination {destination.name} created.")
+        return redirect("travel:destination_list")
+    return render(request, "travel/destination_form.html", {"form": form})
+
+
+@manager_or_owner_required
+def package_list(request):
+    packages = TravelPackage.objects.filter(is_active=True).select_related("destination").order_by("name")
+    return render(request, "travel/package_list.html", {"packages": packages})
+
+
+@owner_required
+@require_http_methods(["GET", "POST"])
+def package_create(request):
+    form = TravelPackageForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            with transaction.atomic():
+                package = form.save()
+                record_event(request, "travel.package_created", target=package, branch=None)
+        except IntegrityError:
+            form.add_error("code", "A package with this code already exists.")
+            return render(request, "travel/package_form.html", {"form": form})
+        messages.success(request, f"Package {package.name} created.")
+        return redirect("travel:package_list")
+    return render(request, "travel/package_form.html", {"form": form})

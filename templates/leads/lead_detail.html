@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% load customers_tags followups_tags %}
+{% extends "base.html" %}{% load customers_tags followups_tags sales_tags %}
 {% block title %}Enquiry · {{ lead.customer.name }}{% endblock %}
 {% block content %}
 <div class="page-head">
@@ -52,9 +52,10 @@
         <dt>Dates</dt><dd>{% if travel.travel_start %}{{ travel.travel_start|date:"d M Y" }}{% if travel.travel_end %} – {{ travel.travel_end|date:"d M Y" }}{% endif %} <span class="muted">(tentative)</span>{% else %}—{% endif %}</dd>
         <dt>Travellers</dt><dd>{{ travel.travellers }}</dd>
         <dt>Budget</dt><dd>{% if travel.budget is not None %}₹{{ travel.budget }}{% else %}—{% endif %}</dd>
-        <dt>Package</dt><dd class="prewrap">{{ travel.package_requirements|default:"—" }}</dd>
+        <dt>Catalog package</dt><dd>{% if travel.package %}<strong>{{ travel.package.code }} · {{ travel.package.name }}</strong>{% if travel.package.selling_price %}<br>{{ travel.package.selling_price|money:travel.package.currency }} catalog price{% endif %}{% else %}—{% endif %}</dd>
+        <dt>Package requirements</dt><dd class="prewrap">{{ travel.package_requirements|default:"—" }}</dd>
         <dt>Itinerary notes</dt><dd class="prewrap">{{ travel.itinerary_notes|default:"—" }}</dd>
-        <dt>Quote</dt><dd>{% if travel.has_quote %}<strong>{{ travel.quote_currency }} {{ travel.quoted_amount }}</strong> · shared {{ travel.quote_shared_on|date:"d M Y" }}{% else %}<span class="muted">Not shared yet</span>{% endif %}</dd>
+        <dt>Quote</dt><dd>{% if travel.has_quote %}<strong>{{ travel.quoted_amount|money:travel.quote_currency }}</strong> · shared {{ travel.quote_shared_on|date:"d M Y" }}{% else %}<span class="muted">Not shared yet</span>{% endif %}</dd>
       </dl>
       {% else %}
       <p class="muted">No trip details yet. <a href="{% url 'leads:update' lead.pk %}">Add them</a>.</p>

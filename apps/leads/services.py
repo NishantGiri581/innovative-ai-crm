@@ -166,6 +166,7 @@ def create_lead(request, form, *, customer, pipeline, travel_form=None, followup
 LEAD_FIELDS = ["source", "requirement", "expected_value"]
 TRAVEL_FIELDS = [
     "destination",
+    "package",
     "departure_city",
     "travel_start",
     "travel_end",

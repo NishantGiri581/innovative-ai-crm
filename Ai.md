@@ -1282,3 +1282,32 @@ of the destructive migration is the exception noted above.
 - Obtain read-only code review and address findings.
 - Do not claim production readiness or proceed to Phase 14 until Phase 13's verification is
   complete and the user approves the next phase.
+
+---
+
+## Phase 14 — Travel catalog foundation (in progress)
+
+### Approved scope
+
+Started after explicit push approval for Phase 13. This slice implements destination and
+manually maintained travel-package masters only. It does not implement fixed departures,
+supplier availability, live supplier APIs or booking confirmation.
+
+### TDD status
+
+- Added focused catalog tests before models/forms/views existed.
+- Destination and package case-insensitive codes are unique in the model/DB and mapped to field
+  validation errors in the UI.
+- Catalog writes are owner-only; owner/manager may view active catalog lists.
+- Travel enquiries can select an active package, and existing inactive packages remain selectable
+  for an already-linked enquiry.
+- Package prices render with the package currency instead of assuming INR.
+- Concurrent duplicate creates are converted to form validation errors instead of HTTP 500.
+- 60 Phase 14 travel/catalog tests pass in the combined travel run.
+- Ruff lint/format, Django check and migration consistency pass.
+
+### Not complete
+
+Phase 14 is only the catalog slice. Fixed departures, group tours, itinerary-builder versioning,
+supplier costing, manual reservation confirmation, vouchers, refunds and completion workflows
+remain separate phases requiring explicit approval.

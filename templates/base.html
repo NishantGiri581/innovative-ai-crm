@@ -42,6 +42,7 @@
       <a href="{% url 'organizations:branch_list' %}" {% if 'branch' in url_name %}aria-current="page"{% endif %}>Branches</a>
       {% if user.role == 'owner' %}
       <div class="nav-section">Owner</div>
+      <a href="{% url 'travel:destination_list' %}" {% if url_name|slice:':7' == 'travel:' %}aria-current="page"{% endif %}>Travel catalog</a>
       <a href="{% url 'leads:pipelines' %}" {% if 'pipeline' in url_name and url_name != 'leads:board' %}aria-current="page"{% endif %}>Pipelines</a>
       <a href="{% url 'integrations:dashboard' %}" {% if url_name|slice:':13' == 'integrations:' %}aria-current="page"{% endif %}>Integrations</a>
       <a href="{% url 'organizations:business' %}" {% if url_name == 'organizations:business' %}aria-current="page"{% endif %}>Business settings</a>

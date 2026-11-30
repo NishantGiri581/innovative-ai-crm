@@ -1,6 +1,6 @@
 # Architecture — Innovative Ai CRM
 
-Status: Phase 6 (business dashboard, travel views, CSV import/export, offline assistant). This document grows with each phase.
+Status: Phase 14 catalog slice (destinations and manually maintained travel packages), following the completed Phase 13 payment hardening. This document grows with each phase.
 
 ## Deployment model
 
@@ -255,7 +255,13 @@ Tested by `tests/test_permission_matrix.py` (51 role×page cases), `tests/test_b
 - `TravelEnquiry` (1:1 with the lead, separate table so shared screens stay compact):
   destination, departure city, tentative start/end dates, travellers (1–999), budget (₹, ≥ 0),
   package requirements, itinerary notes, quoted amount, currency (INR default; USD, EUR, GBP,
-  AED, SGD, THB), quote date.
+  AED, SGD, THB), quote date, optional active catalog package.
+- **Destination/package catalog** (Phase 14): owners create case-insensitively unique destination
+  and package codes. Managers may view active catalog records; sales staff cannot manage it.
+  Packages store manually maintained selling price/currency, nights/days, inclusions and
+  exclusions. They are catalog references only: no live availability or supplier confirmation
+  is implied, and enquiries may select an active package or an existing inactive package that
+  was already attached.
 - Server-side validation: end ≥ start; start required if end given; new or changed start dates
   cannot be in the past (old enquiries stay editable); dates within 3 years; quote > 0 and
   ≤ ₹9,99,99,99,999; quote date not in the future nor before the enquiry. DB check constraints

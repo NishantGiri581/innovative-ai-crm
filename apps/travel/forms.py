@@ -3,13 +3,78 @@ import re
 from decimal import Decimal
 
 from django import forms
+from django.db import models
 from django.utils import timezone
 
 from apps.leads.forms import limit_number, money_field
 
-from .models import Currency, TravelEnquiry
+from .models import Currency, Destination, TravelEnquiry, TravelPackage
 
 MAX_YEARS_AHEAD = 3
+
+
+class DestinationForm(forms.ModelForm):
+    class Meta:
+        model = Destination
+        fields = ["name", "country", "state", "code", "is_active"]
+
+    def clean_name(self):
+        return " ".join(self.cleaned_data["name"].split())
+
+    def clean_code(self):
+        value = " ".join(self.cleaned_data["code"].split()).upper()
+        if not re.fullmatch(r"[A-Z0-9_-]+", value):
+            raise forms.ValidationError("Use letters, numbers, hyphen or underscore.")
+        if Destination.objects.filter(code__iexact=value).exclude(pk=getattr(self.instance, "pk", None)).exists():
+            raise forms.ValidationError("A destination with this code already exists.")
+        return value
+
+
+class TravelPackageForm(forms.ModelForm):
+    class Meta:
+        model = TravelPackage
+        fields = [
+            "code",
+            "name",
+            "destination",
+            "duration_nights",
+            "duration_days",
+            "selling_price",
+            "currency",
+            "inclusions",
+            "exclusions",
+            "is_active",
+        ]
+        widgets = {
+            "inclusions": forms.Textarea(attrs={"rows": 3}),
+            "exclusions": forms.Textarea(attrs={"rows": 3}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["destination"].queryset = Destination.objects.filter(is_active=True)
+
+    def clean_code(self):
+        value = " ".join(self.cleaned_data["code"].split()).upper()
+        if not re.fullmatch(r"[A-Z0-9_-]+", value):
+            raise forms.ValidationError("Use letters, numbers, hyphen or underscore.")
+        if TravelPackage.objects.filter(code__iexact=value).exclude(pk=getattr(self.instance, "pk", None)).exists():
+            raise forms.ValidationError("A package with this code already exists.")
+        return value
+
+    def clean_name(self):
+        return " ".join(self.cleaned_data["name"].split())
+
+    def clean(self):
+        cleaned = super().clean()
+        nights = cleaned.get("duration_nights")
+        days = cleaned.get("duration_days")
+        if nights is not None and days is not None and nights > days:
+            self.add_error("duration_nights", "Nights cannot exceed the trip duration in days.")
+        price = cleaned.get("selling_price")
+        if price is not None and price <= 0:
+            self.add_error("selling_price", "Selling price must be greater than zero.")
+        return cleaned
 
 
 class DateInput(forms.DateInput):
@@ -24,6 +89,7 @@ class TravelEnquiryForm(forms.ModelForm):
         model = TravelEnquiry
         fields = [
             "destination",
+            "package",
             "departure_city",
             "travel_start",
             "travel_end",
@@ -34,6 +100,7 @@ class TravelEnquiryForm(forms.ModelForm):
         ]
         widgets = {
             "destination": forms.TextInput(attrs={"placeholder": "e.g. Goa"}),
+            "package": forms.Select(),
             "departure_city": forms.TextInput(attrs={"placeholder": "e.g. Mumbai"}),
             "travel_start": DateInput(),
             "travel_end": DateInput(),
@@ -46,6 +113,13 @@ class TravelEnquiryForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        package_queryset = TravelPackage.objects.filter(is_active=True).select_related("destination")
+        if getattr(self.instance, "package_id", None):
+            package_queryset = TravelPackage.objects.filter(
+                models.Q(is_active=True) | models.Q(pk=self.instance.package_id)
+            ).select_related("destination")
+        self.fields["package"].queryset = package_queryset
+        self.fields["package"].required = False
         limit_number(self.fields["travellers"], min_value=1, max_value=999)
         money_field(self.fields["budget"])
         self._stored = (self.instance.travel_start, self.instance.travel_end) if self.instance.pk else (None, None)
@@ -55,6 +129,11 @@ class TravelEnquiryForm(forms.ModelForm):
 
     def clean(self):
         cleaned = super().clean()
+        destination = cleaned.get("destination")
+        package = cleaned.get("package")
+        if package is not None and package.destination and destination:
+            if package.destination.name.lower() not in destination.lower():
+                self.add_error("package", "The package destination must match the enquiry destination.")
         start, end = cleaned.get("travel_start"), cleaned.get("travel_end")
         today = timezone.localdate()
         limit = today + dt.timedelta(days=365 * MAX_YEARS_AHEAD)  # safe on 29 February
