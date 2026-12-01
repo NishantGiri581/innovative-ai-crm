@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from apps.leads.forms import limit_number, money_field
 
-from .models import Currency, TravelEnquiry
+from .models import Currency, HotelReservation, TravelEnquiry
 
 MAX_YEARS_AHEAD = 3
 
@@ -167,4 +167,77 @@ class BookingForm(forms.Form):
         for name in ("trip_start", "trip_end"):
             if cleaned.get(name) and cleaned[name] > limit:
                 self.add_error(name, f"Date must be within {MAX_YEARS_AHEAD} years.")
+        return cleaned
+
+
+class HotelReservationForm(forms.ModelForm):
+    class Meta:
+        model = HotelReservation
+        fields = [
+            "hotel_name",
+            "location",
+            "room_category",
+            "rooms",
+            "occupants",
+            "check_in",
+            "check_out",
+            "meals",
+            "reference_number",
+            "status",
+            "confirmation_basis",
+        ]
+        widgets = {"check_in": DateInput(), "check_out": DateInput()}
+        labels = {
+            "hotel_name": "Hotel / vendor",
+            "reference_number": "Hotel / supplier reference number",
+            "confirmation_basis": "Confirmation basis",
+        }
+        help_texts = {
+            "confirmation_basis": (
+                "Choose supplier confirmed only when the hotel or supplier actually confirmed it. "
+                "The CRM does not check availability."
+            )
+        }
+
+    def __init__(self, *args, booking, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.booking = booking
+        limit_number(self.fields["rooms"], min_value=1, max_value=999)
+        limit_number(self.fields["occupants"], min_value=1, max_value=999)
+
+    def clean_hotel_name(self):
+        return " ".join(self.cleaned_data["hotel_name"].split())
+
+    def clean_location(self):
+        return " ".join(self.cleaned_data["location"].split())
+
+    def clean_reference_number(self):
+        return " ".join(self.cleaned_data.get("reference_number", "").split())
+
+    def clean(self):
+        cleaned = super().clean()
+        check_in, check_out = cleaned.get("check_in"), cleaned.get("check_out")
+        occupants, rooms = cleaned.get("occupants"), cleaned.get("rooms")
+        status = cleaned.get("status")
+        basis = cleaned.get("confirmation_basis")
+
+        if check_in and check_out and check_out <= check_in:
+            self.add_error("check_out", "Check-out must be after check-in.")
+        if check_in and check_in < self.booking.trip_start:
+            self.add_error("check_in", "Check-in cannot be before the booked trip starts.")
+        if check_out and check_out > self.booking.trip_end:
+            self.add_error("check_out", "Check-out cannot be after the booked trip ends.")
+        if occupants and occupants > self.booking.travellers:
+            self.add_error("occupants", "Occupants cannot exceed the booking's traveller count.")
+        if occupants and rooms and rooms > occupants:
+            self.add_error("rooms", "Rooms cannot exceed the number of occupants.")
+        if basis == HotelReservation.ConfirmationBasis.SUPPLIER_CONFIRMED:
+            if status not in (
+                HotelReservation.Status.CONFIRMED,
+                HotelReservation.Status.CANCELLED,
+                HotelReservation.Status.COMPLETED,
+            ):
+                self.add_error("confirmation_basis", "Supplier confirmation can only be recorded for a confirmed stay.")
+            if not cleaned.get("reference_number"):
+                self.add_error("reference_number", "Enter the supplier's confirmation reference.")
         return cleaned

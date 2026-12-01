@@ -130,5 +130,31 @@
     {% endif %}
   </div>
   {% endif %}
+
+  {% if booking %}
+  <div class="stack-top" id="hotel-itinerary">
+    <div class="card-head">
+      <h3>Hotel itinerary</h3>
+      {% if booking.status == 'confirmed' %}<a class="btn btn-secondary" href="{% url 'travel:hotel_add' lead.pk %}">Add hotel reservation</a>{% endif %}
+    </div>
+    <p class="muted small">These are manually recorded stays. The CRM does not check hotel availability or contact suppliers.</p>
+    <table class="data">
+      <thead><tr><th scope="col">Stay</th><th scope="col">Room / occupants</th><th scope="col">Status</th><th scope="col">Confirmation</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+      <tbody>
+      {% for hotel in hotel_reservations %}
+        <tr>
+          <td><strong>{{ hotel.hotel_name }}</strong><br>{{ hotel.location }}<br><span class="muted">{{ hotel.check_in|date:"d M Y" }} – {{ hotel.check_out|date:"d M Y" }}{% if hotel.meals %} · {{ hotel.meals }}{% endif %}</span></td>
+          <td>{{ hotel.room_category }}<br><span class="muted">{{ hotel.rooms }} room{{ hotel.rooms|pluralize }} · {{ hotel.occupants }} occupant{{ hotel.occupants|pluralize }}</span></td>
+          <td><span class="badge badge-booking-{{ hotel.status }}">{{ hotel.get_status_display }}</span></td>
+          <td>{{ hotel.get_confirmation_basis_display }}{% if hotel.reference_number %}<br><span class="muted">Ref: {{ hotel.reference_number }}</span>{% endif %}</td>
+          <td>{% if hotel.status != 'cancelled' and hotel.status != 'completed' %}<a href="{% url 'travel:hotel_edit' hotel.pk %}">Edit</a>{% else %}<span class="muted">History</span>{% endif %}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="5" class="empty">No hotel reservations recorded.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
 </div>
 {% endif %}

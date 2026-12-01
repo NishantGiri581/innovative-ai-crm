@@ -202,6 +202,7 @@ def _get_lead(request, pk):
 def lead_detail(request, pk):
     lead = _get_lead(request, pk)
     travel = getattr(lead, "travel", None) if lead.pipeline.is_travel else None
+    booking = getattr(getattr(lead, "deal", None), "booking", None) if lead.pipeline.is_travel else None
     activities = lead.activities.select_related("actor")[:50]
     pending_followup = pending_for_lead(lead)
     context = {
@@ -228,7 +229,8 @@ def lead_detail(request, pk):
         "contact_form": ContactForm(allow_next=lead.is_open, pending=pending_followup, lead=lead),
         "lost_form": CloseLostForm(lead=lead) if lead.is_open else None,
         "can_manage": can_reassign(request.user),
-        "booking": getattr(getattr(lead, "deal", None), "booking", None) if lead.pipeline.is_travel else None,
+        "booking": booking,
+        "hotel_reservations": booking.hotel_reservations.all() if booking else (),
         **deal_context(request, lead),
     }
     return render(request, "leads/lead_detail.html", context)

@@ -11,8 +11,9 @@ from apps.leads.services import LeadActionError
 from apps.sales.forms import ReasonForm
 from apps.sales.services import AlreadyClosed
 
-from . import booking_services
-from .forms import BookingForm
+from . import booking_services, hotel_services
+from .forms import BookingForm, HotelReservationForm
+from .models import HotelReservation, TravelBooking
 
 
 def _lead(request, pk):
@@ -92,3 +93,57 @@ def cancel_booking(request, pk):
     else:
         messages.success(request, "Booking cancelled. Its history and payment entries are kept.")
     return redirect("leads:detail", pk=pk)
+
+
+def _reservation(request, pk):
+    return get_object_or_404(
+        HotelReservation.objects.select_related("booking__deal__lead", "booking__deal__branch").filter(
+            booking__deal__lead__in=leads_for(request.user)
+        ),
+        pk=pk,
+    )
+
+
+@never_cache
+@login_required
+@require_http_methods(["GET", "POST"])
+def hotel_add(request, pk):
+    lead = _lead(request, pk)
+    booking = get_object_or_404(
+        TravelBooking.objects.select_related("deal"), deal__lead=lead, status=TravelBooking.Status.CONFIRMED
+    )
+    form = HotelReservationForm(request.POST or None, booking=booking)
+    if request.method == "POST" and form.is_valid():
+        try:
+            hotel_services.create_reservation(request, booking, form)
+        except LeadActionError as exc:
+            messages.error(request, str(exc))
+        else:
+            messages.success(request, "Hotel reservation recorded. No availability check was performed.")
+        return redirect("leads:detail", pk=lead.pk)
+    return render(request, "travel/hotel_reservation_form.html", {"lead": lead, "booking": booking, "form": form})
+
+
+@never_cache
+@login_required
+@require_http_methods(["GET", "POST"])
+def hotel_edit(request, pk):
+    reservation = _reservation(request, pk)
+    lead = reservation.booking.deal.lead
+    if reservation.status in (HotelReservation.Status.CANCELLED, HotelReservation.Status.COMPLETED):
+        messages.info(request, "Cancelled and completed hotel reservations are kept as read-only history.")
+        return redirect("leads:detail", pk=lead.pk)
+    form = HotelReservationForm(request.POST or None, instance=reservation, booking=reservation.booking)
+    if request.method == "POST" and form.is_valid():
+        try:
+            hotel_services.update_reservation(request, reservation, form)
+        except LeadActionError as exc:
+            messages.error(request, str(exc))
+        else:
+            messages.success(request, "Hotel reservation updated.")
+        return redirect("leads:detail", pk=lead.pk)
+    return render(
+        request,
+        "travel/hotel_reservation_form.html",
+        {"lead": lead, "booking": reservation.booking, "reservation": reservation, "form": form},
+    )

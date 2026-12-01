@@ -96,3 +96,58 @@ class TravelBooking(models.Model):
 
     def __str__(self) -> str:
         return f"{self.reference} · {self.destination}"
+
+
+class HotelReservation(models.Model):
+    """A manual hotel stay record, not an automated availability check."""
+
+    class Status(models.TextChoices):
+        REQUESTED = "requested", "Requested"
+        PENDING = "pending", "Pending"
+        CONFIRMED = "confirmed", "Confirmed"
+        CANCELLED = "cancelled", "Cancelled"
+        COMPLETED = "completed", "Completed"
+
+    class ConfirmationBasis(models.TextChoices):
+        AGENCY_RECORDED = "agency_recorded", "Agency recorded — not supplier verified"
+        SUPPLIER_CONFIRMED = "supplier_confirmed", "Supplier confirmed — recorded manually"
+
+    booking = models.ForeignKey(TravelBooking, on_delete=models.PROTECT, related_name="hotel_reservations")
+    hotel_name = models.CharField(max_length=160)
+    location = models.CharField(max_length=160)
+    room_category = models.CharField(max_length=120)
+    rooms = models.PositiveSmallIntegerField(default=1)
+    occupants = models.PositiveSmallIntegerField()
+    check_in = models.DateField()
+    check_out = models.DateField()
+    meals = models.CharField(max_length=160, blank=True)
+    reference_number = models.CharField(max_length=80, blank=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.REQUESTED)
+    confirmation_basis = models.CharField(
+        max_length=20,
+        choices=ConfirmationBasis.choices,
+        default=ConfirmationBasis.AGENCY_RECORDED,
+    )
+    created_by = models.ForeignKey(
+        "accounts.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="hotel_reservations_created"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["check_in", "id"]
+        indexes = [models.Index(fields=["booking", "check_in"], name="hotel_booking_checkin_idx")]
+        constraints = [
+            models.CheckConstraint(condition=Q(check_out__gt=F("check_in")), name="hotel_checkout_after_checkin"),
+            models.CheckConstraint(condition=Q(occupants__gte=1, occupants__lte=999), name="hotel_occupants_range"),
+            models.CheckConstraint(condition=Q(rooms__gte=1, rooms__lte=999), name="hotel_rooms_range"),
+            models.CheckConstraint(condition=Q(rooms__lte=F("occupants")), name="hotel_rooms_lte_occupants"),
+            models.CheckConstraint(
+                condition=~Q(confirmation_basis="supplier_confirmed")
+                | (Q(status__in=["confirmed", "cancelled", "completed"]) & ~Q(reference_number="")),
+                name="hotel_supplier_confirmation_evidence",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.hotel_name} · {self.check_in:%d %b %Y}"

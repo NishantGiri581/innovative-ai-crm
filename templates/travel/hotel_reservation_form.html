@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}{% if reservation %}Edit{% else %}Add{% endif %} hotel reservation{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{% if reservation %}Edit{% else %}Add{% endif %} hotel reservation</h1>
+    <p>{{ booking.reference }} · {{ booking.destination }} · {{ booking.trip_start|date:"d M Y" }} – {{ booking.trip_end|date:"d M Y" }}</p>
+  </div>
+  <a class="btn btn-secondary" href="{% url 'leads:detail' lead.pk %}#hotel-itinerary">Back to booking</a>
+</div>
+<div class="card narrow">
+  <p class="notice"><strong>Manual record only.</strong> This form does not check availability or contact the hotel. Select “Supplier confirmed” only when you have actually received that confirmation.</p>
+  <form method="post" novalidate>
+    {% csrf_token %}
+    {% include "partials/form_fields.html" with form=form %}
+    <button type="submit" class="btn btn-primary">Save hotel reservation</button>
+  </form>
+</div>
+{% endblock %}

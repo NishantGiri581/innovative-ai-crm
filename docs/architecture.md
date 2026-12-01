@@ -272,6 +272,19 @@ Tested by `tests/test_permission_matrix.py` (51 role×page cases), `tests/test_b
 - **Cancel booking** (owner/manager, reason required): booking and deal become `cancelled`; the
   enquiry stays won in history; every payment entry is kept; no new payments can be added.
   Audit `travel.booking_cancelled` + `deal.cancelled`. Refunds are not recorded in v1.
+- **Manual hotel reservations** (`HotelReservation`, many per booking) form the hotel portion of the
+  booking itinerary. Each stores hotel/vendor, location, room category, room and occupant counts,
+  check-in/out, meals, reference number and one of requested/pending/confirmed/cancelled/completed.
+  Stays must fit inside the booking dates; check-out is after check-in; rooms are 1–999 and cannot
+  exceed occupants; occupants are 1–999 and cannot exceed the booking's traveller count. Owner,
+  in-branch manager and the booking's assigned sales staff can create/update them through the same
+  lead scope used by the booking. Cancelled/completed rows are read-only and are never deleted.
+- Hotel confirmation provenance is explicit: **Agency recorded — not supplier verified** or
+  **Supplier confirmed — recorded manually**. The latter requires a real supplier reference and a
+  confirmed/cancelled/completed status, enforced by both form and database constraint. The UI
+  states that the CRM performs no availability check and contacts no supplier. Create/update events
+  are atomic with audit actions `travel.hotel_reservation_created` and
+  `travel.hotel_reservation_updated` (including status history).
 - CSV import, travel dashboard views and assistant questions follow in phase 6.
 
 ## Authentication and account recovery
@@ -308,6 +321,7 @@ Phase 3: `lead.created`, `lead.updated`, `lead.reassigned`, `travel.quote_record
 `pipeline.updated`, `pipeline.default_changed`, `pipeline.stage_added`, `pipeline.stage_updated`.
 Phase 5: `deal.won`, `lead.lost`, `lead.reopened`, `payment.recorded`, `payment.voided`, `deal.cancelled`,
 `travel.booking_confirmed`, `travel.trip_completed`, `travel.booking_cancelled`.
+Phase 19: `travel.hotel_reservation_created`, `travel.hotel_reservation_updated`.
 Stage moves, notes, contacts and follow-up changes go to the enquiry timeline (`Activity`), not the audit log.
 
 ### Accepted low-sensitivity disclosures (reviewed at the phase 3 boundary)
@@ -395,7 +409,7 @@ not a new dependency) against the one fixed host `graph.facebook.com`.
 
 **Not yet implemented** (each needs a provider decision and/or paid account from the owner before
 work can start on it — see `docs/release.md`): Facebook/Instagram Lead Ads, email delivery, Google
-Calendar sync, Razorpay, Tally, Zoho Books, cloud telephony, travel supplier APIs, the AI
+Calendar sync, Razorpay, Tally, Zoho Books, cloud telephony, live travel supplier APIs, the AI
 quotation-drafting assistant.
 
 ## Production security settings (`config/settings/prod.py`)

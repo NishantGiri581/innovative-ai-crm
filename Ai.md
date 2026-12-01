@@ -1141,3 +1141,61 @@ locally; not pushed at the time of this entry.
 
 Razorpay, Zoho Books, Tally (offline XML export/import), cloud telephony, travel supplier APIs,
 the AI-drafting assistant.
+
+---
+
+## Phase 19 — Manual hotel reservation records
+
+**Date:** 2026-12-01
+**Status:** Implemented and verified locally. Not committed, not pushed. No hotel API or paid
+service added or contacted.
+
+### Completed
+
+- Added `HotelReservation`, linked to the protected `TravelBooking` (and therefore its travel
+  enquiry/itinerary), with hotel/vendor, location, room category, rooms, occupants, check-in/out,
+  meals, reference number, creator and timestamps.
+- Statuses: requested, pending, confirmed, cancelled and completed. New records default to
+  requested; cancelled and completed records are terminal, read-only history. Other status moves
+  cannot regress.
+- Confirmation basis is always visible: **Agency recorded — not supplier verified** or **Supplier
+  confirmed — recorded manually**. Supplier confirmation is never inferred: staff must choose it,
+  use an eligible status and supply the hotel's/supplier's real reference. Form and database checks
+  back this rule. Every form and itinerary view also states that the CRM does not check availability
+  or contact a supplier.
+- Validation: check-out after check-in; stay contained within booking dates; rooms/occupants 1–999;
+  rooms no greater than occupants; occupants no greater than the booking's travellers. Intrinsic
+  rules are database constraints; booking-relative rules are server-side because SQL check
+  constraints cannot reference another table.
+- Permissions reuse the lead scope: owner all, manager in assigned branches, sales only when the
+  booking is assigned to them. Out-of-scope add/edit URLs return 404.
+- Create/update actions and their audit rows commit atomically as
+  `travel.hotel_reservation_created` / `travel.hotel_reservation_updated`; status changes retain
+  old/new values. There is no delete endpoint.
+- Booking detail now has a Hotel itinerary table and add/edit flow. Multiple stays can be recorded
+  for one itinerary, including cancelled history.
+- Migration: `travel/0004_hotelreservation.py`. Documentation updated in
+  `docs/architecture.md`.
+
+### Test results
+
+- TDD: wrote the Phase 19 tests first and captured the expected missing-model failure. The first
+  implemented PostgreSQL run found a raw-date audit serialization bug; fixed by reusing the audit
+  service's existing JSON-safe change serializer.
+- Focused Phase 19 tests: **18 passed**. All travel tests: **70 passed** (the full-suite run
+  includes both totals).
+- `ruff check .`, `ruff format --check .`, `manage.py check` and
+  `makemigrations --check --dry-run`: clean.
+- Full suite: **579 passed, 2 failed**. Both failures are pre-existing Windows portability issues,
+  outside Phase 19 and unchanged here: `test_application_code_makes_no_network_calls` compares its
+  forward-slash allowlist to Windows backslash paths; `test_seed_demo_loads_consistent_data`
+  requires POSIX mode `0600` on Windows and expects `demo.manager`, although the current seeder
+  writes branch-specific manager usernames. All Phase 19 tests passed. Tests used a separate
+  temporary PostgreSQL 17 cluster because this checkout has no local `.env`; no existing database
+  or credentials were changed.
+
+### Explicitly not done
+
+- No live hotel/supplier API, availability lookup, supplier communication or paid service.
+- No record is automatically marked confirmed and no supplier confirmation is fabricated.
+- No commit or push.
