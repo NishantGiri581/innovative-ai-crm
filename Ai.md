@@ -1545,3 +1545,27 @@ service added or contacted.
   `travel/0012_vendor_master_and_vouchers` was applied, reversed and reapplied on disposable
   PostgreSQL. The deployment check reported the existing HSTS policy warning. The full Windows
   run passed 752 tests and hit the same two failures recorded in Phase 21.
+
+---
+
+## Phase 23 — Travel cancellation, refund recording and trip completion
+
+**Date:** 2026-12-03
+
+- The enquiry, deal, booking and outstanding reservations share one cancellation transaction.
+  Cancelled vouchers remain immutable and download as historical copies. An open enquiry closes
+  as lost, while booked enquiries retain their historical won status.
+- The cancellation captures the reason, supplier penalty and assessed refund eligibility.
+  Owners review refund requests. After approval, an owner or manager can record a payout
+  completed outside the CRM. Refund references and state checks prevent duplicate payouts.
+- Original payments remain in place. Reports separate gross receipts, paid refunds, net receipts
+  and approved refunds due. Cancelled balances are zero; completed trips can still have
+  collectible balances. Completion requires the confirmed trip and reservations to have ended.
+- Phase 23 tests cover permissions, replay and concurrency, rollback, payment void guards,
+  voucher archive status and completion dates. Migration `travel/0013_cancellation_and_refunds`
+  applied on a fresh database and backfilled a synthetic legacy cancellation while preserving
+  the original payment and unknown fields.
+- The final travel, sales and reports suite passed 236 tests. The full Windows run passed
+  762 tests and hit the same two existing failures recorded in Phase 22. Ruff, the Django
+  system check, dependency audit and migration consistency checks passed. The deployment
+  check reported the existing HSTS policy warning.

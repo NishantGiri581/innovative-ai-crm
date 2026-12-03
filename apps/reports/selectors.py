@@ -23,6 +23,7 @@ from apps.leads.models import Lead
 from apps.leads.selectors import leads_for
 from apps.sales.models import Deal, Payment
 from apps.sales.selectors import deals_for, with_balance
+from apps.travel.models import TravelCancellation, TravelRefund
 
 from .forms import day_bounds
 
@@ -57,6 +58,11 @@ def summary(user, start: dt.date, end: dt.date, *, branch=None, staff=None) -> d
     received = Payment.objects.filter(
         deal__in=deals.values("pk"), is_void=False, received_on__gte=start, received_on__lte=end
     ).aggregate(v=Coalesce(Sum("amount"), ZERO))["v"]
+    refunds = TravelRefund.objects.filter(cancellation__lead__deal__in=deals.values("pk"))
+    refund_totals = refunds.aggregate(
+        refunded=Coalesce(Sum("amount", filter=Q(status=TravelRefund.Status.PAID, paid_on__range=(start, end))), ZERO),
+        refunds_due=Coalesce(Sum("amount", filter=Q(status=TravelRefund.Status.APPROVED)), ZERO),
+    )
     pending = with_balance(deals.filter(status=Deal.Status.ACTIVE)).aggregate(v=Coalesce(Sum(F("pending")), ZERO))["v"]
     followups = bucket_counts(_filtered(followups_for(user), branch=branch, staff=staff))
     return {
@@ -65,6 +71,13 @@ def summary(user, start: dt.date, end: dt.date, *, branch=None, staff=None) -> d
         "sales_count": in_range.count(),
         "sales_value": sales_value,
         "received": received,
+        **refund_totals,
+        "net_received": received - refund_totals["refunded"],
+        "travel_cancellations": TravelCancellation.objects.filter(
+            lead__in=leads.values("pk"),
+            cancelled_at__gte=lo,
+            cancelled_at__lt=hi,
+        ).count(),
         "pending": pending,
         "followups": followups,
     }
@@ -158,14 +171,22 @@ def travel_views(user, *, branch=None, staff=None, limit=10) -> dict:
         .select_related("customer", "travel", "stage", "assigned_to")
         .order_by("travel__quote_shared_on")
     )
-    confirmed = TravelBooking.objects.filter(scope("deal__lead__"), status=TravelBooking.Status.CONFIRMED)
+    confirmed = TravelBooking.objects.filter(
+        scope("deal__lead__"),
+        status=TravelBooking.Status.CONFIRMED,
+        deal__status=Deal.Status.ACTIVE,
+    )
     upcoming = (
         confirmed.filter(trip_start__gte=today, trip_start__lte=today + dt.timedelta(days=30))
         .select_related("deal__customer", "deal__lead")
         .order_by("trip_start")
     )
     active_deals = with_balance(
-        Deal.objects.filter(scope("lead__"), status=Deal.Status.ACTIVE, booking__status=TravelBooking.Status.CONFIRMED)
+        Deal.objects.filter(
+            scope("lead__"),
+            status=Deal.Status.ACTIVE,
+            booking__status__in=(TravelBooking.Status.CONFIRMED, TravelBooking.Status.COMPLETED),
+        )
     ).filter(pending__gt=0)
     pending_list = active_deals.select_related("customer", "booking").order_by("booking__trip_start")
     followups = bucket_counts(

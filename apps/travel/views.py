@@ -11,12 +11,10 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods, require_POST
 
-from apps.accounts.assignment import can_reassign
 from apps.accounts.permissions import manager_or_owner_required, owner_required
 from apps.audit.services import record_event
 from apps.leads.selectors import leads_for
 from apps.leads.services import LeadActionError
-from apps.sales.forms import ReasonForm
 from apps.sales.services import AlreadyClosed
 
 from . import booking_services, hotel_services
@@ -106,25 +104,6 @@ def complete_trip(request, pk):
         messages.error(request, str(exc))
     else:
         messages.success(request, "Trip marked as completed.")
-    return redirect("leads:detail", pk=pk)
-
-
-@login_required
-@require_POST
-def cancel_booking(request, pk):
-    if not can_reassign(request.user):
-        raise Http404
-    _lead(request, pk)
-    form = ReasonForm(request.POST)
-    if not form.is_valid():
-        messages.error(request, "Give a reason for cancelling the booking.")
-        return redirect("leads:detail", pk=pk)
-    try:
-        booking_services.cancel_booking(request, leads_for(request.user), pk, reason=form.cleaned_data["reason"])
-    except LeadActionError as exc:
-        messages.error(request, str(exc))
-    else:
-        messages.success(request, "Booking cancelled. Its history and payment entries are kept.")
     return redirect("leads:detail", pk=pk)
 
 
@@ -800,6 +779,9 @@ def hotel_add(request, pk):
 def hotel_edit(request, pk):
     reservation = _reservation(request, pk)
     lead = reservation.booking.deal.lead
+    if reservation.booking.status != TravelBooking.Status.CONFIRMED:
+        messages.info(request, "Hotel reservations are read-only after cancellation or trip completion.")
+        return redirect("leads:detail", pk=lead.pk)
     if reservation.status in (HotelReservation.Status.CANCELLED, HotelReservation.Status.COMPLETED):
         messages.info(request, "Cancelled and completed hotel reservations are kept as read-only history.")
         return redirect("leads:detail", pk=lead.pk)

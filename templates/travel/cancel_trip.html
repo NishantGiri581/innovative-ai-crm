@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% load sales_tags %}
+{% block title %}Cancel travel{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Cancel travel</h1><p><a href="{% url 'leads:detail' lead.pk %}">Enquiry #{{ lead.pk }}</a> · {{ lead.customer.name }}</p></div>
+</div>
+<section class="card form">
+  <p>Cancellation closes the trip in the CRM and marks outstanding manual reservations cancelled. Issued vouchers remain available as historical copies. Contact suppliers separately.</p>
+  <p>Payments received {{ received|money }}. A positive eligible refund creates a request for owner approval.</p>
+  <form method="post">
+    {% csrf_token %}
+    {% include "partials/form_fields.html" %}
+    <button type="submit" class="btn btn-danger">Record travel cancellation</button>
+  </form>
+</section>
+{% endblock %}

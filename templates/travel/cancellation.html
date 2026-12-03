@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% load sales_tags %}
+{% block title %}Cancellation and refund{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Cancellation and refund</h1><p><a href="{% url 'leads:detail' lead.pk %}">Enquiry #{{ lead.pk }}</a> · {{ lead.customer.name }}</p></div>
+</div>
+<section class="card">
+  <h2>Cancellation</h2>
+  <dl class="details">
+    <dt>Recorded</dt><dd>{{ case.cancelled_at }}{% if case.cancelled_by %} by {{ case.cancelled_by }}{% endif %}</dd>
+    <dt>Reason</dt><dd>{{ case.reason }}</dd>
+    <dt>Supplier penalty</dt><dd>{% if case.supplier_penalty is None %}Awaiting supplier details{% else %}{{ case.supplier_penalty|money }}{% endif %}</dd>
+    <dt>Refund eligibility</dt><dd>{% if case.eligible_amount is None %}Awaiting assessment{% elif case.eligible_amount %}{{ case.eligible_amount|money }}{% else %}Ineligible{% endif %}</dd>
+  </dl>
+  {% if assessment.fields %}
+  <form method="post" action="{% url 'travel:refund_action' lead.pk %}" class="stack-top">
+    {% csrf_token %}
+    {% include "partials/form_fields.html" with form=assessment %}
+    <button class="btn btn-secondary" type="submit" name="action" value="assess">Record assessment</button>
+  </form>
+  {% endif %}
+</section>
+{% if refund %}
+<section class="card">
+  <h2>Refund</h2>
+  <dl class="details">
+    <dt>Amount</dt><dd>{{ refund.amount|money }}</dd>
+    <dt>Status</dt><dd>{{ refund.get_status_display }}</dd>
+    {% if refund.reviewed_at %}<dt>Reviewed</dt><dd>{{ refund.reviewed_at }} by {{ refund.reviewed_by }}{% if refund.review_note %} · {{ refund.review_note }}{% endif %}</dd>{% endif %}
+    {% if refund.paid_on %}<dt>Payout</dt><dd>{{ refund.paid_on }} · {{ refund.reference }} · recorded by {{ refund.recorded_by }}</dd>{% endif %}
+  </dl>
+  {% if refund.status == 'pending' and can_review %}
+  <form method="post" action="{% url 'travel:refund_action' lead.pk %}" class="stack-top">
+    {% csrf_token %}
+    <label for="review-note">Review note (required for rejection)</label>
+    <input id="review-note" name="note" maxlength="200">
+    <div class="actions">
+      <button class="btn btn-primary" type="submit" name="action" value="approve">Approve refund</button>
+      <button class="btn btn-secondary" type="submit" name="action" value="reject">Reject refund</button>
+    </div>
+  </form>
+  {% elif refund.status == 'approved' %}
+  <p class="stack-top">Once the approved payout has been completed outside the CRM, record its date and reference here.</p>
+  <form method="post" action="{% url 'travel:refund_action' lead.pk %}">
+    {% csrf_token %}
+    {% include "partials/form_fields.html" with form=payout_form %}
+    <button class="btn btn-primary" type="submit" name="action" value="record_paid">Record completed payout</button>
+  </form>
+  {% if can_review %}
+  <form method="post" action="{% url 'travel:refund_action' lead.pk %}" class="stack-top">
+    {% csrf_token %}
+    <label for="withdraw-reason">Reason for withdrawing approval</label>
+    <input id="withdraw-reason" name="note" maxlength="200" required>
+    <button class="btn btn-secondary" type="submit" name="action" value="reject">Withdraw approval</button>
+  </form>
+  {% endif %}
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

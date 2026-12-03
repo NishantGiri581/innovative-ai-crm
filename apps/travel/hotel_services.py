@@ -62,6 +62,9 @@ def create_reservation(request, booking, form) -> HotelReservation:
 
 @transaction.atomic
 def update_reservation(request, reservation, form) -> HotelReservation:
+    booking = TravelBooking.objects.select_for_update().get(pk=reservation.booking_id)
+    if booking.status != TravelBooking.Status.CONFIRMED:
+        raise LeadActionError("Hotel reservations are read-only after cancellation or trip completion.")
     current = (
         HotelReservation.objects.select_for_update(of=("self",)).select_related("booking__deal").get(pk=reservation.pk)
     )

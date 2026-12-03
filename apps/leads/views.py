@@ -197,6 +197,7 @@ def _get_lead(request, pk):
             "deal__booking",
             "deal__closed_by",
             "deal__cancelled_by",
+            "travel_cancellation",
         ),
         pk=pk,
     )
@@ -252,6 +253,12 @@ def lead_detail(request, pk):
         ),
         "today": timezone.localdate(),
         "booking": booking,
+        "travel_cancellation": getattr(lead, "travel_cancellation", None),
+        "travel_read_only": (
+            lead.status == Lead.Status.LOST
+            or (deal is not None and not deal.is_active)
+            or (booking is not None and booking.status != "confirmed")
+        ),
         "hotel_reservations": booking.hotel_reservations.all() if booking else (),
         "manual_travel_services": lead.manual_travel_services.select_related(
             "itinerary_day__revision", "package__destination"

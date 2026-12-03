@@ -1,7 +1,7 @@
 from django import forms
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Case, Q, Value, When
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -214,7 +214,13 @@ def reservation(request, kind, pk):
     versions = record.voucher_versions.defer("pdf", "snapshot")
     latest = versions.first()
     version = latest.version if latest else 0
-    eligible = record.status == "confirmed" and (booking is None or booking.status == TravelBooking.Status.CONFIRMED)
+    deal = getattr(lead, "deal", None)
+    eligible = (
+        record.status == "confirmed"
+        and lead.status != lead.Status.LOST
+        and (deal is None or deal.is_active)
+        and (booking is None or booking.status == TravelBooking.Status.CONFIRMED)
+    )
     reference = (record.reference_number if hotel else record.reference).strip()
     external = record.confirmation_basis == ("supplier_confirmed" if hotel else "vendor")
     eligible = eligible and (bool(reference) or not external)
@@ -287,13 +293,37 @@ def reservation(request, kind, pk):
 @require_GET
 def download(request, pk):
     visible = _visible_leads(request.user)
+    cancelled = (
+        Q(hotel__status="cancelled")
+        | Q(service__status="cancelled")
+        | Q(hotel__booking__status="cancelled")
+        | Q(service__lead__deal__booking__status="cancelled")
+        | Q(hotel__booking__deal__status="cancelled")
+        | Q(service__lead__deal__status="cancelled")
+        | Q(service__lead__travel_cancellation__isnull=False)
+    )
+    historical = (
+        Q(hotel__status="completed")
+        | Q(service__status="completed")
+        | Q(hotel__booking__status="completed")
+        | Q(service__lead__deal__booking__status="completed")
+        | Q(service__lead__status="lost")
+    )
     voucher = get_object_or_404(
-        VoucherVersion.objects.filter(Q(hotel__booking__deal__lead__in=visible) | Q(service__lead__in=visible)).only(
-            "number", "version", "pdf"
+        VoucherVersion.objects.filter(Q(hotel__booking__deal__lead__in=visible) | Q(service__lead__in=visible))
+        .only("number", "version", "pdf")
+        .annotate(
+            lifecycle=Case(
+                When(cancelled, then=Value("cancelled")),
+                When(historical, then=Value("historical")),
+                default=Value("issued"),
+            )
         ),
         pk=pk,
     )
     response = HttpResponse(bytes(voucher.pdf), content_type="application/pdf")
-    response["Content-Disposition"] = f'attachment; filename="{voucher.number}-v{voucher.version}.pdf"'
+    suffix = f"-{voucher.lifecycle}" if voucher.lifecycle != "issued" else ""
+    response["Content-Disposition"] = f'attachment; filename="{voucher.number}-v{voucher.version}{suffix}.pdf"'
+    response["X-Voucher-Status"] = voucher.lifecycle
     response["X-Content-Type-Options"] = "nosniff"
     return response

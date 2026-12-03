@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import manual_services, tracking, views, vouchers
+from . import cancellation, manual_services, tracking, views, vouchers
 
 app_name = "travel"
 
@@ -49,7 +49,9 @@ urlpatterns = [
     path("quotations/<int:pk>/expire/", views.quotation_expire, name="quotation_expire"),
     path("enquiry/<int:pk>/confirm-booking/", views.confirm_booking, name="confirm_booking"),
     path("enquiry/<int:pk>/complete-trip/", views.complete_trip, name="complete_trip"),
-    path("enquiry/<int:pk>/cancel-booking/", views.cancel_booking, name="cancel_booking"),
+    path("enquiry/<int:pk>/cancel-booking/", cancellation.cancel_booking, name="cancel_booking"),
+    path("enquiry/<int:pk>/cancellation/", cancellation.detail, name="cancellation_detail"),
+    path("enquiry/<int:pk>/refund/", cancellation.refund_action, name="refund_action"),
     path("enquiry/<int:pk>/hotels/add/", views.hotel_add, name="hotel_add"),
     path("hotels/<int:pk>/edit/", views.hotel_edit, name="hotel_edit"),
     path("enquiry/<int:pk>/services/<str:kind>/add/", manual_services.add_service, name="service_add"),

@@ -24,6 +24,10 @@
   <div class="card stat"><div class="value">{{ summary.open }}</div><div class="label">Open enquiries now</div></div>
   <div class="card stat"><div class="value">{{ summary.sales_value|money }}</div><div class="label">Sales value ({{ summary.sales_count }} sale{{ summary.sales_count|pluralize }})</div></div>
   <div class="card stat"><div class="value money-in">{{ summary.received|money }}</div><div class="label">Payments received (incl. later-cancelled sales)</div></div>
+  <div class="card stat"><div class="value">{{ summary.refunded|money }}</div><div class="label">Refund payouts in range</div></div>
+  <div class="card stat"><div class="value">{{ summary.net_received|money }}</div><div class="label">Net cash received in range</div></div>
+  <div class="card stat"><div class="value">{{ summary.refunds_due|money }}</div><div class="label">Approved refunds awaiting payout</div></div>
+  <div class="card stat"><div class="value">{{ summary.travel_cancellations }}</div><div class="label">Travel cancellations in range</div></div>
   <div class="card stat"><div class="value {% if summary.pending > 0 %}money-due{% endif %}">{{ summary.pending|money }}</div><div class="label">Pending on active sales (all time)</div></div>
   <a class="card stat stat-link {% if summary.followups.overdue %}stat-alert{% endif %}" href="{% url 'followups:list' %}?tab=overdue"><div class="value">{{ summary.followups.overdue }} / {{ summary.followups.today }}</div><div class="label">Follow-ups overdue / today</div></a>
 </div>

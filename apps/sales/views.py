@@ -202,6 +202,7 @@ def correct_amount(request, deal_pk):
 def deal_context(request, lead):
     """Context for the deal / payments card on the enquiry page."""
     from apps.integrations.services import razorpay_reserved_amount
+    from apps.travel.models import TravelRefund
 
     from .selectors import balance_of
 
@@ -209,12 +210,22 @@ def deal_context(request, lead):
     if deal is None:
         return {}
     received, pending = balance_of(deal)
+    refunded = Decimal("0.00")
+    if not deal.is_active and lead.pipeline.is_travel:
+        refunded = (
+            TravelRefund.objects.filter(cancellation__lead=lead, status=TravelRefund.Status.PAID)
+            .values_list("amount", flat=True)
+            .first()
+            or refunded
+        )
     reserved = razorpay_reserved_amount(deal)
     available = max(pending - reserved, Decimal("0.00"))
     return {
         "deal": deal,
         "received": received,
         "pending": pending,
+        "refunded": refunded,
+        "net_received": received - refunded,
         "reserved_payment_links": reserved,
         "available_after_link_reservations": available,
         "payments": deal.payments.select_related("recorded_by", "voided_by").order_by("received_on", "id"),

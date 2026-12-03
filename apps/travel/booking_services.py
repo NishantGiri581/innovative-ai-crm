@@ -3,15 +3,25 @@
 from __future__ import annotations
 
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 
+from apps.accounts.assignment import can_reassign
 from apps.audit.services import record_event
+from apps.followups.services import cancel_pending_in_transaction
 from apps.leads.models import Activity, Lead, Stage
 from apps.leads.services import LeadActionError, _touch
-from apps.sales.models import Deal
-from apps.sales.services import AlreadyClosed, cancel_deal_in_transaction, close_won_in_transaction, lock_open_lead
+from apps.sales.models import Deal, LostReason
+from apps.sales.services import (
+    AlreadyClosed,
+    cancel_deal_in_transaction,
+    close_lost,
+    close_won_in_transaction,
+    lock_open_lead,
+)
 
-from .models import TravelBooking
+from .models import HotelReservation, ManualTravelService, TravelBooking, TravelCancellation
+from .refunds import create_refund, validate_amounts
 
 CONFIRMED_KEY = "booking_confirmed"
 COMPLETED_KEY = "trip_completed"
@@ -77,26 +87,34 @@ def confirm_booking(
         raise
 
 
-def _lock_booking(scoped_leads, lead_id: int) -> tuple[Lead, TravelBooking]:
-    lead = scoped_leads.select_for_update().filter(pk=lead_id).first()
+def _lock_trip(scoped_leads, lead_id):
+    lead = scoped_leads.select_for_update(of=("self",)).filter(pk=lead_id, pipeline__preset="travel").first()
     if lead is None:
         raise LeadActionError("This enquiry is not available to you.")
-    booking = (
-        TravelBooking.objects.select_for_update(of=("self",)).select_related("deal").filter(deal__lead=lead).first()
-    )
-    if booking is None:
-        raise LeadActionError("This enquiry has no booking.")
-    Deal.objects.select_for_update().filter(pk=booking.deal_id).first()
-    return lead, booking
+    booking = TravelBooking.objects.select_for_update(of=("self",)).filter(deal__lead=lead).first()
+    deal = Deal.objects.select_for_update().filter(lead=lead).first()
+    if deal:
+        deal.lead = lead
+    return lead, booking, deal
 
 
 def complete_trip(request, scoped_leads, lead_id: int) -> TravelBooking:
     with transaction.atomic():
-        lead, booking = _lock_booking(scoped_leads, lead_id)
-        if booking.status != TravelBooking.Status.CONFIRMED:
+        lead, booking, deal = _lock_trip(scoped_leads, lead_id)
+        if booking is None or booking.status != TravelBooking.Status.CONFIRMED or not deal.is_active:
             raise LeadActionError("Only confirmed bookings can be marked completed.")
-        if booking.trip_start > timezone.localdate():
-            raise LeadActionError("A trip can be marked completed only after it has started.")
+        today, now = timezone.localdate(), timezone.now()
+        if booking.trip_end >= today:
+            raise LeadActionError("A trip can be marked completed only after its confirmed end date.")
+        hotels = booking.hotel_reservations.filter(status=HotelReservation.Status.CONFIRMED)
+        services = lead.manual_travel_services.filter(status=ManualTravelService.Status.CONFIRMED)
+        if (
+            hotels.filter(check_out__gte=today).exists()
+            or services.filter(Q(ends_at__gt=now) | Q(ends_at__isnull=True, starts_at__gt=now)).exists()
+        ):
+            raise LeadActionError("A confirmed reservation is still scheduled in the future.")
+        hotel_count = hotels.update(status=HotelReservation.Status.COMPLETED, updated_at=now)
+        service_count = services.update(status=ManualTravelService.Status.COMPLETED, updated_at=now)
         booking.status = TravelBooking.Status.COMPLETED
         booking.save(update_fields=["status", "updated_at"])
         stage = lead.pipeline.stages.filter(key=COMPLETED_KEY, kind=Stage.Kind.WON, is_active=True).first()
@@ -112,34 +130,84 @@ def complete_trip(request, scoped_leads, lead_id: int) -> TravelBooking:
             "travel.trip_completed",
             target=lead,
             branch=lead.branch,
-            changes={"status": ["confirmed", "completed"]},
+            changes={"status": ["confirmed", "completed"], "hotels": hotel_count, "services": service_count},
         )
     return booking
 
 
-def cancel_booking(request, scoped_leads, lead_id: int, *, reason: str) -> TravelBooking:
-    """Owner/manager only (checked in the view). Keeps the booking, deal and every payment entry;
-    only statuses change. The enquiry stays 'won' in history; reports exclude cancelled deals."""
+def cancel_booking(request, scoped_leads, lead_id: int, *, reason, supplier_penalty=None, eligible_amount=None):
+    """Close an open enquiry or cancel its active sale and the outstanding reservations together."""
+    if not can_reassign(request.user):
+        raise LeadActionError("Cancellation requires an owner or manager.")
     with transaction.atomic():
-        lead, booking = _lock_booking(scoped_leads, lead_id)
-        if booking.status == TravelBooking.Status.CANCELLED:
-            raise LeadActionError("This booking is already cancelled.")
-        if booking.status == TravelBooking.Status.COMPLETED:
+        lead, booking, deal = _lock_trip(scoped_leads, lead_id)
+        previous = TravelCancellation.objects.filter(lead=lead).first()
+        if previous:
+            return previous
+        reason = reason.strip()
+        if not reason or len(reason) > 200:
+            raise LeadActionError("Enter a cancellation reason of up to 200 characters.")
+        if booking and booking.status == TravelBooking.Status.COMPLETED:
             raise LeadActionError("A completed trip cannot be cancelled.")
-        old = booking.status
-        booking.status = TravelBooking.Status.CANCELLED
-        booking.save(update_fields=["status", "updated_at"])
-        cancel_deal_in_transaction(request, booking.deal, reason)
-        _touch(lead)
-        lead.save(update_fields=["last_activity_at", "updated_at"])
+        if (deal and not deal.is_active) or (booking and booking.status != TravelBooking.Status.CONFIRMED):
+            raise LeadActionError("This trip is already cancelled.")
+        if deal is None and not lead.is_open:
+            raise LeadActionError("Only open enquiries and active sales can be cancelled.")
+        validate_amounts(deal, supplier_penalty=supplier_penalty, eligible_amount=eligible_amount)
+        if deal:
+            cancel_deal_in_transaction(request, deal, reason)
+            cancel_pending_in_transaction(request, lead, reason="Travel cancelled")
+            _touch(lead)
+            lead.save(update_fields=["last_activity_at", "updated_at"])
+        else:
+            close_lost(request, scoped_leads, lead.pk, reason=LostReason.OTHER, notes=reason)
+
+        now = timezone.now()
+        hotel_count = 0
+        if booking:
+            booking.status = TravelBooking.Status.CANCELLED
+            booking.save(update_fields=["status", "updated_at"])
+            hotel_count = booking.hotel_reservations.filter(
+                status__in=[
+                    HotelReservation.Status.REQUESTED,
+                    HotelReservation.Status.PENDING,
+                    HotelReservation.Status.CONFIRMED,
+                ]
+            ).update(status=HotelReservation.Status.CANCELLED, updated_at=now)
+        service_count = lead.manual_travel_services.filter(
+            status__in=[
+                ManualTravelService.Status.DRAFT,
+                ManualTravelService.Status.REQUESTED,
+                ManualTravelService.Status.CONFIRMED,
+            ]
+        ).update(status=ManualTravelService.Status.CANCELLED, updated_at=now, cancel_reason=reason)
+        cancellation = TravelCancellation.objects.create(
+            lead=lead,
+            reason=reason,
+            supplier_penalty=supplier_penalty,
+            eligible_amount=eligible_amount,
+            cancelled_by=request.user,
+        )
+        create_refund(request, cancellation)
         Activity.objects.create(
-            lead=lead, kind=Activity.Kind.BOOKING, actor=request.user, body=reason, data={"status": "Booking cancelled"}
+            lead=lead,
+            kind=Activity.Kind.BOOKING,
+            actor=request.user,
+            body=reason,
+            data={"status": "Booking cancelled" if booking else "Travel enquiry cancelled"},
         )
         record_event(
             request,
             "travel.booking_cancelled",
             target=lead,
             branch=lead.branch,
-            changes={"status": [old, "cancelled"], "reason": [None, reason]},
+            changes={
+                "cancellation": cancellation.pk,
+                "reason": [None, reason],
+                "hotels": hotel_count,
+                "services": service_count,
+                "supplier_penalty": None if supplier_penalty is None else str(supplier_penalty),
+                "eligible_amount": None if eligible_amount is None else str(eligible_amount),
+            },
         )
-    return booking
+        return cancellation

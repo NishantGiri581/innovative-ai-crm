@@ -3,7 +3,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from django.conf import settings
 from django.db import models
 from django.db.models import F, Q
-from django.db.models.functions import Upper
+from django.db.models.functions import Lower, Upper
 from django.utils import timezone
 
 from .tracking_models import (
@@ -777,3 +777,78 @@ class VoucherVersion(models.Model):
 
     def __str__(self):
         return f"{self.number} v{self.version}"
+
+
+class TravelCancellation(models.Model):
+    lead = models.OneToOneField("leads.Lead", on_delete=models.PROTECT, related_name="travel_cancellation")
+    reason = models.CharField(max_length=200)
+    supplier_penalty = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    eligible_amount = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    cancelled_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
+    cancelled_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=~Q(reason=""), name="travel_cancellation_requires_reason"),
+            models.CheckConstraint(
+                condition=Q(supplier_penalty__isnull=True) | Q(supplier_penalty__gte=0),
+                name="travel_cancel_penalty_nonnegative",
+            ),
+            models.CheckConstraint(
+                condition=Q(eligible_amount__isnull=True) | Q(eligible_amount__gte=0),
+                name="travel_cancel_eligibility_nonnegative",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Travel cancellation #{self.pk}"
+
+
+class TravelRefund(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending approval"
+        APPROVED = "approved", "Approved"
+        REJECTED = "rejected", "Rejected"
+        PAID = "paid", "Payout recorded"
+
+    cancellation = models.OneToOneField(TravelCancellation, on_delete=models.PROTECT, related_name="refund")
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    requested_at = models.DateTimeField(auto_now_add=True)
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    review_note = models.CharField(max_length=200, blank=True)
+    paid_on = models.DateField(null=True, blank=True, db_index=True)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
+    recorded_at = models.DateTimeField(null=True, blank=True)
+    reference = models.CharField(max_length=80, blank=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(amount__gt=0), name="travel_refund_amount_positive"),
+            models.CheckConstraint(
+                condition=Q(status="pending", reviewed_at__isnull=True, reviewed_by__isnull=True)
+                | Q(status__in=["approved", "rejected", "paid"], reviewed_at__isnull=False, reviewed_by__isnull=False),
+                name="travel_refund_review_consistent",
+            ),
+            models.CheckConstraint(
+                condition=Q(status="paid", paid_on__isnull=False, recorded_by__isnull=False, recorded_at__isnull=False)
+                & ~Q(reference="")
+                | ~Q(status="paid")
+                & Q(paid_on__isnull=True, recorded_by__isnull=True, recorded_at__isnull=True, reference=""),
+                name="travel_refund_payout_consistent",
+            ),
+            models.UniqueConstraint(
+                Lower("reference"), condition=Q(status="paid"), name="travel_refund_unique_reference"
+            ),
+        ]
+
+    def __str__(self):
+        return f"Travel refund #{self.pk}"

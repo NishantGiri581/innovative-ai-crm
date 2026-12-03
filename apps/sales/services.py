@@ -135,6 +135,7 @@ def close_lost(request, scoped_leads, lead_id: int, *, reason, notes="", expecte
 def reopen_lost(request, scoped_leads, lead_id: int, expected_version=None) -> Lead:
     """Owner/manager only (checked in the view). Won enquiries cannot be reopened — cancel the deal instead."""
     from apps.leads.services import first_open_stage
+    from apps.travel.models import TravelCancellation
 
     with transaction.atomic():
         lead = scoped_leads.select_for_update().filter(pk=lead_id).first()
@@ -142,6 +143,8 @@ def reopen_lost(request, scoped_leads, lead_id: int, expected_version=None) -> L
             raise LeadActionError("This enquiry is not available to you.")
         if lead.status != Lead.Status.LOST:
             raise LeadActionError("Only lost enquiries can be reopened.")
+        if lead.pipeline.is_travel and TravelCancellation.objects.filter(lead=lead).exists():
+            raise LeadActionError("Cancelled travel enquiries remain closed. Create a new enquiry for a new trip.")
         if expected_version and expected_version != lead.updated_at.isoformat():
             raise LeadActionError(STALE)
         lead.stage = first_open_stage(lead.pipeline)
@@ -248,6 +251,8 @@ def record_payment(
 
 def void_payment(request, scoped_deals, payment_id: int, *, reason: str) -> Payment:
     """Owner/manager only (checked in the view). The entry stays in history, marked void."""
+    from apps.travel.models import TravelRefund
+
     with transaction.atomic():
         deal_id = (
             Payment.objects.filter(pk=payment_id, deal__in=scoped_deals.values("pk"))
@@ -260,6 +265,13 @@ def void_payment(request, scoped_deals, payment_id: int, *, reason: str) -> Paym
         payment = Payment.objects.select_for_update().get(pk=payment_id)
         if payment.is_void:
             raise LeadActionError("This payment entry is already void.")
+        if not deal.is_active:
+            refund = TravelRefund.objects.filter(
+                cancellation__lead_id=deal.lead_id,
+                status__in=(TravelRefund.Status.PENDING, TravelRefund.Status.APPROVED, TravelRefund.Status.PAID),
+            ).first()
+            if refund and balance_of(deal)[0] - payment.amount < refund.amount:
+                raise LeadActionError("Voiding this payment would leave the recorded refund above payments received.")
         payment.is_void = True
         payment.voided_at = timezone.now()
         payment.voided_by = request.user

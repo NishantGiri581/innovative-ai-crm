@@ -1,6 +1,6 @@
 # Architecture — Innovative Ai CRM
 
-Status: Phase 22 adds vendor master records and versioned travel vouchers to the manual travel workflows.
+Status: Phase 23 connects travel cancellation, refund recording and post-trip completion.
 
 ## Deployment model
 
@@ -569,3 +569,41 @@ Issued snapshots and their exact PDF bytes are stored together; PostgreSQL rejec
 deletions. The voucher page flags superseded versions and keeps past copies available after a
 cancellation. Download and issue access follow the enquiry's existing branch and assignment
 scope. The audit log records voucher issuance.
+
+## Phase 23 travel cancellation, refunds and completion
+
+Owners and in-scope managers use **Cancel travel** on the enquiry or booking. Cancelling an
+open enquiry closes it as lost and records a distinct travel cancellation. For a booked trip,
+the enquiry's original win remains in history and the deal, booking and outstanding manual
+hotel and service reservations become cancelled in one transaction. Completed and previously
+cancelled reservations keep their recorded outcomes. A cancellation follows the original
+enquiry and can be recorded once. The CRM still requires outstanding hosted payment-link
+reservations to be resolved before cancellation.
+
+Issued voucher PDFs remain byte-for-byte original. The voucher page identifies historical copies
+and the download filename and `X-Voucher-Status` distinguish cancelled or completed copies.
+This applies to downloads from the CRM; copies already shared outside it retain their original
+content. A cancelled or completed trip cannot issue further vouchers or change its reservations.
+
+The cancellation records the reason, the supplier penalty when known, and a separately assessed
+eligible customer refund. Record the applicable amounts from the actual terms; the CRM does
+not automatically deduct a supplier penalty from the customer's receipts. A zero eligible
+amount records ineligibility. A blank amount leaves assessment open. A positive amount creates
+one pending refund, capped at non-void receipts. Only an owner can approve or reject it. An owner
+can withdraw approval before a payout is recorded, with a reason. Rejection is a terminal
+decision for that refund. After approval, an owner or in-scope manager records the date and
+unique reference of a payout completed outside the CRM. Approval does not move money. Phase 23
+has no refund API, gateway integration or background payout job.
+
+Gross receipts still come from the original payment entries. Paid refund records reduce net
+cash in the payout date range, while approved unpaid refunds appear separately as due.
+Cancelled deals have no collectible balance. Completing a trip leaves any remaining balance
+collectible. Payment voids are refused when they would leave an outstanding or paid refund above
+the remaining receipts. Reports and CSVs retain the original figures alongside the refund and
+net cash figures. The migration records legacy travel cancellations from deal history and leaves
+their eligibility open for review.
+
+Trip completion uses the confirmed booking dates in the CRM timezone and becomes available
+after the confirmed end date. Confirmed reservations must have ended before completion and
+are marked complete in the same transaction. Unfulfilled requests and earlier cancellations
+remain in the operational history. The transaction records the outcome and its audit event once.

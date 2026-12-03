@@ -294,10 +294,11 @@ def test_cancelled_booking_keeps_history_and_payments(client, trip, booked):
 @pytest.mark.django_db
 def test_mark_trip_completed(client, trip, booked):
     lead, booking = booked
-    client.post(reverse("travel:complete_trip", args=[lead.pk]))  # before the trip starts: refused
+    client.post(reverse("travel:complete_trip", args=[lead.pk]))  # before the trip ends: refused
     booking.refresh_from_db()
     assert booking.status == "confirmed"
-    TravelBooking.objects.filter(pk=booking.pk).update(trip_start=TODAY, trip_end=TODAY)
+    yesterday = TODAY - dt.timedelta(days=1)
+    TravelBooking.objects.filter(pk=booking.pk).update(trip_start=yesterday, trip_end=yesterday)
     client.post(reverse("travel:complete_trip", args=[lead.pk]))
     booking.refresh_from_db()
     lead.refresh_from_db()

@@ -14,7 +14,7 @@ from apps.leads.models import Pipeline
 from apps.leads.selectors import leads_for
 
 from .forms import reservation_suppliers
-from .models import ItineraryDay, ManualTravelService, TravelPackage, TravelSupplier
+from .models import ItineraryDay, ManualTravelService, TravelBooking, TravelPackage, TravelSupplier
 
 Service = ManualTravelService
 Status = Service.Status
@@ -152,6 +152,14 @@ def _service_form(request, lead_id, *, kind=None, pk=None):
     scoped = leads_for(request.user).filter(pipeline__preset=Pipeline.Preset.TRAVEL)
     scoped = scoped.select_for_update(of=("self",)) if request.method == "POST" else scoped
     lead = get_object_or_404(scoped, pk=lead_id)
+    deal = getattr(lead, "deal", None)
+    booking = getattr(deal, "booking", None)
+    if (
+        lead.status == lead.Status.LOST
+        or (deal and not deal.is_active)
+        or (booking and booking.status != TravelBooking.Status.CONFIRMED)
+    ):
+        raise Http404
     if pk is None:
         record = Service(lead=lead, kind=kind)
     else:

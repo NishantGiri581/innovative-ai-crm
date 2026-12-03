@@ -5,6 +5,7 @@
   <div class="actions">
     {% if lead.pipeline.is_travel %}
       <a class="btn btn-primary" href="{% url 'travel:confirm_booking' lead.pk %}">Confirm booking</a>
+      {% if can_manage %}<a class="btn btn-secondary" href="{% url 'travel:cancel_booking' lead.pk %}">Cancel travel enquiry</a>{% endif %}
     {% else %}
       <a class="btn btn-primary" href="{% url 'sales:close_won' lead.pk %}">Close as won (sale)</a>
     {% endif %}
@@ -20,9 +21,12 @@
 </div>
 {% elif lead.status == 'lost' %}
 <div class="card">
-  <h2>Closed — lost</h2>
+  <h2>{% if travel_cancellation %}Travel enquiry cancelled{% else %}Closed — lost{% endif %}</h2>
   <p class="muted">Closed {{ lead.closed_at|date:"d M Y H:i" }}.</p>
-  {% if can_manage %}
+  {% if travel_cancellation %}
+    <p>{{ travel_cancellation.reason }}</p>
+    {% if can_manage %}<a href="{% url 'travel:cancellation_detail' lead.pk %}">Cancellation and refund</a>{% endif %}
+  {% elif can_manage %}
   <form method="post" action="{% url 'sales:reopen' lead.pk %}">{% csrf_token %}
     <input type="hidden" name="lead_version" value="{{ lead.updated_at.isoformat }}">
     <button type="submit" class="btn btn-secondary">Reopen enquiry</button>
@@ -42,6 +46,8 @@
     <div class="stat"><div class="label">{% if booking %}Package amount{% else %}Sale amount{% endif %}</div><div class="value">{{ deal.amount|money }}</div></div>
     <div class="stat"><div class="label">Received</div><div class="value money-in">{{ received|money }}</div></div>
     <div class="stat"><div class="label">Pending</div><div class="value {% if pending > 0 and deal.is_active %}money-due{% endif %}">{{ pending|money }}</div></div>
+    {% if refunded %}<div class="stat"><div class="label">Refunded</div><div class="value">{{ refunded|money }}</div></div>
+    <div class="stat"><div class="label">Net received</div><div class="value">{{ net_received|money }}</div></div>{% endif %}
   </div>
   <dl class="details stack-top">
     <dt>{% if booking %}Booked on{% else %}Sale date{% endif %}</dt><dd>{{ deal.won_on|date:"d M Y" }} by {{ deal.closed_by }}</dd>
@@ -51,6 +57,7 @@
     {% if deal.notes %}<dt>Notes</dt><dd class="prewrap">{{ deal.notes }}</dd>{% endif %}
     {% if not deal.is_active %}<dt>Cancelled</dt><dd>{{ deal.cancelled_at|date:"d M Y H:i" }} by {{ deal.cancelled_by }} — {{ deal.cancel_reason }}</dd>{% endif %}
   </dl>
+  {% if travel_cancellation and can_manage %}<a href="{% url 'travel:cancellation_detail' lead.pk %}">Cancellation and refund</a>{% endif %}
 
   <h3 class="stack-top">Payments</h3>
   <table class="data">
@@ -140,7 +147,9 @@
       <button type="submit" class="btn btn-secondary">Save corrected amount</button>
     </form>
   </details>
-  {% if not booking %}
+  {% if lead.pipeline.is_travel and not booking %}
+  <a href="{% url 'travel:cancel_booking' lead.pk %}">Cancel travel sale</a>
+  {% elif not booking %}
   <details class="stack-top"><summary>Cancel sale (owner/manager)</summary>
     <form method="post" action="{% url 'sales:cancel_sale' deal.pk %}" class="stack-top">{% csrf_token %}
       <label for="cancel-sale-reason">Reason</label>
@@ -154,20 +163,13 @@
 
   {% if booking and booking.status != 'cancelled' %}
   <div class="actions stack-top">
-    {% if booking.status == 'confirmed' %}
+    {% if booking.status == 'confirmed' and booking.trip_end < today %}
     <form method="post" action="{% url 'travel:complete_trip' lead.pk %}">{% csrf_token %}
       <button type="submit" class="btn btn-secondary">Mark trip completed</button>
     </form>
     {% endif %}
     {% if can_manage and booking.status == 'confirmed' %}
-    <details><summary>Cancel booking</summary>
-      <form method="post" action="{% url 'travel:cancel_booking' lead.pk %}" class="stack-top">{% csrf_token %}
-        <label for="cancel-reason">Reason</label>
-        <input id="cancel-reason" type="text" name="reason" maxlength="200" required>
-        <button type="submit" class="btn btn-danger">Cancel booking</button>
-        <p class="muted small">The booking, sale and all payment entries stay in the history.</p>
-      </form>
-    </details>
+    <a class="btn btn-secondary" href="{% url 'travel:cancel_booking' lead.pk %}">Cancel booking</a>
     {% endif %}
   </div>
   {% endif %}
@@ -188,7 +190,7 @@
           <td>{{ hotel.room_category }}<br><span class="muted">{{ hotel.rooms }} room{{ hotel.rooms|pluralize }} · {{ hotel.occupants }} occupant{{ hotel.occupants|pluralize }}</span></td>
           <td><span class="badge badge-booking-{{ hotel.status }}">{{ hotel.get_status_display }}</span></td>
           <td>{{ hotel.get_confirmation_basis_display }}{% if hotel.reference_number %}<br><span class="muted">Ref: {{ hotel.reference_number }}</span>{% endif %}</td>
-          <td>{% if hotel.status != 'cancelled' and hotel.status != 'completed' %}<a href="{% url 'travel:hotel_edit' hotel.pk %}">Edit</a>{% endif %}
+          <td>{% if not travel_read_only and hotel.status != 'cancelled' and hotel.status != 'completed' %}<a href="{% url 'travel:hotel_edit' hotel.pk %}">Edit</a>{% endif %}
               <a href="{% url 'travel:voucher_reservation' 'hotel' hotel.pk %}">Vouchers</a></td>
         </tr>
       {% empty %}

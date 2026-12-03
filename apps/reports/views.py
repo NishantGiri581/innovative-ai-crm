@@ -7,7 +7,6 @@ from apps.accounts.permissions import manager_or_owner_required
 from apps.audit.services import record_event
 from apps.leads.models import Pipeline
 from apps.leads.selectors import leads_for
-from apps.sales.models import Deal
 from apps.sales.selectors import deals_for, with_balance
 
 from . import selectors
@@ -72,7 +71,9 @@ def export_enquiries(request):
         messages.error(request, f"Too many rows ({count}). Narrow the date range (max {MAX_EXPORT_ROWS:,}).")
         return redirect("reports:dashboard")
     _audit_export(request, "enquiries", count, start, end, branch, staff)
-    qs = qs.select_related("customer", "pipeline", "stage", "branch", "assigned_to", "travel").order_by("created_at")
+    qs = qs.select_related(
+        "customer", "pipeline", "stage", "branch", "assigned_to", "travel", "travel_cancellation"
+    ).order_by("created_at")
     header = [
         "Enquiry ID",
         "Created",
@@ -91,12 +92,15 @@ def export_enquiries(request):
         "Travel start",
         "Travellers",
         "Quoted amount",
+        "Quote currency",
         "Last activity",
+        "Travel cancellation date",
     ]
 
     def rows():
         for lead in qs.iterator(chunk_size=1000):
             travel = getattr(lead, "travel", None)
+            cancellation = getattr(lead, "travel_cancellation", None)
             yield [
                 lead.pk,
                 timezone.localtime(lead.created_at).strftime("%Y-%m-%d %H:%M"),
@@ -117,6 +121,7 @@ def export_enquiries(request):
                 travel.quoted_amount if travel else "",
                 travel.quote_currency if travel and travel.quoted_amount is not None else "",
                 timezone.localtime(lead.last_activity_at).strftime("%Y-%m-%d %H:%M"),
+                timezone.localdate(cancellation.cancelled_at) if cancellation else "",
             ]
 
     return stream_csv("enquiries", header, rows())
@@ -151,6 +156,8 @@ def export_sales(request):
         "Credited to",
         "Booking reference",
         "Trip start",
+        "Refunded",
+        "Net received",
     ]
 
     def rows():
@@ -167,12 +174,14 @@ def export_sales(request):
                 d.lead.pipeline.name,
                 d.amount,
                 d.received,
-                d.pending if d.status == Deal.Status.ACTIVE else "",
+                d.pending,
                 d.get_status_display(),
                 d.branch.name,
                 str(d.assigned_to),
                 bookings.get(d.pk, ""),
                 starts.get(d.pk, ""),
+                d.refunded,
+                d.net_received,
             ]
 
     return stream_csv("sales", header, rows())
