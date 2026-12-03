@@ -253,6 +253,11 @@ def lead_detail(request, pk):
         "today": timezone.localdate(),
         "booking": booking,
         "hotel_reservations": booking.hotel_reservations.all() if booking else (),
+        "manual_travel_services": lead.manual_travel_services.select_related(
+            "itinerary_day__revision", "package__destination"
+        )
+        if lead.pipeline.is_travel
+        else (),
         "payment_link_form": payment_link_form,
         "payment_link_tasks": payment_link_tasks,
         **deal_data,

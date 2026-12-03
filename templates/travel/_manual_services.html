@@ -1,0 +1,30 @@
+<section class="card" id="travel-services">
+  <h2>Flights, transport and sightseeing</h2>
+  <p class="muted">Live availability is unverified. Staff record any vendor confirmation received outside the CRM.</p>
+  <div class="actions">
+    <a class="btn btn-secondary" href="{% url 'travel:service_add' lead.pk 'flight' %}">Add flight</a>
+    <a class="btn btn-secondary" href="{% url 'travel:service_add' lead.pk 'transport' %}">Add transport</a>
+    <a class="btn btn-secondary" href="{% url 'travel:service_add' lead.pk 'sightseeing' %}">Add sightseeing</a>
+  </div>
+  {% for service in manual_travel_services %}
+  <section class="stack-top">
+    <h3>{{ service.get_kind_display }} · {{ service.activity|default:service.provider }} · {{ service.get_status_display }}</h3>
+    <dl class="details">
+      {% if service.origin %}<dt>Route</dt><dd>{{ service.origin }} → {{ service.destination }}</dd>{% endif %}
+      {% if service.activity %}<dt>Vendor</dt><dd>{{ service.provider }}</dd>{% endif %}
+      <dt>Time</dt><dd>{{ service.starts_at|date:"d M Y H:i T" }}{% if service.ends_at %} → {{ service.ends_at|date:"d M Y H:i T" }}{% endif %}</dd>
+      <dt>Passengers</dt><dd>{{ service.passengers }}</dd>
+      {% if service.transport_type %}<dt>Transfer</dt><dd>{{ service.get_transport_type_display }}{% if service.driver %} · {{ service.driver }}{% endif %}</dd>{% endif %}
+      {% if service.itinerary_day %}<dt>Itinerary</dt><dd>Version {{ service.itinerary_day.revision.version }} · {{ service.itinerary_day }}</dd>{% endif %}
+      {% if service.package %}<dt>Package</dt><dd>{{ service.package }}</dd>{% endif %}
+      <dt>Confirmation</dt><dd>{{ service.get_confirmation_basis_display }}{% if service.reference %} · Ref: {{ service.reference }}{% endif %}</dd>
+      {% if service.cancel_reason %}<dt>Cancellation reason</dt><dd>{{ service.cancel_reason }}</dd>{% endif %}
+    </dl>
+    {% if service.status != 'cancelled' and service.status != 'completed' %}
+    <a href="{% url 'travel:service_edit' service.pk %}">Edit {{ service.get_kind_display|lower }}</a>
+    {% endif %}
+  </section>
+  {% empty %}
+  <p class="muted">No travel services recorded yet.</p>
+  {% endfor %}
+</section>

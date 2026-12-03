@@ -1478,3 +1478,27 @@ service added or contacted.
 
 - No live hotel/supplier API, availability lookup, supplier communication or paid service.
 - No record is automatically marked confirmed and no supplier confirmation is fabricated.
+
+---
+
+## Phase 20 — Manual flight, transport and sightseeing records
+
+**Date:** 2026-12-03
+**Status:** Implemented locally. Commit and push pending separate approval.
+
+- Travel enquiries list flight sectors with airline, route, departure/arrival, passengers and an
+  optional PNR or reference. Transport covers pickup, drop-off and intercity trips with a vendor
+  and optional driver. Sightseeing links an activity to its enquiry's itinerary day and a package.
+- Statuses are draft, requested, confirmed, cancelled and completed. Staff can record a vendor
+  confirmation received independently, using its actual reference. Live availability remains
+  unverified and all records work offline.
+- Enquiry scope controls read and write access. Edits lock the enquiry and reject stale versions.
+  Cancellation requires a reason and keeps the service details as read-only history. Audit tracks
+  changes without copying PNR or reference values.
+- TDD covered owner, manager and sales scope, out-of-scope edits, stale saves, cancellation history,
+  flight validation, transport types and sightseeing links. Migration
+  `travel/0010_manualtravelservice.py` applied successfully to an isolated PostgreSQL database.
+- Final travel suite: **134 passed**, including **15 Phase 20 tests**. Ruff lint/format, Django
+  system checks and migration drift checks passed. The broader Windows run returned **724 passed,
+  2 failed** on the same demo credential file-mode and network allowlist path-separator checks
+  recorded in Phase 19.

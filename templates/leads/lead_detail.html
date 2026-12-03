@@ -73,6 +73,10 @@
     </div>
     {% endif %}
 
+    {% if lead.pipeline.is_travel %}
+    {% include "travel/_manual_services.html" %}
+    {% endif %}
+
     {% if travel %}
     <div class="card">
       <h2>Itinerary versions</h2>

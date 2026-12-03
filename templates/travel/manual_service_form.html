@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}{{ record.get_kind_display }} record{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ record.get_kind_display }} record</h1>
+  <a class="btn btn-secondary" href="{% url 'leads:detail' lead.pk %}#travel-services">Back to enquiry</a>
+</div>
+<div class="card narrow">
+  {% if conflict %}
+  <p role="alert">{{ conflict }}</p>
+  {% else %}
+  <p class="muted">Enter times in {{ time_zone }}. Live availability is unverified.</p>
+  {% if record.status == 'confirmed' %}
+  <p class="muted">The confirmed service details are fixed. You can update its confirmation reference or record completion or cancellation.</p>
+  {% endif %}
+  <form method="post" novalidate>
+    {% csrf_token %}
+    {% include "partials/form_fields.html" with form=form %}
+    <button type="submit" class="btn btn-primary">Save service</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

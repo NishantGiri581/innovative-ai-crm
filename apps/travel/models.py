@@ -636,3 +636,82 @@ class HotelReservation(models.Model):
 
     def __str__(self) -> str:
         return f"{self.hotel_name} · {self.check_in:%d %b %Y}"
+
+
+class ManualTravelService(models.Model):
+    """Operational records kept alongside an enquiry and its itinerary."""
+
+    class Kind(models.TextChoices):
+        FLIGHT = "flight", "Flight"
+        TRANSPORT = "transport", "Transport"
+        SIGHTSEEING = "sightseeing", "Sightseeing"
+
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Draft"
+        REQUESTED = "requested", "Requested"
+        CONFIRMED = "confirmed", "Confirmed"
+        CANCELLED = "cancelled", "Cancelled"
+        COMPLETED = "completed", "Completed"
+
+    class Basis(models.TextChoices):
+        MANUAL = "manual", "Agency entry"
+        VENDOR = "vendor", "Vendor confirmation recorded by staff"
+
+    class TransportType(models.TextChoices):
+        PICKUP = "pickup", "Pickup"
+        DROP = "drop", "Drop-off"
+        INTERCITY = "intercity", "Intercity transfer"
+
+    lead = models.ForeignKey("leads.Lead", on_delete=models.PROTECT, related_name="manual_travel_services")
+    kind = models.CharField(max_length=12, choices=Kind.choices)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.DRAFT)
+    confirmation_basis = models.CharField(max_length=6, choices=Basis.choices, default=Basis.MANUAL)
+    provider = models.CharField(max_length=160)
+    reference = models.CharField(max_length=80, blank=True)
+    origin = models.CharField(max_length=120, blank=True)
+    destination = models.CharField(max_length=120, blank=True)
+    starts_at = models.DateTimeField()
+    ends_at = models.DateTimeField(null=True, blank=True)
+    passengers = models.PositiveSmallIntegerField(default=1)
+    transport_type = models.CharField(max_length=10, choices=TransportType.choices, blank=True)
+    driver = models.CharField(max_length=120, blank=True)
+    activity = models.CharField(max_length=160, blank=True)
+    itinerary_day = models.ForeignKey(ItineraryDay, on_delete=models.PROTECT, null=True, blank=True)
+    package = models.ForeignKey(TravelPackage, on_delete=models.PROTECT, null=True, blank=True)
+    cancel_reason = models.CharField(max_length=200, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["starts_at", "pk"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(ends_at__isnull=True) | Q(ends_at__gt=F("starts_at")),
+                name="manual_travel_end_after_start",
+            ),
+            models.CheckConstraint(condition=Q(passengers__range=(1, 999)), name="manual_travel_passenger_range"),
+            models.CheckConstraint(
+                condition=~Q(confirmation_basis="vendor")
+                | (Q(status__in=["confirmed", "cancelled", "completed"]) & ~Q(reference="")),
+                name="manual_travel_vendor_evidence",
+            ),
+            models.CheckConstraint(
+                condition=(Q(status="cancelled") & ~Q(cancel_reason=""))
+                | (~Q(status="cancelled") & Q(cancel_reason="")),
+                name="manual_travel_cancellation_reason",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(kind="flight", ends_at__isnull=False) & ~Q(origin="") & ~Q(destination="")
+                    | Q(kind="transport", transport_type__in=["pickup", "drop", "intercity"])
+                    & ~Q(origin="")
+                    & ~Q(destination="")
+                    | Q(kind="sightseeing", itinerary_day__isnull=False, package__isnull=False) & ~Q(activity="")
+                ),
+                name="manual_travel_kind_fields",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.get_kind_display()} · {self.activity or self.provider}"

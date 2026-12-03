@@ -307,6 +307,18 @@ Tested by `tests/test_permission_matrix.py` (51 role×page cases), `tests/test_b
   exceed occupants; occupants are 1–999 and cannot exceed the booking's traveller count. Owner,
   in-branch manager and the booking's assigned sales staff can create/update them through the same
   lead scope used by the booking. Cancelled/completed rows are read-only and are never deleted.
+- **Manual flights, transport and sightseeing** (`ManualTravelService`) appear on the travel
+  enquiry. Flight sectors store an airline, optional PNR or reference, route and departure and
+  arrival times. Transfers store pickup, drop-off or intercity routes, timing, vendor and optional
+  driver. Sightseeing stores the activity and links to a day on the same enquiry and a tour
+  package. When the itinerary day has a date, the activity starts on that date in the CRM time
+  zone. Passenger counts are 1–999. Staff record vendor confirmation only after receiving it
+  independently and entering the vendor reference. The CRM displays availability as unverified.
+- Owners, managers in the branch and assigned sales staff use the same lead permissions for
+  travel service records. Edits lock the enquiry and check the submitted record version to
+  reject stale changes. Statuses are draft, requested, confirmed, cancelled and completed.
+  Cancellation requires a reason, preserves recorded details and leaves the row as read-only
+  history. Completion requires a confirmed service and its scheduled time to have passed.
 - Hotel confirmation provenance is explicit: **Agency recorded — not supplier verified** or
   **Supplier confirmed — recorded manually**. The latter requires a real supplier reference and a
   confirmed/cancelled/completed status, enforced by both form and database constraint. The UI
@@ -350,6 +362,8 @@ Phase 3: `lead.created`, `lead.updated`, `lead.reassigned`, `travel.quote_record
 Phase 5: `deal.won`, `lead.lost`, `lead.reopened`, `payment.recorded`, `payment.voided`, `deal.cancelled`,
 `travel.booking_confirmed`, `travel.trip_completed`, `travel.booking_cancelled`.
 Phase 19: `travel.hotel_reservation_created`, `travel.hotel_reservation_updated`.
+Phase 20: `travel.manual_service_created`, `travel.manual_service_updated`. PNR and reference changes
+are marked in the audit without copying their values.
 Stage moves, notes, contacts and follow-up changes go to the enquiry timeline (`Activity`), not the audit log.
 
 ### Accepted low-sensitivity disclosures (reviewed at the phase 3 boundary)
