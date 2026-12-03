@@ -6,6 +6,19 @@ from django.db.models import F, Q
 from django.db.models.functions import Upper
 from django.utils import timezone
 
+from .tracking_models import (
+    CustomerTravelDocument as CustomerTravelDocument,
+)
+from .tracking_models import (
+    TravelConsent as TravelConsent,
+)
+from .tracking_models import (
+    TravelInsurance as TravelInsurance,
+)
+from .tracking_models import (
+    VisaApplication as VisaApplication,
+)
+
 
 class Currency(models.TextChoices):
     INR = "INR", "INR ₹"

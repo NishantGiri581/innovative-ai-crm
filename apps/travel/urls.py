@@ -1,10 +1,23 @@
 from django.urls import path
 
-from . import manual_services, views
+from . import manual_services, tracking, views
 
 app_name = "travel"
 
 urlpatterns = [
+    path("tracking/reminders/", tracking.reminders, name="tracking_reminders"),
+    path("tracking/<int:pk>/", tracking.index, name="tracking_index"),
+    path("tracking/<int:pk>/consent/", tracking.consent, name="tracking_consent"),
+    path("tracking/<int:pk>/visas/add/", tracking.visa, name="tracking_visa"),
+    path("tracking/<int:pk>/visas/<int:record_id>/edit/", tracking.visa, name="tracking_visa_edit"),
+    path("tracking/<int:pk>/insurance/add/", tracking.insurance, name="tracking_insurance"),
+    path("tracking/<int:pk>/insurance/<int:record_id>/edit/", tracking.insurance, name="tracking_insurance_edit"),
+    path("tracking/<int:pk>/documents/add/", tracking.document, name="tracking_document"),
+    path("tracking/<int:pk>/documents/<int:record_id>/", tracking.document_detail, name="tracking_document_detail"),
+    path("tracking/<int:pk>/documents/<int:record_id>/download/", tracking.download, name="tracking_download"),
+    path(
+        "tracking/<int:pk>/documents/<int:record_id>/delete/", tracking.delete_document, name="tracking_document_delete"
+    ),
     path("destinations/", views.destination_list, name="destination_list"),
     path("destinations/create/", views.destination_create, name="destination_create"),
     path("packages/", views.package_list, name="package_list"),

@@ -7,7 +7,10 @@
     <p><a href="tel:{{ customer.phone }}">{{ customer.phone|phone }}</a>{% if customer.city %} · {{ customer.city }}{% endif %} · {{ customer.branch.name }}</p>
   </div>
   <div class="actions">
-    {% if can_edit %}<a class="btn btn-primary" href="{% url 'customers:update' customer.pk %}">Edit</a>{% endif %}
+    {% if can_edit %}
+    <a class="btn" href="{% url 'travel:tracking_index' customer.pk %}">Travel tracking</a>
+    <a class="btn btn-primary" href="{% url 'customers:update' customer.pk %}">Edit</a>
+    {% endif %}
   </div>
 </div>
 

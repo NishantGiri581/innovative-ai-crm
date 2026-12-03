@@ -1502,3 +1502,25 @@ service added or contacted.
   system checks and migration drift checks passed. The broader Windows run returned **724 passed,
   2 failed** on the same demo credential file-mode and network allowlist path-separator checks
   recorded in Phase 19.
+
+---
+
+## Phase 21 — Visa, insurance and customer document tracking
+
+**Date:** 2026-12-03
+**Status:** Implemented locally. Commit and push require approval.
+
+- Customer travel tracking records visa applications, insurance policies and document references
+  or attachments. The scoped reminder queue shows appointments due within seven days and
+  expiries within 30 days, including overdue items.
+- Owners and in-scope managers record affirmative consent. Document operations require consent,
+  customer scope and role or permission. Passport and policy numbers, document references and
+  uploaded bytes are encrypted before database writes. The deployment administrator supplies the
+  key separately. No external visa, insurer or document service is used.
+- Tests cover date boundaries, upload size and type, CSRF, missing keys, branch and document
+  permissions, consent withdrawal, stale updates, audit and customer merge protection.
+- The Phase 21 migration applied on a disposable PostgreSQL instance. Django system checks,
+  migration consistency, Ruff and the dependency audit passed. The full Windows run reported
+  739 passes and the same two existing failures recorded in Phase 19. The final travel and
+  customer suite passed all 222 tests. The production deployment check reported the existing
+  HSTS policy warning.

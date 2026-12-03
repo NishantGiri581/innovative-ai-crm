@@ -120,6 +120,15 @@ def merge_customers(request, primary_id: int, duplicate_id: int, allowed_qs) -> 
         if not shared:
             raise MergeError("These customers do not share a phone number, so they cannot be merged here.")
 
+        # Consent and travel records belong to the original customer and cannot be transferred by merging.
+        from apps.travel.models import CustomerTravelDocument, TravelInsurance, VisaApplication
+
+        if any(
+            model.objects.filter(customer=duplicate).exists()
+            for model in (VisaApplication, TravelInsurance, CustomerTravelDocument)
+        ):
+            raise MergeError("This duplicate has travel tracking records and cannot be merged away.")
+
         filled = []
         for field in ("email", "city", "address"):
             if not getattr(primary, field) and getattr(duplicate, field):

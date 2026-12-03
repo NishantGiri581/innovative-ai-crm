@@ -36,6 +36,7 @@ MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
+    "apps.travel.tracking_security.TravelUploadMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
@@ -98,6 +99,9 @@ CSRF_COOKIE_SAMESITE = "Lax"
 X_FRAME_OPTIONS = "DENY"
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = "same-origin"
+
+# Dedicated Fernet keys, newest first. Blank disables sensitive writes and reads.
+CRM_TRAVEL_DATA_KEYS = env("CRM_TRAVEL_DATA_KEYS", "")
 
 # Login throttling (apps.accounts.throttle)
 CRM_LOGIN_MAX_FAILURES_PER_USERNAME = env_int("CRM_LOGIN_MAX_FAILURES_PER_USERNAME", 5)

@@ -1,6 +1,6 @@
 # Architecture — Innovative Ai CRM
 
-Status: Phase 18 supplier-costing slice (manual supplier directory and quotation costs), following quotation versions, itineraries, fixed departures and the completed payment/catalog slices. This document grows with each phase.
+Status: Phase 21 adds visa, travel insurance and customer document tracking to the manual travel workflows.
 
 ## Deployment model
 
@@ -507,3 +507,37 @@ Contrast: `#085e9d` on white ≈ 6.8:1 (passes WCAG AA for normal text). The sit
 *Plus Jakarta Sans* and *Poppins* from Google Fonts; the CRM uses the system font stack until
 bundling a font locally (OFL licence) is approved. No logo was copied; the CRM uses an original
 “iAi” mark.
+## Phase 21 travel tracking
+
+Customers have separate visa applications, insurance policies, document records and a consent
+record. Open **Travel tracking** from a customer, or **Travel reminders** from the Customers list.
+Visa records carry the applicant, passport number and optional passport expiry, type,
+destination, submission, appointment and visa expiry. Insurance records carry the policy
+number, provider, coverage, premium, currency, coverage dates and policy status.
+
+Staff record application and policy outcomes manually. The reminder queue shows open visa
+appointments within seven days and issued visa, active policy and document expiries within
+30 days, including overdue records. Expiry dates are inclusive and calculated in the CRM
+timezone. Mark an appointment complete to remove its reminder. Staff use the queue in the CRM
+and there are no automated customer messages or external visa, insurer or document services.
+
+Tracking uses the customer's home branch and assignment. Owners see all customers, managers
+see customers in their assigned branches, and sales staff see their assigned customers.
+Enquiry visibility alone grants no travel tracking access. An owner or in-scope manager must
+record the customer's affirmative consent before Phase 21 records can be read or written.
+Revocation blocks access and reminders while retaining the records. Renewed consent explicitly
+includes retained records. A customer holding visa, insurance or document records cannot be
+merged away because the records and consent belong to the original customer.
+
+Owners can access documents in scope. Other staff also need the Django permission
+`travel.access_travel_documents`, granted to individual users or via a Django group by the
+deployment administrator. This controls document creation, references, downloads and reminders,
+as well as display of masked passport and policy numbers. In-scope owners and managers with
+document access can remove a document. Backup retention is handled separately. Consent changes,
+record changes and document operations are audited without copying identifiers or contents.
+
+The upload endpoint accepts a single PDF, PNG or JPEG up to 4 MiB after checking its extension,
+declared MIME type and signature. It uses bounded in-memory handling before CSRF parses the
+request. The database stores authenticated ciphertext for files, internal references, passport
+numbers and policy numbers. Original filenames are discarded. Downloads use authenticated
+attachment responses with a generated filename, `nosniff` and `no-store`.

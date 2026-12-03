@@ -35,7 +35,7 @@ __CRM_SITES__ {
 		}
 	}
 
-	# Upload limit matches the CSV import limit (1 MB) with headroom.
+	# Allow a 4 MiB travel document plus multipart overhead. Imports have a lower app limit.
 	request_body {
 		max_size 5MB
 	}

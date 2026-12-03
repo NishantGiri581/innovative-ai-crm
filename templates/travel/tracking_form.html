@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>{{ title }}</h1><p><a href="{% url 'travel:tracking_index' customer.pk %}">Travel tracking for {{ customer.name }}</a></p></div>
+</div>
+<section class="card">
+  {% if form %}
+  {% if identifier %}<p>Recorded number {{ identifier }}</p>{% endif %}
+  <form method="post"{% if upload %} enctype="multipart/form-data"{% endif %}>
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button class="btn btn-primary" type="submit">Save</button>
+  </form>
+  {% else %}
+    <p>This record has changed. Reopen it from travel tracking before editing.</p>
+  {% endif %}
+</section>
+{% endblock %}

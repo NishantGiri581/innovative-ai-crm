@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Travel tracking{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Travel tracking</h1><p><a href="{% url 'customers:detail' customer.pk %}">{{ customer.name }}</a></p></div>
+  <div class="actions"><a class="btn" href="{% url 'travel:tracking_reminders' %}">Travel reminders</a></div>
+</div>
+<section class="card">
+  <h2>Customer consent</h2>
+  {% if consent.granted %}
+    <p>Recorded {{ consent.recorded_at }} by {{ consent.recorded_by }}.</p>
+    {% if can_manage_consent %}
+      <form method="post" action="{% url 'travel:tracking_consent' customer.pk %}">
+        {% csrf_token %}<button class="btn" name="action" value="revoke">Revoke consent</button>
+      </form>
+    {% endif %}
+  {% else %}
+    <p>{% if consent %}Consent withdrawn {{ consent.recorded_at }}.{% else %}Consent is required to use travel tracking.{% endif %}</p>
+    {% if can_manage_consent %}
+      <form method="post" action="{% url 'travel:tracking_consent' customer.pk %}">
+        {% csrf_token %}
+        <p><label><input type="checkbox" name="confirmed" required> I confirm that the customer consents to storing and using travel tracking data and documents{% if consent %}, including access to existing records{% endif %}.</label></p>
+        <button class="btn" name="action" value="grant">Record consent</button>
+      </form>
+    {% endif %}
+  {% endif %}
+</section>
+{% if consent.granted %}
+<section class="card">
+  <div class="card-head"><h2>Visa applications</h2><a class="btn" href="{% url 'travel:tracking_visa' customer.pk %}">Add visa</a></div>
+  <ul>
+    {% for visa in visas %}
+      <li><a href="{% url 'travel:tracking_visa_edit' customer.pk visa.pk %}">{{ visa.applicant }} · {{ visa.visa_type }} · {{ visa.destination }}</a>
+          · {{ visa.get_status_display }}
+          {% if visa.submitted_on %} · Submitted {{ visa.submitted_on }}{% endif %}
+          {% if visa.appointment_on %} · Appointment {{ visa.appointment_on }}{% if visa.appointment_completed %} (completed){% endif %}{% endif %}
+          {% if visa.expires_on %} · Expiry {{ visa.expires_on }}{% endif %}
+          {% if visa.appointment_notice %} · <strong>{{ visa.appointment_notice }}</strong>{% endif %}
+          {% if visa.expiry_notice %} · <strong>{{ visa.expiry_notice }}</strong>{% endif %}
+      </li>
+    {% empty %}<li>No visa applications.</li>{% endfor %}
+  </ul>
+</section>
+<section class="card">
+  <div class="card-head"><h2>Travel insurance</h2><a class="btn" href="{% url 'travel:tracking_insurance' customer.pk %}">Add policy</a></div>
+  <ul>
+    {% for policy in policies %}
+      <li><a href="{% url 'travel:tracking_insurance_edit' customer.pk policy.pk %}">{{ policy.provider }}</a>
+          · {{ policy.get_status_display }} · {{ policy.coverage }} · {{ policy.currency }} {{ policy.premium }}
+          {% if policy.starts_on %} · Starts {{ policy.starts_on }}{% endif %}
+          {% if policy.expires_on %} · Expiry {{ policy.expires_on }}{% endif %}
+          {% if policy.expiry_notice %} · <strong>{{ policy.expiry_notice }}</strong>{% endif %}
+      </li>
+    {% empty %}<li>No insurance policies.</li>{% endfor %}
+  </ul>
+</section>
+{% if can_access_documents %}
+<section class="card">
+  <div class="card-head"><h2>Customer documents</h2><a class="btn" href="{% url 'travel:tracking_document' customer.pk %}">Add document</a></div>
+  <ul>
+    {% for document in documents %}
+      <li><a href="{% url 'travel:tracking_document_detail' customer.pk document.pk %}">{{ document.get_kind_display }} #{{ document.pk }}</a>
+          {% if document.expires_on %} · Expiry {{ document.expires_on }}{% endif %}
+          {% if document.expiry_notice %} · <strong>{{ document.expiry_notice }}</strong>{% endif %}
+      </li>
+    {% empty %}<li>No documents.</li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endif %}
+{% endblock %}

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Customer document{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ record.get_kind_display }} document #{{ record.pk }}</h1>
+    <p><a href="{% url 'travel:tracking_index' customer.pk %}">Travel tracking for {{ customer.name }}</a></p>
+  </div>
+</div>
+<section class="card">
+  {% if reference %}<p>Internal reference <code>{{ reference }}</code></p>{% endif %}
+  {% if record.expires_on %}<p>Expiry {{ record.expires_on }} · {{ record.expiry_notice|default:"Current" }}</p>{% endif %}
+  {% if record.file_extension %}
+    <a class="btn btn-primary" href="{% url 'travel:tracking_download' customer.pk record.pk %}">Download document</a>
+  {% endif %}
+  {% if can_delete %}
+    <form method="post" action="{% url 'travel:tracking_document_delete' customer.pk record.pk %}">
+      {% csrf_token %}
+      <p><label><input type="checkbox" name="confirmed" required> Permanently remove this document from the active CRM</label></p>
+      <button class="btn" type="submit">Delete document</button>
+    </form>
+  {% endif %}
+</section>
+{% endblock %}

@@ -248,3 +248,24 @@ backup, restore verify + live restore, upgrade, automatic rollback of a failing 
 validation) is exercised by `ops/test/run_docker_test.sh` in an Ubuntu 24.04 amd64 container started with
 `--network none`. The systemd services themselves (start/stop under systemd, unit hardening) and a real
 LAN with client devices still need to be checked on a physical or VM server — see `Ai.md` for status.
+
+## 9. Enable Phase 21 travel tracking
+
+Run the release migrations, then generate a dedicated Fernet key using
+`python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`
+in the CRM virtual environment. Supply it as `CRM_TRAVEL_DATA_KEYS` through the service
+environment and restart the CRM. On the standard systemd install, add an `EnvironmentFile`
+override for a separate root-only file (mode `0600`). Keep it outside the standard
+`crm.env` backup. Keep a separate secured copy of the keys and restore them alongside a
+database recovery. A missing or invalid key makes encrypted reads and writes unavailable.
+The setting accepts comma-separated keys, newest first. Retain older keys for any records
+or retained backups still encrypted with them.
+
+Use the standard HTTPS Caddy/Gunicorn WSGI deployment with debug disabled and without proxy
+request-body logging or disk buffering. Phase 21 upload bodies stay in application memory and
+are encrypted before insertion into PostgreSQL. File format checks use signatures and downloads
+are attachments. Handle downloaded copies according to your document retention policy.
+
+For document access, grant `travel.access_travel_documents` to selected staff via Django
+permissions in the application's management shell. Owners have document access by role.
+The permission also requires the customer's existing scope and recorded consent.

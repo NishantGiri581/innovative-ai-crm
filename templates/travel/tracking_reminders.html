@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Travel reminders{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Travel reminders</h1><p>Appointments due within 7 days and expiries within 30 days, including overdue records.</p></div></div>
+<nav class="actions" aria-label="Reminder category">
+  {% for label in groups %}<a class="btn" href="?group={{ label|urlencode }}"{% if label == group %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+</nav>
+<section class="card">
+  <h2>{{ group }}</h2>
+  <ul>
+    {% for record in page_obj %}
+      <li><a href="{% url 'travel:tracking_index' record.customer_id %}">{{ record.customer.name }}</a>
+          · {{ record }} · {% if show_appointment %}{{ record.appointment_on }} · {{ record.appointment_notice }}{% else %}{{ record.expires_on }} · {{ record.expiry_notice }}{% endif %}
+      </li>
+    {% empty %}<li>No reminders in this category.</li>{% endfor %}
+  </ul>
+  {% if page_obj.has_previous %}<a href="?group={{ group|urlencode }}&amp;page={{ page_obj.previous_page_number }}">Previous</a>{% endif %}
+  {% if page_obj.has_next %}<a href="?group={{ group|urlencode }}&amp;page={{ page_obj.next_page_number }}">Next</a>{% endif %}
+</section>
+{% endblock %}
