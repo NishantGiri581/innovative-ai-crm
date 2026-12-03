@@ -1524,3 +1524,24 @@ service added or contacted.
   739 passes and the same two existing failures recorded in Phase 19. The final travel and
   customer suite passed all 222 tests. The production deployment check reported the existing
   HSTS policy warning.
+
+---
+
+## Phase 22 — Vendor master and travel vouchers
+
+**Date:** 2026-12-03
+
+- The vendor master extends the shared supplier directory with GSTIN, contract dates and
+  references, a protected-archive document ID, and settlement details. Owners maintain the
+  directory, managers can view it, and reservation staff can select matching vendor names.
+- Confirmed manual hotel, flight, transport and sightseeing reservations can issue printable
+  vouchers. Each version freezes the customer-facing itinerary, traveller, booking, supplier
+  and cancellation details with the PDF bytes. PostgreSQL blocks updates and deletes to issued
+  versions. Agency-recorded status stays distinct from supplier confirmation received manually.
+- All 11 Phase 22 tests passed. They cover role and branch scope, reservation state, concurrent
+  issuance, version history, PDF content and pagination. Visual review checked multipage Latin
+  and Devanagari examples. The pagination test found a footer-only trailing page, which was fixed.
+- Ruff, Django checks, the dependency audit and migration checks passed. Migration
+  `travel/0012_vendor_master_and_vouchers` was applied, reversed and reapplied on disposable
+  PostgreSQL. The deployment check reported the existing HSTS policy warning. The full Windows
+  run passed 752 tests and hit the same two failures recorded in Phase 21.

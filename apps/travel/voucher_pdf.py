@@ -13,7 +13,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFError, TTFont
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
+from reportlab.platypus import Paragraph, SimpleDocTemplate
 
 INK = colors.HexColor("#122832")
 ACCENT = colors.HexColor("#155B65")
@@ -83,7 +83,6 @@ def render_voucher(number, version, issued, snapshot):
                 )
             text = escape(line).replace("\r\n", "\n").replace("\r", "\n").replace("\n", "<br/>")
             story.append(Paragraph(text, styles["body"]))
-        story.append(Spacer(1, 3))
 
     def footer(canvas, doc):
         canvas.saveState()
