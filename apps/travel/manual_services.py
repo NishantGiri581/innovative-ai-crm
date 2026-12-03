@@ -13,7 +13,8 @@ from apps.audit.services import model_changes, record_event
 from apps.leads.models import Pipeline
 from apps.leads.selectors import leads_for
 
-from .models import ItineraryDay, ManualTravelService, TravelPackage
+from .forms import reservation_suppliers
+from .models import ItineraryDay, ManualTravelService, TravelPackage, TravelSupplier
 
 Service = ManualTravelService
 Status = Service.Status
@@ -27,6 +28,11 @@ KIND_FIELDS = {
     Service.Kind.FLIGHT: ("origin", "destination"),
     Service.Kind.TRANSPORT: ("transport_type", "origin", "destination", "driver"),
     Service.Kind.SIGHTSEEING: ("activity", "itinerary_day", "package"),
+}
+SUPPLIER_TYPES = {
+    Service.Kind.FLIGHT: TravelSupplier.Type.AIRLINE,
+    Service.Kind.TRANSPORT: TravelSupplier.Type.TRANSPORT,
+    Service.Kind.SIGHTSEEING: TravelSupplier.Type.SIGHTSEEING,
 }
 
 
@@ -45,6 +51,7 @@ class ManualTravelServiceForm(forms.ModelForm):
         model = Service
         fields = (
             "provider",
+            "supplier",
             "reference",
             "origin",
             "destination",
@@ -69,6 +76,7 @@ class ManualTravelServiceForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         record = self.instance
+        self.fields["supplier"].queryset = reservation_suppliers(SUPPLIER_TYPES[record.kind], record.supplier_id)
         relevant_fields = KIND_FIELDS[record.kind]
         for field in set().union(*KIND_FIELDS.values()) - set(relevant_fields):
             del self.fields[field]
@@ -119,7 +127,7 @@ class ManualTravelServiceForm(forms.ModelForm):
         if self.instance.pk and (status == Status.CANCELLED or self.instance.status == Status.CONFIRMED):
             allowed = {"version", "status", "cancel_reason"}
             if status == Status.CONFIRMED:
-                allowed.update({"confirmation_basis", "reference"})
+                allowed.update({"confirmation_basis", "reference", "supplier"})
             if set(self.changed_data) - allowed:
                 self.add_error(None, "Keep the recorded details when cancelling or completing a service.")
         return data

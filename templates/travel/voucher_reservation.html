@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Travel vouchers{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Travel vouchers</h1>
+    <p>{{ record }} · {{ record.get_status_display }} · <a href="{% url 'leads:detail' lead.pk %}">Enquiry #{{ lead.pk }}</a></p>
+  </div>
+</div>
+{% if conflict %}<p class="card notice warn" role="alert">{{ conflict }}</p>{% endif %}
+<section class="card">
+  <h2>Issued versions</h2>
+  {% if not eligible and versions %}<p class="notice warn">This reservation is no longer eligible for issue. The PDFs below are historical copies.</p>{% endif %}
+  <ul>
+    {% for version in versions %}
+      <li><a href="{% url 'travel:voucher_pdf' version.pk %}">Download {{ version.number }} v{{ version.version }} (PDF)</a>
+          · {{ version.issued_at }}{% if not forloop.first %} · Superseded{% endif %}</li>
+    {% empty %}
+      <li>No voucher has been issued.</li>
+    {% endfor %}
+  </ul>
+</section>
+{% if eligible and not conflict %}
+<section class="card">
+  <h2>{% if latest %}Issue a revised voucher{% else %}Issue a voucher{% endif %}</h2>
+  <p>{% if external %}Supplier confirmation was recorded manually{% if reference %} under {{ reference }}{% endif %}.{% else %}This reservation was recorded by the agency. Supplier confirmation is unverified.{% endif %} No live availability check was performed.</p>
+  <form method="post">
+    {% csrf_token %}
+    {% include "partials/form_fields.html" %}
+    <button class="btn btn-primary" type="submit">{% if latest %}Issue new version{% else %}Issue voucher{% endif %}</button>
+  </form>
+</section>
+{% elif not eligible %}
+<p>Issue requires an active confirmed reservation.</p>
+{% endif %}
+{% endblock %}

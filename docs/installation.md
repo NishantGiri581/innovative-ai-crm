@@ -269,3 +269,11 @@ are attachments. Handle downloaded copies according to your document retention p
 For document access, grant `travel.access_travel_documents` to selected staff via Django
 permissions in the application's management shell. Owners have document access by role.
 The permission also requires the customer's existing scope and recorded consent.
+
+## 10. Travel voucher PDF font
+
+Voucher PDF generation is local to the CRM. The bundled font covers common Latin text.
+For additional scripts, set `CRM_VOUCHER_FONT` in the CRM service environment to the absolute
+path of a readable TrueType font that covers the names and terms staff enter, then restart the
+service. A voucher is held for correction if the configured font cannot display a character.
+Changing the font affects new issues only. Previously issued versions retain their original PDF.

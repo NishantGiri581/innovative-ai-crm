@@ -7,6 +7,7 @@ from .models import HotelReservation, TravelBooking
 
 EDIT_FIELDS = [
     "hotel_name",
+    "supplier",
     "location",
     "room_category",
     "rooms",
@@ -41,7 +42,7 @@ STATUS_TRANSITIONS = {
 
 @transaction.atomic
 def create_reservation(request, booking, form) -> HotelReservation:
-    locked_booking = TravelBooking.objects.select_for_update().select_related("deal").get(pk=booking.pk)
+    locked_booking = TravelBooking.objects.select_for_update(of=("self",)).select_related("deal").get(pk=booking.pk)
     if locked_booking.status != TravelBooking.Status.CONFIRMED:
         raise LeadActionError("Hotel reservations can only be added to an active confirmed booking.")
     reservation = form.save(commit=False)
@@ -61,7 +62,9 @@ def create_reservation(request, booking, form) -> HotelReservation:
 
 @transaction.atomic
 def update_reservation(request, reservation, form) -> HotelReservation:
-    current = HotelReservation.objects.select_for_update().select_related("booking__deal").get(pk=reservation.pk)
+    current = (
+        HotelReservation.objects.select_for_update(of=("self",)).select_related("booking__deal").get(pk=reservation.pk)
+    )
     if current.status in (HotelReservation.Status.CANCELLED, HotelReservation.Status.COMPLETED):
         raise LeadActionError("Cancelled and completed hotel reservations are kept as read-only history.")
     if form.cleaned_data["status"] not in STATUS_TRANSITIONS[current.status]:

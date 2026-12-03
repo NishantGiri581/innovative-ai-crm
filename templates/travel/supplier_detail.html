@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}{{ supplier.name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>{{ supplier.name }}</h1><p><a href="{% url 'travel:supplier_list' %}">Travel vendors</a> · {{ supplier.get_supplier_type_display }} · {% if supplier.is_active %}Active{% else %}Inactive{% endif %}</p></div>
+  {% if user.role == "owner" %}<a class="btn btn-primary" href="{% url 'travel:supplier_edit' supplier.pk %}">Edit vendor</a>{% endif %}
+</div>
+<div class="grid grid-2">
+  <section class="card">
+    <h2>Contacts</h2>
+    <dl class="details">
+      <dt>Internal contact</dt><dd>{{ supplier.contact_name|default:"—" }}</dd>
+      <dt>Internal email</dt><dd>{{ supplier.email|default:"—" }}</dd>
+      <dt>Internal phone</dt><dd>{{ supplier.phone|default:"—" }}</dd>
+      <dt>City</dt><dd>{{ supplier.city|default:"—" }}</dd>
+      <dt>Traveller-facing email</dt><dd>{{ supplier.service_email|default:"—" }}</dd>
+      <dt>Traveller-facing phone</dt><dd>{{ supplier.service_phone|default:"—" }}</dd>
+    </dl>
+    {% if supplier.notes %}<p class="prewrap">{{ supplier.notes }}</p>{% endif %}
+  </section>
+  <section class="card">
+    <h2>Contract and settlement</h2>
+    <dl class="details">
+      <dt>GSTIN</dt><dd>{{ supplier.gstin|default:"—" }}</dd>
+      <dt>Contract reference</dt><dd>{{ supplier.contract_reference|default:"—" }}</dd>
+      <dt>Contract start</dt><dd>{{ supplier.contract_start|default:"—" }}</dd>
+      <dt>Contract expiry</dt><dd>{{ supplier.contract_expiry|default:"—" }}</dd>
+      <dt>Document reference</dt><dd>{{ supplier.document_reference|default:"—" }}</dd>
+      <dt>Settlement terms</dt><dd>{{ supplier.settlement_terms|default:"—" }}</dd>
+      <dt>Settlement currency</dt><dd>{{ supplier.settlement_currency|default:"—" }}</dd>
+      <dt>Settlement reference</dt><dd>{{ supplier.settlement_reference|default:"—" }}</dd>
+    </dl>
+  </section>
+</div>
+{% endblock %}

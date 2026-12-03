@@ -2,7 +2,7 @@
 {% block title %}Travel suppliers{% endblock %}
 {% block content %}
 <div class="page-head">
-  <div><h1>Travel suppliers</h1><p>Manually maintained supplier contacts; no availability, booking or pricing is fetched.</p></div>
+  <div><h1>Travel vendors</h1><p>Manually maintained vendor records.</p></div>
   {% if user.role == "owner" %}
   <a class="btn btn-primary" href="{% url 'travel:supplier_create' %}">Add supplier</a>
   {% endif %}
@@ -13,7 +13,7 @@
     <tbody>
     {% for supplier in suppliers %}
       <tr>
-        <td>{{ supplier.name }}</td>
+        <td><a href="{% url 'travel:supplier_detail' supplier.pk %}">{{ supplier.name }}</a></td>
         <td>{{ supplier.get_supplier_type_display }}</td>
         <td>{% if supplier.contact_name %}{{ supplier.contact_name }}<br>{% endif %}{{ supplier.email|default:supplier.phone|default:"—" }}</td>
         <td>{{ supplier.city|default:"—" }}</td>

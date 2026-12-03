@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from django import forms
 from django.db import models
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.leads.forms import limit_number, money_field
@@ -95,6 +96,19 @@ class TravelPackageForm(forms.ModelForm):
 
 
 class TravelSupplierForm(forms.ModelForm):
+    gstin = forms.RegexField(
+        r"\A[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][A-Z0-9]Z[A-Z0-9]\Z",
+        label="GSTIN",
+        required=False,
+        max_length=15,
+    )
+    document_reference = forms.RegexField(
+        r"\A[A-Za-z0-9][A-Za-z0-9._-]*\Z",
+        max_length=120,
+        required=False,
+        help_text="Internal document ID from your protected archive.",
+    )
+
     class Meta:
         model = TravelSupplier
         fields = [
@@ -104,16 +118,52 @@ class TravelSupplierForm(forms.ModelForm):
             "email",
             "phone",
             "city",
+            "service_email",
+            "service_phone",
+            "gstin",
+            "contract_reference",
+            "contract_start",
+            "contract_expiry",
+            "document_reference",
+            "settlement_terms",
+            "settlement_currency",
+            "settlement_reference",
             "notes",
             "is_active",
         ]
-        widgets = {"notes": forms.Textarea(attrs={"rows": 3})}
+        widgets = {
+            "notes": forms.Textarea(attrs={"rows": 3}),
+            "contract_start": DateInput(),
+            "contract_expiry": DateInput(),
+        }
+        help_texts = {
+            "service_email": "Contact shared on vouchers when linked to this vendor.",
+            "service_phone": "Contact shared on vouchers when linked to this vendor.",
+            "settlement_reference": (
+                "Internal accounting reference. Keep bank details and credentials out of this field."
+            ),
+        }
 
     def clean_name(self):
         value = " ".join(self.cleaned_data["name"].split())
         if TravelSupplier.objects.filter(name__iexact=value).exclude(pk=getattr(self.instance, "pk", None)).exists():
             raise forms.ValidationError("A supplier with this name already exists.")
         return value
+
+    def clean(self):
+        data = super().clean()
+        start, expiry = data.get("contract_start"), data.get("contract_expiry")
+        if start and expiry and expiry < start:
+            self.add_error("contract_expiry", "Contract expiry cannot precede the start date.")
+        return data
+
+
+def reservation_suppliers(supplier_type, current_id):
+    return (
+        TravelSupplier.objects.filter(supplier_type=supplier_type)
+        .filter(Q(is_active=True) | Q(pk=current_id))
+        .only("name")
+    )
 
 
 class SupplierCostLineForm(forms.ModelForm):
@@ -463,6 +513,7 @@ class HotelReservationForm(forms.ModelForm):
         model = HotelReservation
         fields = [
             "hotel_name",
+            "supplier",
             "location",
             "room_category",
             "rooms",
@@ -490,6 +541,7 @@ class HotelReservationForm(forms.ModelForm):
     def __init__(self, *args, booking, **kwargs):
         super().__init__(*args, **kwargs)
         self.booking = booking
+        self.fields["supplier"].queryset = reservation_suppliers(TravelSupplier.Type.HOTEL, self.instance.supplier_id)
         limit_number(self.fields["rooms"], min_value=1, max_value=999)
         limit_number(self.fields["occupants"], min_value=1, max_value=999)
 

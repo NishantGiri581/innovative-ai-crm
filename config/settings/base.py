@@ -102,6 +102,7 @@ SECURE_REFERRER_POLICY = "same-origin"
 
 # Dedicated Fernet keys, newest first. Blank disables sensitive writes and reads.
 CRM_TRAVEL_DATA_KEYS = env("CRM_TRAVEL_DATA_KEYS", "")
+CRM_VOUCHER_FONT = env("CRM_VOUCHER_FONT", "")
 
 # Login throttling (apps.accounts.throttle)
 CRM_LOGIN_MAX_FAILURES_PER_USERNAME = env_int("CRM_LOGIN_MAX_FAILURES_PER_USERNAME", 5)

@@ -188,7 +188,8 @@
           <td>{{ hotel.room_category }}<br><span class="muted">{{ hotel.rooms }} room{{ hotel.rooms|pluralize }} · {{ hotel.occupants }} occupant{{ hotel.occupants|pluralize }}</span></td>
           <td><span class="badge badge-booking-{{ hotel.status }}">{{ hotel.get_status_display }}</span></td>
           <td>{{ hotel.get_confirmation_basis_display }}{% if hotel.reference_number %}<br><span class="muted">Ref: {{ hotel.reference_number }}</span>{% endif %}</td>
-          <td>{% if hotel.status != 'cancelled' and hotel.status != 'completed' %}<a href="{% url 'travel:hotel_edit' hotel.pk %}">Edit</a>{% else %}<span class="muted">History</span>{% endif %}</td>
+          <td>{% if hotel.status != 'cancelled' and hotel.status != 'completed' %}<a href="{% url 'travel:hotel_edit' hotel.pk %}">Edit</a>{% endif %}
+              <a href="{% url 'travel:voucher_reservation' 'hotel' hotel.pk %}">Vouchers</a></td>
         </tr>
       {% empty %}
         <tr><td colspan="5" class="empty">No hotel reservations recorded.</td></tr>

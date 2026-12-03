@@ -1,6 +1,6 @@
 # Architecture — Innovative Ai CRM
 
-Status: Phase 21 adds visa, travel insurance and customer document tracking to the manual travel workflows.
+Status: Phase 22 adds vendor master records and versioned travel vouchers to the manual travel workflows.
 
 ## Deployment model
 
@@ -541,3 +541,31 @@ declared MIME type and signature. It uses bounded in-memory handling before CSRF
 request. The database stores authenticated ciphertext for files, internal references, passport
 numbers and policy numbers. Original filenames are discarded. Downloads use authenticated
 attachment responses with a generated filename, `nosniff` and `no-store`.
+
+## Phase 22 vendor master and travel vouchers
+
+The existing travel supplier directory is the vendor master for hotels, airlines, transport,
+sightseeing and insurance vendors. Owners maintain the directory and managers can view it.
+Vendor profiles include internal contacts, GSTIN, contract dates and reference, protected
+archive document reference, and settlement terms, currency and accounting reference.
+Document files stay in the protected archive and vendor records carry its internal ID.
+Traveller-facing contacts are separate from internal contacts. Scoped reservation staff can
+link active vendors of the matching type using a name-only selector.
+
+Open **Vouchers** on a manual hotel, flight, transport or sightseeing reservation. Issue requires
+a confirmed reservation and an active confirmed trip booking when one exists. The form requires
+cancellation terms, accepts a full traveller name list, and can include a shared or final
+itinerary from the same enquiry. Every voucher includes the reservation schedule. The printout
+distinguishes confirmation received from a supplier and entered by staff from an agency-recorded
+reservation with supplier confirmation still unverified. The CRM never checks live availability.
+The PDF uses traveller-facing contact fields and omits vendor finance, internal contacts,
+protected-archive references and itinerary notes.
+
+The permanent voucher number is derived from the reservation ID with separate `TV-H` and
+`TV-S` prefixes for hotels and other services. Reissuing with changed content increments the
+version. Identical content keeps the existing version. Issuance serializes on the enquiry and
+locks the booking and reservation so stale or concurrent submissions cannot overwrite history.
+Issued snapshots and their exact PDF bytes are stored together; PostgreSQL rejects updates and
+deletions. The voucher page flags superseded versions and keeps past copies available after a
+cancellation. Download and issue access follow the enquiry's existing branch and assignment
+scope. The audit log records voucher issuance.

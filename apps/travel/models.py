@@ -95,6 +95,16 @@ class TravelSupplier(models.Model):
     email = models.EmailField(blank=True)
     phone = models.CharField(max_length=40, blank=True)
     city = models.CharField(max_length=80, blank=True)
+    service_email = models.EmailField("traveller-facing email", blank=True)
+    service_phone = models.CharField("traveller-facing phone", max_length=40, blank=True)
+    gstin = models.CharField("GSTIN", max_length=15, blank=True)
+    contract_reference = models.CharField(max_length=120, blank=True)
+    contract_start = models.DateField(null=True, blank=True)
+    contract_expiry = models.DateField(null=True, blank=True)
+    document_reference = models.CharField(max_length=120, blank=True)
+    settlement_terms = models.CharField(max_length=250, blank=True)
+    settlement_currency = models.CharField(max_length=3, choices=Currency.choices, blank=True)
+    settlement_reference = models.CharField(max_length=120, blank=True)
     notes = models.TextField(blank=True)
     is_active = models.BooleanField(default=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
@@ -105,6 +115,12 @@ class TravelSupplier(models.Model):
         ordering = ["name"]
         constraints = [
             models.UniqueConstraint(Upper("name"), name="travel_supplier_name_unique_ci"),
+            models.CheckConstraint(
+                condition=Q(contract_start__isnull=True)
+                | Q(contract_expiry__isnull=True)
+                | Q(contract_expiry__gte=F("contract_start")),
+                name="travel_supplier_contract_dates_ordered",
+            ),
         ]
 
     def __str__(self) -> str:
@@ -611,6 +627,7 @@ class HotelReservation(models.Model):
         SUPPLIER_CONFIRMED = "supplier_confirmed", "Supplier confirmed — recorded manually"
 
     booking = models.ForeignKey(TravelBooking, on_delete=models.PROTECT, related_name="hotel_reservations")
+    supplier = models.ForeignKey(TravelSupplier, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
     hotel_name = models.CharField(max_length=160)
     location = models.CharField(max_length=160)
     room_category = models.CharField(max_length=120)
@@ -680,6 +697,7 @@ class ManualTravelService(models.Model):
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.DRAFT)
     confirmation_basis = models.CharField(max_length=6, choices=Basis.choices, default=Basis.MANUAL)
     provider = models.CharField(max_length=160)
+    supplier = models.ForeignKey(TravelSupplier, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
     reference = models.CharField(max_length=80, blank=True)
     origin = models.CharField(max_length=120, blank=True)
     destination = models.CharField(max_length=120, blank=True)
@@ -728,3 +746,34 @@ class ManualTravelService(models.Model):
 
     def __str__(self):
         return f"{self.get_kind_display()} · {self.activity or self.provider}"
+
+
+class VoucherVersion(models.Model):
+    """A frozen, issued voucher. A revision inserts a separate row."""
+
+    hotel = models.ForeignKey(HotelReservation, on_delete=models.PROTECT, null=True, related_name="voucher_versions")
+    service = models.ForeignKey(
+        ManualTravelService, on_delete=models.PROTECT, null=True, related_name="voucher_versions"
+    )
+    number = models.CharField(max_length=32)
+    version = models.PositiveIntegerField()
+    snapshot = models.JSONField()
+    pdf = models.BinaryField()
+    issued_at = models.DateTimeField()
+    issued_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+
+    class Meta:
+        ordering = ["-version"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(hotel__isnull=False, service__isnull=True) | Q(hotel__isnull=True, service__isnull=False),
+                name="voucher_exactly_one_reservation",
+            ),
+            models.CheckConstraint(condition=Q(version__gte=1), name="voucher_version_positive"),
+            models.UniqueConstraint(fields=["hotel", "version"], name="voucher_hotel_version_unique"),
+            models.UniqueConstraint(fields=["service", "version"], name="voucher_service_version_unique"),
+            models.UniqueConstraint(fields=["number", "version"], name="voucher_number_version_unique"),
+        ]
+
+    def __str__(self):
+        return f"{self.number} v{self.version}"

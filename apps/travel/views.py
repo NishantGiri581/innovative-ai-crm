@@ -8,6 +8,7 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
+from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods, require_POST
 
 from apps.accounts.assignment import can_reassign
@@ -173,15 +174,27 @@ def package_create(request):
     return render(request, "travel/package_form.html", {"form": form})
 
 
+@never_cache
 @manager_or_owner_required
 def supplier_list(request):
-    suppliers = TravelSupplier.objects.all()
+    suppliers = TravelSupplier.objects.only(
+        "name", "supplier_type", "contact_name", "email", "phone", "city", "is_active"
+    )
     page = Paginator(suppliers, 25).get_page(request.GET.get("page"))
     return render(request, "travel/supplier_list.html", {"suppliers": page.object_list, "page": page})
 
 
+@never_cache
+@manager_or_owner_required
+def supplier_detail(request, pk):
+    supplier = get_object_or_404(TravelSupplier, pk=pk)
+    return render(request, "travel/supplier_detail.html", {"supplier": supplier})
+
+
+@never_cache
 @owner_required
 @require_http_methods(["GET", "POST"])
+@sensitive_post_parameters()
 def supplier_create(request):
     form = TravelSupplierForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
@@ -205,8 +218,10 @@ def supplier_create(request):
     return render(request, "travel/supplier_form.html", {"form": form, "creating": True})
 
 
+@never_cache
 @owner_required
 @require_http_methods(["GET", "POST"])
+@sensitive_post_parameters()
 def supplier_edit(request, pk):
     supplier = get_object_or_404(TravelSupplier, pk=pk)
     form = TravelSupplierForm(request.POST or None, instance=supplier)

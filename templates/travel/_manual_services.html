@@ -23,6 +23,7 @@
     {% if service.status != 'cancelled' and service.status != 'completed' %}
     <a href="{% url 'travel:service_edit' service.pk %}">Edit {{ service.get_kind_display|lower }}</a>
     {% endif %}
+    <a href="{% url 'travel:voucher_reservation' 'service' service.pk %}">Vouchers</a>
   </section>
   {% empty %}
   <p class="muted">No travel services recorded yet.</p>
