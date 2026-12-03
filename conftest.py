@@ -10,7 +10,7 @@ PASSWORD = "Test-pass-2026!"
 
 @pytest.fixture
 def business(db):
-    return Business.objects.create(name="Demo Mobiles", vertical=Business.Vertical.SHOWROOM)
+    return Business.objects.create(name="Demo Holidays", vertical=Business.Vertical.TRAVEL)
 
 
 @pytest.fixture
@@ -87,10 +87,24 @@ def login(client):
 
 
 @pytest.fixture
-def showroom(business):
-    from apps.leads.services import enable_preset
+def other_pipeline(business):
+    """A second, generic (non-travel) pipeline, to prove travel-only code paths don't break ordinary ones."""
+    from apps.leads.models import Pipeline, Stage
+    from apps.leads.services import set_default_pipeline
 
-    return enable_preset("showroom", make_default=True)
+    pipeline = Pipeline.objects.create(name="General sales", preset=Pipeline.Preset.CUSTOM)
+    Stage.objects.bulk_create(
+        [
+            Stage(pipeline=pipeline, key="new", name="New Enquiry", kind=Stage.Kind.OPEN, position=10),
+            Stage(pipeline=pipeline, key="demo", name="Product Demo", kind=Stage.Kind.OPEN, position=20),
+            Stage(pipeline=pipeline, key="negotiation", name="Negotiation", kind=Stage.Kind.OPEN, position=30),
+            Stage(pipeline=pipeline, key="follow_up", name="Follow-up", kind=Stage.Kind.OPEN, position=40),
+            Stage(pipeline=pipeline, key="won", name="Sale Closed", kind=Stage.Kind.WON, position=50),
+            Stage(pipeline=pipeline, key="lost", name="Lost", kind=Stage.Kind.LOST, position=60),
+        ]
+    )
+    set_default_pipeline(pipeline)
+    return pipeline
 
 
 @pytest.fixture

@@ -48,14 +48,14 @@ def _booking(lead, amount, paid, start):
 
 
 @pytest.fixture
-def data(org, showroom, travel_pipeline):
+def data(org, other_pipeline, travel_pipeline):
     a = make_customer("Rahul Verma", "+919876501234", org["branch_a"], org["sales_a"])
     b = make_customer("Vikram Rao", "+919822222222", org["branch_b"], org["sales_b"])
-    la = make_lead(a, showroom, requirement="iPhone")
-    lb = make_lead(b, showroom, requirement="Galaxy")
+    la = make_lead(a, other_pipeline, requirement="iPhone")
+    lb = make_lead(b, other_pipeline, requirement="Galaxy")
     _fu(la, timezone.now() - dt.timedelta(days=2))
     _fu(lb, timezone.now() - dt.timedelta(days=2))
-    stale = make_lead(a, showroom, requirement="Old")
+    stale = make_lead(a, other_pipeline, requirement="Old")
     Lead.objects.filter(pk=stale.pk).update(last_activity_at=timezone.now() - dt.timedelta(days=10))
     trip_a = make_lead(a, travel_pipeline)
     _booking(trip_a, "45000", "10000", TODAY + dt.timedelta(days=3))

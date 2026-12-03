@@ -240,8 +240,8 @@ def test_invalid_booking_rejected(client, trip, overrides, field):
 
 
 @pytest.mark.django_db
-def test_non_travel_enquiry_has_no_booking_page(client, trip, showroom):
-    lead = make_lead(trip["rahul"], showroom)
+def test_non_travel_enquiry_has_no_booking_page(client, trip, other_pipeline):
+    lead = make_lead(trip["rahul"], other_pipeline)
     client.force_login(trip["sales_a"])
     assert client.get(reverse("travel:confirm_booking", args=[lead.pk])).status_code == 404
     travel_lead = _travel_lead(trip)

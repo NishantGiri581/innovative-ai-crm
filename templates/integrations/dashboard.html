@@ -24,11 +24,21 @@
   {% endif %}
 </section>
 
+<section class="card">
+  <h2>Razorpay payment links</h2>
+  {% if razorpay_configured %}
+  <p>Enabled and configured. Outbound link creation runs through the durable outbox.</p>
+  {% else %}
+  <p>Disabled. Set <code>RAZORPAY_ENABLED=true</code> and all three <code>RAZORPAY_*</code> credentials
+     in the server environment to enable payment links and signed webhook processing.</p>
+  {% endif %}
+</section>
+
 <section class="card table-wrap">
   <h2>Outbound queue</h2>
   <p class="muted small">Every integration that sends something out (WhatsApp, email, calendar sync, accounting,
-    ...) queues it here first; <code>manage.py process_outbox</code> delivers it. None of the send-side
-    integrations are configured yet, so this stays empty until one is.</p>
+    ...) queues it here first; <code>manage.py process_outbox</code> delivers it when a provider is enabled
+    and configured.</p>
   <table class="data">
     <thead><tr><th>Status</th><th>Count</th></tr></thead>
     <tbody>
@@ -50,8 +60,55 @@
         <td>{{ task.attempts }}/{{ task.max_attempts }}</td>
         <td>{{ task.last_error|truncatechars:120 }}</td>
         <td class="nowrap">{{ task.updated_at|date:"d M H:i" }}</td>
-        <td><form method="post" action="{% url 'integrations:outbox_retry' task.pk %}">{% csrf_token %}
-          <button type="submit" class="btn btn-secondary btn-sm">Retry</button></form></td>
+        <td>
+          {% if task.result.reservation_released %}
+          <span class="muted small">Reservation released; retry disabled.</span>
+          {% else %}
+          {% if task.provider == "razorpay" and task.kind == "create_payment_link" %}
+          <details class="stack-top">
+            <summary>Adopt a link found in Razorpay</summary>
+            <form method="post" action="{% url 'integrations:payment_link_attach' task.pk %}">
+              {% csrf_token %}
+              <label class="small">Razorpay payment-link ID
+                <input type="text" name="payment_link_id" maxlength="120" required></label>
+              <label class="small">Hosted payment URL
+                <input type="url" name="short_url" maxlength="500" required></label>
+              <label class="small"><input type="checkbox" name="amount_verified" value="on" required>
+                I verified the exact amount and INR currency in Razorpay.</label>
+              <button type="submit" class="btn btn-secondary btn-sm">Adopt existing link</button>
+            </form>
+          </details>
+          {% endif %}
+          <form method="post" action="{% url 'integrations:outbox_retry' task.pk %}">{% csrf_token %}
+            {% if task.provider == "razorpay" and task.kind == "create_payment_link" %}
+            <label class="small"><input type="checkbox" name="confirm_provider_checked" value="yes" required>
+              I confirmed no active link exists; if I found one, I will attach it on the sale.</label>
+            {% endif %}
+            <button type="submit" class="btn btn-secondary btn-sm">Retry</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+{% if recent_inbound_errors %}
+<section class="card table-wrap">
+  <h2>Razorpay events needing reconciliation</h2>
+  <p class="muted small">A captured payment is never rounded down to fit a balance. Review the provider payment against the local sale before retrying.</p>
+  <table class="data">
+    <thead><tr><th>Event</th><th>Issue</th><th>Received</th><th></th></tr></thead>
+    <tbody>
+      {% for event in recent_inbound_errors %}
+      <tr>
+        <td>{{ event.external_event_id }}</td>
+        <td>{{ event.error|truncatechars:160 }}</td>
+        <td class="nowrap">{{ event.received_at|date:"d M H:i" }}</td>
+        <td><form method="post" action="{% url 'integrations:inbound_retry' event.pk %}">{% csrf_token %}
+          <button type="submit" class="btn btn-secondary btn-sm">Reconcile / retry</button></form></td>
       </tr>
       {% endfor %}
     </tbody>

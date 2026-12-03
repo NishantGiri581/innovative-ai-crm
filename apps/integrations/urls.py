@@ -9,6 +9,10 @@ urlpatterns = [
     path("", views.dashboard, name="dashboard"),
     path("settings/", views.settings_update, name="settings_update"),
     path("outbox/<int:pk>/retry/", views.outbox_retry, name="outbox_retry"),
+    path("inbox/razorpay/<int:pk>/retry/", views.inbound_retry, name="inbound_retry"),
+    path("payment-links/<int:pk>/release/", views.payment_link_release, name="payment_link_release"),
+    path("payment-links/<int:pk>/attach/", views.payment_link_attach, name="payment_link_attach"),
+    path("enquiries/<int:lead_id>/payment-link/", views.payment_link, name="payment_link"),
     # Not owner-only: scoped to whoever can already see the lead (leads_for), like the rest of the
     # enquiry pages. Linked from the lead detail page, not from the owner-only screens above.
     path("enquiries/<int:lead_id>/quotation.pdf", views.quotation_pdf, name="quotation_pdf"),

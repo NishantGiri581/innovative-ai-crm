@@ -96,7 +96,7 @@ none of the below has been provisioned, and none will be without asking first:
 | Facebook/Instagram Lead Ads | A Meta Business account, a connected Facebook Page, access to the Lead Ads forms, and (for anything beyond manual CSV export from Meta) Meta App Review |
 | Email | An SMTP account or a transactional email provider (e.g. Amazon SES, Postmark, SendGrid) and a sending domain with SPF/DKIM |
 | Google Calendar | A Google Cloud project, an OAuth consent screen (verified, if used by more than a handful of test accounts), and which staff calendars to sync |
-| Razorpay | A live Razorpay merchant account (KYC completed), API keys, and a decision on who reconciles webhook failures |
+| Razorpay | Payment-link and signed-webhook code is implemented but has only mocked provider tests. It remains disabled unless `RAZORPAY_ENABLED=true` and `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` are set in the protected server environment. Going live still requires an owner-provisioned merchant account with KYC, a public HTTPS webhook reachability decision, a reconciliation owner, and sandbox/provider acceptance. Uncertain link creation requires an owner to check the provider dashboard before retrying or releasing the reserved balance. Do not treat it as production-verified. |
 | Tally | Which Tally version is in use (the XML import/export format differs by version) and whether Tally runs on the same LAN as the CRM server |
 | Zoho Books | A Zoho Books account/org, an OAuth client (Zoho API Console), and the chart-of-accounts/tax mapping to use |
 | Cloud telephony | A provider account (e.g. Exotel, Knowlarity, Twilio — whichever serves the business's market) and, if call recording is wanted, the legal notice/consent text to play |

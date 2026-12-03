@@ -11,17 +11,17 @@ from conftest import make_customer, make_lead
 
 
 @pytest.fixture
-def world(org, showroom):
+def world(org, other_pipeline):
     c_a = make_customer("Rahul Sharma", "+919876543210", org["branch_a"], org["sales_a"])
     c_b = make_customer("Vikram Rao", "+919822222222", org["branch_b"], org["sales_b"])
     return {
         **org,
-        "pipeline": showroom,
+        "pipeline": other_pipeline,
         "c_a": c_a,
         "c_b": c_b,
-        "lead_a": make_lead(c_a, showroom, requirement="iPhone 16"),
-        "lead_a2": make_lead(c_a, showroom, assigned_to=org["sales_a2"], requirement="AirPods"),
-        "lead_b": make_lead(c_b, showroom, requirement="Galaxy S25"),
+        "lead_a": make_lead(c_a, other_pipeline, requirement="iPhone 16"),
+        "lead_a2": make_lead(c_a, other_pipeline, assigned_to=org["sales_a2"], requirement="AirPods"),
+        "lead_b": make_lead(c_b, other_pipeline, requirement="Galaxy S25"),
     }
 
 
@@ -369,7 +369,7 @@ def test_owner_enables_travel_preset_idempotently(client, world):
     ]
     assert travel.stages.get(key="booking_confirmed").kind == "won"
     assert travel.stages.get(key="lost").kind == "lost"
-    assert Pipeline.objects.get(preset="showroom").is_default  # showroom keeps working as default
+    assert Pipeline.objects.get(preset="custom").is_default  # the custom pipeline keeps working as default
     assert AuditEvent.objects.filter(action="pipeline.enabled").count() == 2
 
 
@@ -423,9 +423,9 @@ def test_default_pipeline_cannot_be_switched_off(client, world):
 
 @pytest.mark.django_db
 def test_enable_preset_function_is_idempotent(business):
-    a = enable_preset("coaching")
-    b = enable_preset("coaching")
-    assert a.pk == b.pk and a.stages.count() == 6
+    a = enable_preset("travel")
+    b = enable_preset("travel")
+    assert a.pk == b.pk and a.stages.count() == 7
 
 
 @pytest.mark.django_db

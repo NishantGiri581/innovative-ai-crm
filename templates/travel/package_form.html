@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Add package{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Add package</h1><p>Enter vendor-confirmed or internally approved catalog details only.</p></div></div>
+<div class="card form">
+  <form method="post" novalidate>
+    {% csrf_token %}
+    {% include "partials/form_fields.html" %}
+    <button type="submit" class="btn btn-primary">Save package</button>
+  </form>
+</div>
+{% endblock %}

@@ -67,10 +67,10 @@ def test_travel_enquiry_saves_linked_record(client, trip):
 
 
 @pytest.mark.django_db
-def test_travel_form_shown_only_for_travel_pipeline(client, trip, showroom):
+def test_travel_form_shown_only_for_travel_pipeline(client, trip, other_pipeline):
     client.force_login(trip["sales_a"])
-    showroom_url = reverse("leads:create") + f"?customer={trip['rahul'].pk}&pipeline={showroom.pk}"
-    assert client.get(showroom_url).context["travel_form"] is None
+    other_pipeline_url = reverse("leads:create") + f"?customer={trip['rahul'].pk}&pipeline={other_pipeline.pk}"
+    assert client.get(other_pipeline_url).context["travel_form"] is None
     assert client.get(_create_url(trip)).context["travel_form"] is not None
 
 
@@ -193,8 +193,8 @@ def test_invalid_quote_rejected(client, trip, overrides):
 
 
 @pytest.mark.django_db
-def test_quote_on_non_travel_enquiry_rejected(client, trip, showroom):
-    lead = make_lead(trip["rahul"], showroom)
+def test_quote_on_non_travel_enquiry_rejected(client, trip, other_pipeline):
+    lead = make_lead(trip["rahul"], other_pipeline)
     client.force_login(trip["sales_a"])
     _quote(client, lead)
     assert not TravelEnquiry.objects.filter(pk=lead.pk).exists()
@@ -229,9 +229,9 @@ def test_travel_list_and_board_show_trip(client, trip):
 
 
 @pytest.mark.django_db
-def test_showroom_workflow_still_works_with_travel_enabled(client, trip, showroom):
+def test_other_pipeline_workflow_still_works_with_travel_enabled(client, trip, other_pipeline):
     client.force_login(trip["sales_a"])
-    url = reverse("leads:create") + f"?customer={trip['rahul'].pk}&pipeline={showroom.pk}"
+    url = reverse("leads:create") + f"?customer={trip['rahul'].pk}&pipeline={other_pipeline.pk}"
     payload = {
         "source": "walk_in",
         "requirement": "iPhone 16",
@@ -240,7 +240,7 @@ def test_showroom_workflow_still_works_with_travel_enabled(client, trip, showroo
     }
     assert client.post(url, payload).status_code == 302
     lead = Lead.objects.get(requirement="iPhone 16")
-    assert lead.pipeline == showroom and not TravelEnquiry.objects.filter(pk=lead.pk).exists()
+    assert lead.pipeline == other_pipeline and not TravelEnquiry.objects.filter(pk=lead.pk).exists()
 
 
 @pytest.mark.django_db

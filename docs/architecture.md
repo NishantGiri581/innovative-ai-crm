@@ -1,6 +1,6 @@
 # Architecture — Innovative Ai CRM
 
-Status: Phase 6 (business dashboard, travel views, CSV import/export, offline assistant). This document grows with each phase.
+Status: Phase 18 supplier-costing slice (manual supplier directory and quotation costs), following quotation versions, itineraries, fixed departures and the completed payment/catalog slices. This document grows with each phase.
 
 ## Deployment model
 
@@ -9,8 +9,8 @@ Status: Phase 6 (business dashboard, travel views, CSV import/export, offline as
 - A business has many **branches**. Staff are assigned to branches.
 - Server: Ubuntu LTS (v1 official target). Staff use any modern browser over the office LAN.
   Gunicorn (app) behind Caddy (HTTPS, static files), managed by systemd. *(Ops files arrive in phase 7.)*
-- **Offline by design:** no CDN, web fonts, telemetry, external APIs or hosted auth. Enforced by
-  `tests/test_offline_assets.py`.
+- **Offline-capable core:** no CDN, web fonts, telemetry or hosted authentication. Optional
+  external integrations are not required for local CRM use and run only when configured.
 
 ## Stack (pinned in `uv.lock`)
 
@@ -119,12 +119,12 @@ Tested by `tests/test_permission_matrix.py` (51 role×page cases), `tests/test_b
 
 ## Enquiries and pipelines (phase 3)
 
-- **Pipelines and stages** are data, not code. `apps/leads/presets.py` defines four presets —
-  showroom, coaching, agency and **Tour & Travel** — each with ordered stages of kind `open`,
-  `won` or `lost`. One pipeline per preset (DB constraint), exactly one default (partial unique
-  index). The owner enables presets, renames/reorders/adds open stages and switches stages off
-  (blocked while open enquiries sit in them; won/lost stages cannot be switched off). Stage
-  `key`s are stable identifiers, so renaming never breaks behaviour.
+- **Pipelines and stages** are data, not code. `apps/leads/presets.py` defines the
+  **Tour & Travel** preset — ordered stages of kind `open`, `won` or `lost`. Owners can also
+  create their own custom pipelines. One pipeline per preset (DB constraint), exactly one
+  default (partial unique index). The owner enables presets, renames/reorders/adds open stages
+  and switches stages off (blocked while open enquiries sit in them; won/lost stages cannot be
+  switched off). Stage `key`s are stable identifiers, so renaming never breaks behaviour.
 - Existing installations get a default pipeline matching the business type (data migration
   `leads.0002`); `setup_business` creates it on new installs.
 - **Lead (enquiry)**: customer, pipeline, stage, denormalized `status`, branch, assignee, source
@@ -255,7 +255,35 @@ Tested by `tests/test_permission_matrix.py` (51 role×page cases), `tests/test_b
 - `TravelEnquiry` (1:1 with the lead, separate table so shared screens stay compact):
   destination, departure city, tentative start/end dates, travellers (1–999), budget (₹, ≥ 0),
   package requirements, itinerary notes, quoted amount, currency (INR default; USD, EUR, GBP,
-  AED, SGD, THB), quote date.
+  AED, SGD, THB), quote date, optional active catalog package.
+- **Destination/package catalog** (Phase 14): owners create case-insensitively unique destination
+  and package codes. Managers may view active catalog records; sales staff cannot manage it.
+  Packages store manually maintained selling price/currency, nights/days, inclusions and
+  exclusions. They are catalog references only: no live availability or supplier confirmation
+  is implied, and enquiries may select an active package or an existing inactive package that
+  was already attached.
+- **Fixed departures/group tours** (Phase 15): owners create manually maintained fixed departure
+  schedules and one group tour per departure. Managers may view but cannot mutate schedules.
+  Date, seat, price and one-tour-per-departure invariants are enforced in forms and PostgreSQL.
+  Seat availability becomes zero for closed/cancelled departures; confirmation requires an open
+  departure and completion requires the departure to end first. No supplier or GDS availability
+  is inferred or claimed.
+- **Itinerary revisions** (Phase 16): enquiries have numbered immutable draft/shared/final itinerary
+  revisions. Draft revisions are editable; sharing locks business content; only owners finalize a
+  shared revision. New revisions copy the latest day rows and preserve prior versions. Day dates
+  must remain within the linked trip bounds, and lead trip-date edits cannot exclude saved day dates.
+- **Quotation revisions** (Phase 17): enquiries have numbered immutable draft/shared/accepted/rejected/
+  expired quotations. Totals use subtotal minus discount plus tax and database constraints enforce
+  formula and discount limits. Sharing locks the snapshot; accepted/rejected/expired quotations are
+  terminal. New revisions require a fresh validity date and copy prior financial terms. Customer
+  approval is recorded manually by owner/manager roles. PDF and email attachment paths use the
+  selected versioned snapshot rather than changing legacy quote fields silently.
+- **Supplier costing** (Phase 18): owners maintain supplier records; managers can view the directory.
+  Draft quotations can include manually entered supplier cost lines. Each line uses the quotation's
+  currency, with no automatic FX conversion. Cost-plus markup is applied to summed line totals before
+  discount and tax. Cost-line edits invalidate the applied costing, and sharing is blocked until it is
+  recalculated. PostgreSQL guards protect cost lines and applied snapshots after sharing. No supplier
+  availability, price, reservation or booking confirmation is fetched or inferred.
 - Server-side validation: end ≥ start; start required if end given; new or changed start dates
   cannot be in the past (old enquiries stay editable); dates within 3 years; quote > 0 and
   ≤ ₹9,99,99,99,999; quote date not in the future nor before the enquiry. DB check constraints
@@ -332,7 +360,7 @@ Stage moves, notes, contacts and follow-up changes go to the enquiry timeline (`
 - Staff pages show all branches a visible staff member belongs to.
 - Phone lookup reports only a *count* of out-of-scope matches (needed to prevent hidden duplicates).
 
-## Integrations (`apps.integrations`, phase 11, in progress)
+## Integrations (`apps.integrations`, phases 11–13, in progress)
 
 Started at the user's request to connect external lead sources and services (website form,
 WhatsApp, Meta Lead Ads, email, Google Calendar, Razorpay, Tally/Zoho Books, cloud telephony,
@@ -344,22 +372,25 @@ working fully offline; integrations queue their work locally and only reach out 
 configured provider and a network connection are both present.
 
 **Durable outbox/inbox**, so nothing is sent synchronously from a request and a crash or a
-disconnected office never loses or duplicates work:
+disconnected office does not lose queued work:
 - `OutboundTask` — one row per unit of outbound work (send a quotation, sync a calendar event,
   push an accounting entry, …), with `status` (queued → syncing → sent, or failed → needs_attention
   after `max_attempts`), exponential backoff, and a caller-chosen `idempotency_key` so enqueuing
   the same work twice (a retried request, a replayed event) is a no-op, not a duplicate send.
 - `InboundEvent` — one row per event a provider delivers (a webhook, a polled pull), with
-  `(provider, external_event_id)` unique so an at-least-once delivery is processed exactly once,
-  even out of order or after a restart.
+  `(provider, external_event_id)` unique so an at-least-once delivery is recorded once and
+  application-level processing is idempotent, even out of order or after a restart.
 - `manage.py process_outbox` claims due tasks and hands them to a provider adapter registered in
-  `apps/integrations/adapters.py`; none are implemented yet (every provider needs its own account,
-  API/webhook credentials and, for several, Meta/Google/Razorpay approval that only the business
-  owner can provision — see `docs/release.md` for what each needs). Until an adapter exists for a
-  provider, its tasks sit as `needs_attention` with a clear reason instead of being silently lost
-  or retried forever. Runs every 5 minutes via `innovative-crm-outbox.timer` — the **one** systemd
-  unit in this install allowed outbound internet (every other unit, including the app itself, has
-  `IPAddressDeny=any`; see `ops/systemd/innovative-crm-outbox.service`).
+  `apps/integrations/adapters.py`. Website intake, WhatsApp, Facebook/Instagram Lead Ads, email,
+  Google Calendar and Razorpay adapters exist, but each external service remains gated by its
+  configuration and provider account; see `docs/release.md`. An unavailable adapter or missing
+  credentials puts a task in `needs_attention` rather than silently losing it or retrying forever.
+  Runs every 5 minutes via `innovative-crm-outbox.timer` — the **one** systemd unit in this install
+  allowed outbound internet (every other unit, including the app itself, has `IPAddressDeny=any`;
+  see `ops/systemd/innovative-crm-outbox.service`).
+- A provider accepting a request and the local database recording success are not one distributed
+  transaction. If a timeout occurs after remote acceptance, an outbox retry can duplicate the
+  external action unless the provider honors a remote idempotency key.
 
 **Implemented: the public website enquiry form** (`apps/integrations/views.py::website_enquiry`,
 mounted at `/public/enquiry/`, no login). Needs no provider account, so it works fully offline on
@@ -407,10 +438,31 @@ not a new dependency) against the one fixed host `graph.facebook.com`.
   `WHATSAPP_*` values in `crm.env` (never in code or git) **and** a public-reachable HTTPS URL for
   the webhook (a deployment decision — see `docs/release.md`).
 
-**Not yet implemented** (each needs a provider decision and/or paid account from the owner before
-work can start on it — see `docs/release.md`): Facebook/Instagram Lead Ads, email delivery, Google
-Calendar sync, Razorpay, Tally, Zoho Books, cloud telephony, live travel supplier APIs, the AI
-quotation-drafting assistant.
+**Implemented: Razorpay payment links** (`apps/integrations/providers/razorpay.py`), with provider
+calls mocked in tests only:
+- Disabled by default. `RAZORPAY_ENABLED=true` and all three credentials
+  (`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`) are required before the
+  payment-link form or signed webhook is active.
+- Staff with access to a sale can queue a positive, two-decimal amount not exceeding its locked
+  pending balance after subtracting unpaid/outstanding link reservations under the same deal lock.
+  A repeated request for the same amount reuses its outstanding task. Link creation runs through
+  the outbox; only Razorpay's hosted page handles card/UPI/bank details. The validated payment URL
+  is stored as outbox result data and shown on the lead page.
+- `payment_link.paid` webhooks are HMAC-verified over the raw body before parsing, matched to a
+  sent link and sale, and checked for currency, captured/paid statuses and exact amount. Duplicate
+  events/payments do not add another ledger entry. A mismatch or overpayment is retained as a
+  failed inbox event for owner reconciliation; it is never rounded/capped silently.
+- Razorpay error response bodies are not copied into task errors/logs because they may echo
+  customer data. No live credentials, provider calls, public webhook reachability or provider-side
+  verification have been tested. An uncertain create is moved to `needs_attention` instead of
+  retried automatically. Only an owner can retry after checking the provider dashboard or release
+  a reserved amount after confirming that the link is canceled, expired or was never created; the
+  release is audited. The remote-create/local-commit boundary can still yield duplicate links if
+  a human retries without first reconciling provider state.
+
+**Still not implemented**: Tally/Zoho Books, cloud telephony, live travel supplier APIs, and the AI
+quotation-drafting assistant. No integration is production-ready solely because its adapter or
+mocked tests exist; required provider setup and acceptance evidence are in `docs/release.md`.
 
 ## Production security settings (`config/settings/prod.py`)
 

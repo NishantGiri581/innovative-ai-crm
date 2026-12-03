@@ -38,7 +38,7 @@ from apps.leads.selectors import leads_for
 from apps.leads.services import enable_preset, move_stage
 from apps.organizations.models import Branch, Business
 from apps.sales.selectors import deals_for
-from apps.sales.services import close_lost, close_won, record_payment
+from apps.sales.services import close_lost, record_payment
 from apps.travel import booking_services
 from apps.travel.models import TravelEnquiry
 from apps.travel.services import record_quote
@@ -80,18 +80,6 @@ FIRST = [
 ]
 LAST = ["Shah", "Mehta", "Iyer", "Kulkarni", "Desai", "Gupta", "Reddy", "Menon", "Bose", "Chopra", "Pillai"]
 CITIES = ["Mumbai", "Thane", "Navi Mumbai", "Pune", "Kalyan"]
-PHONES = [
-    "iPhone 16 128GB",
-    "Galaxy S25",
-    "Pixel 9",
-    "OnePlus 13",
-    "Redmi Note 14",
-    "iPhone 15",
-    "Vivo V40",
-    "AirPods Pro",
-    "Galaxy Watch",
-    "Nothing Phone 3",
-]
 TRIPS = [
     ("Manali", "Mumbai", 2, 6, Decimal("38000")),
     ("Kerala", "Mumbai", 4, 7, Decimal("72000")),
@@ -187,10 +175,7 @@ class Command(BaseCommand):
     def _seed(self):
         today = timezone.localdate()
         now = timezone.now()
-        business = Business.current() or Business.objects.create(name="Demo Mobiles & Holidays")
-        if business.name == "Demo Mobiles":
-            business.name = "Demo Mobiles & Holidays"
-            business.save(update_fields=["name"])
+        business = Business.current() or Business.objects.create(name="Demo Holidays")
 
         branches = {}
         for code, name in (("main", "Main Branch"), ("andheri", "Andheri"), ("thane", "Thane")):
@@ -217,8 +202,7 @@ class Command(BaseCommand):
             creds.append((username, "Manager" if role == "manager" else "Sales Staff", pw))
         self._creds = creds
 
-        showroom = enable_preset("showroom", make_default=True)
-        travel = enable_preset("travel")
+        travel = enable_preset("travel", make_default=True)
         sales_people = [staff["demo.amit"], staff["demo.sneha"], staff["demo.ravi"]]
         home = {
             staff["demo.amit"]: branches["main"],
@@ -277,71 +261,7 @@ class Command(BaseCommand):
                     self._req(obj.assigned_to), locked, due_at=due, channel=channel, purpose=purpose
                 )
 
-        sources = ["walk_in", "walk_in", "phone", "whatsapp", "website", "referral"]
         counts = {"customers": 0, "enquiries": 0, "sales": 0, "bookings": 0, "payments": 0}
-
-        # ---------------- showroom: 16 enquiries in every state
-        for i in range(16):
-            c = customer(i)
-            item = PHONES[i % len(PHONES)]
-            value = Decimal(random.choice([15999, 24999, 34999, 64999, 79900, 1_09_900]))
-            obj = lead(c, showroom, item, random.choice(sources), value, days_ago=random.randint(0, 20))
-            counts["customers"] += 1
-            counts["enquiries"] += 1
-            user = obj.assigned_to
-            if i % 8 == 0:
-                stage(obj, "demo")
-                close_won(
-                    self._req(user), leads_for(user), obj.pk, amount=value, won_on=today - dt.timedelta(days=i % 5)
-                )
-                deal = obj.__class__.objects.get(pk=obj.pk).deal
-                record_payment(
-                    self._req(user),
-                    deals_for(user),
-                    deal.pk,
-                    amount=value,
-                    received_on=deal.won_on,
-                    method=random.choice(["upi", "card", "cash"]),
-                    token=None,
-                )
-                counts["sales"] += 1
-                counts["payments"] += 1
-            elif i % 8 == 1:
-                close_lost(
-                    self._req(user),
-                    leads_for(user),
-                    obj.pk,
-                    reason=random.choice(["price", "competitor"]),
-                    notes="Customer compared online prices.",
-                )
-            elif i % 8 in (2, 3):
-                stage(obj, "negotiation")
-                followup(obj, now - dt.timedelta(days=random.randint(1, 3), hours=2), purpose="Share EMI options")
-            elif i % 8 in (4, 5):
-                stage(obj, "demo")
-                followup(
-                    obj,
-                    timezone.localtime().replace(hour=17, minute=0) + dt.timedelta(minutes=i),
-                    purpose="Confirm colour and stock",
-                )
-            else:
-                followup(
-                    obj,
-                    now + dt.timedelta(days=random.randint(1, 5)),
-                    channel="whatsapp",
-                    purpose="Send exchange offer",
-                )
-        # A completed call from earlier today (shows in "Done today").
-        done_lead = Lead.objects.filter(pipeline=showroom, status="open").first()
-        record_contact(
-            self._req(done_lead.assigned_to),
-            leads_for(done_lead.assigned_to),
-            done_lead.pk,
-            channel="call",
-            outcome="interested",
-            notes="Will visit with family on Saturday.",
-            next_due_at=now + dt.timedelta(days=2),
-        )
 
         # ---------------- travel: 10 enquiries (quotes, follow-ups, bookings, payments, one cancellation)
         for i, (dest, origin, pax, nights, price) in enumerate(TRIPS + TRIPS[:2]):
@@ -370,6 +290,16 @@ class Command(BaseCommand):
             req, scoped = self._req(user), leads_for(user)
             if i == 0:  # new enquiry, follow-up overdue
                 followup(obj, now - dt.timedelta(days=1), purpose="Ask preferred hotel category")
+                # A completed call from earlier today (shows in "Done today").
+                record_contact(
+                    req,
+                    scoped,
+                    obj.pk,
+                    channel="call",
+                    outcome="interested",
+                    notes="Will confirm hotel preference by tomorrow.",
+                    next_due_at=now + dt.timedelta(days=2),
+                )
                 continue
             stage(obj, "requirements")
             if i == 1:  # requirements collected, follow-up today

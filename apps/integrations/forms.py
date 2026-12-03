@@ -10,6 +10,8 @@ from django import forms
 
 from apps.customers.phone import normalize_phone
 
+from .providers.razorpay import is_valid_payment_link_id, is_valid_payment_url
+
 
 class WebsiteEnquiryForm(forms.Form):
     """Fields a travel business's own website would collect on an enquiry form.
@@ -52,3 +54,33 @@ class WebsiteEnquiryForm(forms.Form):
         if start and end and end < start:
             self.add_error("travel_end", "Travel end date can't be before the start date.")
         return cleaned
+
+
+class RazorpayPaymentLinkForm(forms.Form):
+    amount = forms.DecimalField(
+        label="Payment amount (₹)",
+        max_digits=12,
+        decimal_places=2,
+        min_value=Decimal("0.01"),
+    )
+
+
+class RazorpayAttachLinkForm(forms.Form):
+    payment_link_id = forms.CharField(label="Razorpay payment-link ID", max_length=120)
+    short_url = forms.URLField(label="Hosted payment URL", max_length=500, assume_scheme="https")
+    amount_verified = forms.BooleanField(
+        label="I verified in Razorpay that this link is for the exact queued amount in INR.",
+        required=True,
+    )
+
+    def clean_payment_link_id(self):
+        value = self.cleaned_data["payment_link_id"].strip()
+        if not is_valid_payment_link_id(value):
+            raise forms.ValidationError("Enter a valid Razorpay payment-link ID.")
+        return value
+
+    def clean_short_url(self):
+        value = self.cleaned_data["short_url"]
+        if not is_valid_payment_url(value):
+            raise forms.ValidationError("Use the HTTPS payment URL from rzp.io.")
+        return value

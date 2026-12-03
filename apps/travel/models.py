@@ -1,6 +1,10 @@
+from decimal import ROUND_HALF_UP, Decimal
+
+from django.conf import settings
 from django.db import models
 from django.db.models import F, Q
 from django.db.models.functions import Upper
+from django.utils import timezone
 
 
 class Currency(models.TextChoices):
@@ -11,6 +15,87 @@ class Currency(models.TextChoices):
     AED = "AED", "AED"
     SGD = "SGD", "SGD"
     THB = "THB", "THB"
+
+
+class Destination(models.Model):
+    name = models.CharField(max_length=120)
+    country = models.CharField(max_length=80)
+    state = models.CharField(max_length=80, blank=True)
+    code = models.CharField(max_length=20)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["country", "state", "name"]
+        constraints = [
+            models.UniqueConstraint(Upper("code"), name="destination_code_unique_ci"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.name}, {self.country}"
+
+
+class TravelPackage(models.Model):
+    code = models.CharField(max_length=30)
+    name = models.CharField(max_length=160)
+    destination = models.ForeignKey(Destination, on_delete=models.PROTECT, related_name="packages")
+    duration_nights = models.PositiveSmallIntegerField()
+    duration_days = models.PositiveSmallIntegerField()
+    selling_price = models.DecimalField(max_digits=12, decimal_places=2)
+    currency = models.CharField(max_length=3, choices=Currency.choices, default=Currency.INR)
+    inclusions = models.TextField(blank=True)
+    exclusions = models.TextField(blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["name", "code"]
+        constraints = [
+            models.UniqueConstraint(Upper("code"), name="travelpackage_code_unique_ci"),
+            models.CheckConstraint(condition=Q(duration_nights__gte=0), name="travelpackage_nights_gte_0"),
+            models.CheckConstraint(condition=Q(duration_days__gte=1), name="travelpackage_days_gte_1"),
+            models.CheckConstraint(
+                condition=Q(duration_nights__lte=F("duration_days")), name="travelpackage_nights_lte_days"
+            ),
+            models.CheckConstraint(condition=Q(selling_price__gt=0), name="travelpackage_price_gt_0"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.code} · {self.name}"
+
+
+class TravelSupplier(models.Model):
+    class Type(models.TextChoices):
+        HOTEL = "hotel", "Hotel"
+        AIRLINE = "airline", "Airline"
+        TRANSPORT = "transport", "Transport"
+        SIGHTSEEING = "sightseeing", "Sightseeing"
+        VISA = "visa", "Visa"
+        INSURANCE = "insurance", "Travel insurance"
+        OTHER = "other", "Other"
+
+    name = models.CharField(max_length=160)
+    supplier_type = models.CharField(max_length=16, choices=Type.choices, default=Type.OTHER)
+    contact_name = models.CharField(max_length=120, blank=True)
+    email = models.EmailField(blank=True)
+    phone = models.CharField(max_length=40, blank=True)
+    city = models.CharField(max_length=80, blank=True)
+    notes = models.TextField(blank=True)
+    is_active = models.BooleanField(default=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint(Upper("name"), name="travel_supplier_name_unique_ci"),
+        ]
+
+    def __str__(self) -> str:
+        return self.name
 
 
 class TravelEnquiry(models.Model):
@@ -32,6 +117,13 @@ class TravelEnquiry(models.Model):
     quoted_amount = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
     quote_currency = models.CharField(max_length=3, choices=Currency.choices, default=Currency.INR)
     quote_shared_on = models.DateField(null=True, blank=True)
+    package = models.ForeignKey(
+        "travel.TravelPackage",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="enquiries",
+    )
 
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -96,6 +188,399 @@ class TravelBooking(models.Model):
 
     def __str__(self) -> str:
         return f"{self.reference} · {self.destination}"
+
+
+class FixedDeparture(models.Model):
+    class Status(models.TextChoices):
+        OPEN = "open", "Open"
+        CLOSED = "closed", "Closed"
+        CANCELLED = "cancelled", "Cancelled"
+
+    code = models.CharField(max_length=30)
+    package = models.ForeignKey(TravelPackage, on_delete=models.PROTECT, related_name="fixed_departures")
+    departure_date = models.DateField()
+    return_date = models.DateField()
+    total_seats = models.PositiveSmallIntegerField()
+    booked_seats = models.PositiveSmallIntegerField(default=0)
+    selling_price = models.DecimalField(max_digits=12, decimal_places=2)
+    currency = models.CharField(max_length=3, choices=Currency.choices, default=Currency.INR)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.OPEN)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["departure_date", "code"]
+        constraints = [
+            models.UniqueConstraint(Upper("code"), name="fixeddeparture_code_unique_ci"),
+            models.CheckConstraint(
+                condition=Q(return_date__gte=F("departure_date")), name="fixeddeparture_dates_valid"
+            ),
+            models.CheckConstraint(condition=Q(total_seats__gte=1), name="fixeddeparture_total_seats_gte_1"),
+            models.CheckConstraint(
+                condition=Q(booked_seats__lte=F("total_seats")), name="fixeddeparture_booked_lte_total"
+            ),
+            models.CheckConstraint(condition=Q(selling_price__gt=0), name="fixeddeparture_price_gt_0"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.code} · {self.departure_date:%d %b %Y}"
+
+    @property
+    def seats_remaining(self) -> int:
+        if self.status != self.Status.OPEN:
+            return 0
+        return max(self.total_seats - self.booked_seats, 0)
+
+
+class GroupTour(models.Model):
+    class Status(models.TextChoices):
+        PLANNING = "planning", "Planning"
+        CONFIRMED = "confirmed", "Confirmed"
+        COMPLETED = "completed", "Completed"
+        CANCELLED = "cancelled", "Cancelled"
+
+    fixed_departure = models.OneToOneField(
+        FixedDeparture,
+        on_delete=models.PROTECT,
+        primary_key=True,
+        related_name="group_tour",
+    )
+    reference = models.CharField(max_length=40)
+    tour_leader = models.CharField(max_length=120, blank=True)
+    notes = models.TextField(blank=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PLANNING)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["fixed_departure__departure_date", "reference"]
+        constraints = [
+            models.UniqueConstraint(Upper("reference"), name="grouptour_reference_unique_ci"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.reference} · {self.fixed_departure.code}"
+
+
+class ItineraryRevision(models.Model):
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Draft"
+        SHARED = "shared", "Shared with customer"
+        FINAL = "final", "Final"
+
+    lead = models.ForeignKey(
+        "leads.Lead",
+        on_delete=models.PROTECT,
+        related_name="itinerary_revisions",
+    )
+    version = models.PositiveIntegerField()
+    title = models.CharField(max_length=160)
+    notes = models.TextField(blank=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.DRAFT)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    shared_at = models.DateTimeField(null=True, blank=True)
+    finalized_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["lead", "-version"]
+        constraints = [
+            models.UniqueConstraint(fields=["lead", "version"], name="itinerary_revision_unique"),
+            models.CheckConstraint(condition=Q(version__gte=1), name="itinerary_version_gte_1"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Itinerary v{self.version} · {self.title}"
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            previous = type(self).objects.only("status", "title", "notes", "lead_id", "version").get(pk=self.pk)
+            if previous.status == self.Status.FINAL:
+                raise ValueError("Final itineraries are immutable.")
+            if previous.status == self.Status.SHARED:
+                if (
+                    previous.title != self.title
+                    or previous.notes != self.notes
+                    or previous.lead_id != self.lead_id
+                    or previous.version != self.version
+                    or self.status not in {self.Status.SHARED, self.Status.FINAL}
+                ):
+                    raise ValueError("Shared itineraries cannot be edited; create a new revision.")
+        super().save(*args, **kwargs)
+
+
+class Quotation(models.Model):
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Draft"
+        SHARED = "shared", "Shared with customer"
+        ACCEPTED = "accepted", "Accepted"
+        REJECTED = "rejected", "Rejected"
+        EXPIRED = "expired", "Expired"
+
+    lead = models.ForeignKey(
+        "leads.Lead",
+        on_delete=models.PROTECT,
+        related_name="quotations",
+    )
+    version = models.PositiveIntegerField()
+    currency = models.CharField(max_length=3, choices=Currency.choices, default=Currency.INR)
+    valid_until = models.DateField()
+    subtotal = models.DecimalField(max_digits=12, decimal_places=2)
+    discount = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0"))
+    tax = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0"))
+    grand_total = models.DecimalField(max_digits=12, decimal_places=2)
+    inclusions = models.TextField(blank=True)
+    exclusions = models.TextField(blank=True)
+    terms = models.TextField(blank=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.DRAFT)
+    approved_by_name = models.CharField(max_length=160, blank=True)
+    approved_at = models.DateTimeField(null=True, blank=True)
+    rejection_reason = models.CharField(max_length=300, blank=True)
+    supplier_cost_total = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0"))
+    markup_percent = models.DecimalField(max_digits=6, decimal_places=2, default=Decimal("0"))
+    markup_amount = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0"))
+    costing_applied = models.BooleanField(default=False)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["lead", "-version"]
+        constraints = [
+            models.UniqueConstraint(fields=["lead", "version"], name="quotation_lead_version_unique"),
+            models.CheckConstraint(condition=Q(version__gte=1), name="quotation_version_gte_1"),
+            models.CheckConstraint(condition=Q(subtotal__gte=0), name="quotation_subtotal_gte_0"),
+            models.CheckConstraint(condition=Q(discount__gte=0), name="quotation_discount_gte_0"),
+            models.CheckConstraint(condition=Q(tax__gte=0), name="quotation_tax_gte_0"),
+            models.CheckConstraint(condition=Q(grand_total__gte=0), name="quotation_grand_total_gte_0"),
+            models.CheckConstraint(
+                condition=Q(discount__lte=F("subtotal")),
+                name="quotation_discount_lte_subtotal",
+            ),
+            models.CheckConstraint(
+                condition=Q(grand_total=F("subtotal") - F("discount") + F("tax")),
+                name="quotation_grand_total_formula",
+            ),
+            models.CheckConstraint(
+                condition=Q(status__in=["draft", "shared", "accepted", "rejected", "expired"]),
+                name="quotation_status_valid",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(
+                        status="accepted",
+                        approved_by_name__regex=r"\S",
+                        approved_at__isnull=False,
+                        rejection_reason="",
+                    )
+                    | Q(
+                        status="rejected",
+                        approved_by_name="",
+                        approved_at__isnull=True,
+                        rejection_reason__regex=r"\S",
+                    )
+                    | Q(
+                        status__in=["draft", "shared", "expired"],
+                        approved_by_name="",
+                        approved_at__isnull=True,
+                        rejection_reason="",
+                    )
+                ),
+                name="quotation_status_metadata_valid",
+            ),
+            models.CheckConstraint(
+                condition=Q(supplier_cost_total__gte=0),
+                name="quotation_supplier_cost_total_gte_0",
+            ),
+            models.CheckConstraint(condition=Q(markup_percent__gte=0), name="quotation_markup_percent_gte_0"),
+            models.CheckConstraint(
+                condition=Q(markup_percent__lte=Decimal("1000")),
+                name="quotation_markup_percent_lte_1000",
+            ),
+            models.CheckConstraint(condition=Q(markup_amount__gte=0), name="quotation_markup_amount_gte_0"),
+            models.CheckConstraint(
+                condition=Q(costing_applied=False) | Q(subtotal=F("supplier_cost_total") + F("markup_amount")),
+                name="quotation_costing_totals_valid",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"Quotation v{self.version} · {self.currency} {self.grand_total}"
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            previous = (
+                type(self)
+                .objects.only(
+                    "status",
+                    "lead_id",
+                    "version",
+                    "created_by_id",
+                    "created_at",
+                    "currency",
+                    "valid_until",
+                    "subtotal",
+                    "discount",
+                    "tax",
+                    "grand_total",
+                    "inclusions",
+                    "exclusions",
+                    "terms",
+                    "supplier_cost_total",
+                    "markup_percent",
+                    "markup_amount",
+                    "costing_applied",
+                )
+                .get(pk=self.pk)
+            )
+            if (
+                previous.lead_id != self.lead_id
+                or previous.version != self.version
+                or previous.created_by_id != self.created_by_id
+                or previous.created_at != self.created_at
+            ):
+                raise ValueError("Quotation identity is immutable.")
+            if previous.status in {self.Status.ACCEPTED, self.Status.REJECTED, self.Status.EXPIRED}:
+                raise ValueError("Terminal quotations are immutable.")
+            snapshot_fields = (
+                "currency",
+                "valid_until",
+                "subtotal",
+                "discount",
+                "tax",
+                "grand_total",
+                "inclusions",
+                "exclusions",
+                "terms",
+                "supplier_cost_total",
+                "markup_percent",
+                "markup_amount",
+                "costing_applied",
+            )
+            if previous.status == self.Status.SHARED and any(
+                getattr(previous, field) != getattr(self, field) for field in snapshot_fields
+            ):
+                raise ValueError("Shared quotations cannot be edited; create a new revision.")
+            allowed_transitions = {
+                self.Status.DRAFT: {self.Status.DRAFT, self.Status.SHARED, self.Status.EXPIRED},
+                self.Status.SHARED: {
+                    self.Status.SHARED,
+                    self.Status.ACCEPTED,
+                    self.Status.REJECTED,
+                    self.Status.EXPIRED,
+                },
+            }
+            if self.status not in allowed_transitions[previous.status]:
+                raise ValueError("Invalid quotation status transition.")
+            if self.status == self.Status.EXPIRED and self.valid_until >= timezone.localdate():
+                raise ValueError("Quotation cannot expire before its validity date.")
+            if previous.status == self.Status.SHARED and self.status == self.Status.SHARED:
+                metadata_fields = ("approved_by_name", "approved_at", "rejection_reason")
+                if any(getattr(previous, field) != getattr(self, field) for field in metadata_fields):
+                    raise ValueError("Shared quotation approval metadata cannot be edited.")
+        super().save(*args, **kwargs)
+
+
+class SupplierCostLine(models.Model):
+    class Category(models.TextChoices):
+        HOTEL = "hotel", "Hotel"
+        AIRFARE = "airfare", "Airfare"
+        TRANSPORT = "transport", "Transport"
+        SIGHTSEEING = "sightseeing", "Sightseeing"
+        VISA = "visa", "Visa"
+        INSURANCE = "insurance", "Travel insurance"
+        OTHER = "other", "Other"
+
+    quotation = models.ForeignKey(Quotation, on_delete=models.PROTECT, related_name="cost_lines")
+    supplier = models.ForeignKey(TravelSupplier, on_delete=models.PROTECT, related_name="cost_lines")
+    category = models.CharField(max_length=16, choices=Category.choices, default=Category.OTHER)
+    description = models.CharField(max_length=200)
+    quantity = models.DecimalField(max_digits=10, decimal_places=3, default=Decimal("1"))
+    unit_cost = models.DecimalField(max_digits=12, decimal_places=2)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["category", "supplier__name", "pk"]
+        constraints = [
+            models.CheckConstraint(condition=Q(quantity__gt=0), name="supplier_cost_quantity_gt_0"),
+            models.CheckConstraint(condition=Q(unit_cost__gt=0), name="supplier_cost_unit_cost_gt_0"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.supplier.name} · {self.description}"
+
+    def save(self, *args, **kwargs):
+        quotation = Quotation.objects.select_for_update().filter(pk=self.quotation_id).first()
+        if quotation is None:
+            raise ValueError("Cost line quotation does not exist.")
+        if quotation.status != Quotation.Status.DRAFT:
+            raise ValueError("Supplier costs can only be edited while the quotation is a draft.")
+        if self.pk:
+            previous = type(self).objects.only("quotation_id").get(pk=self.pk)
+            if previous.quotation_id != self.quotation_id:
+                raise ValueError("Supplier cost lines cannot be moved between quotations.")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        quotation_status = Quotation.objects.filter(pk=self.quotation_id).values_list("status", flat=True).first()
+        if quotation_status != Quotation.Status.DRAFT:
+            raise ValueError("Supplier costs can only be removed while the quotation is a draft.")
+        return super().delete(*args, **kwargs)
+
+    @property
+    def extended_cost(self) -> Decimal:
+        return (self.quantity * self.unit_cost).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+class ItineraryDay(models.Model):
+    revision = models.ForeignKey(
+        ItineraryRevision,
+        on_delete=models.CASCADE,
+        related_name="days",
+    )
+    day_number = models.PositiveSmallIntegerField()
+    date = models.DateField(null=True, blank=True)
+    title = models.CharField(max_length=160)
+    destination = models.CharField(max_length=120, blank=True)
+    activities = models.TextField(blank=True)
+    hotel = models.CharField(max_length=160, blank=True)
+    meals = models.CharField(max_length=200, blank=True)
+    transfer = models.CharField(max_length=200, blank=True)
+    notes = models.TextField(blank=True)
+    position = models.PositiveSmallIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["position", "day_number", "pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["revision", "day_number"], name="itinerary_day_unique"),
+            models.CheckConstraint(condition=Q(day_number__gte=1), name="itinerary_day_gte_1"),
+        ]
+
+    def __str__(self) -> str:
+        return f"Day {self.day_number} · {self.title}"
+
+    def save(self, *args, **kwargs):
+        if self.revision_id:
+            if self.pk:
+                current_status = type(self).objects.select_related("revision").get(pk=self.pk).revision.status
+            else:
+                current_status = ItineraryRevision.objects.only("status").get(pk=self.revision_id).status
+            if current_status != ItineraryRevision.Status.DRAFT:
+                raise ValueError("Shared or final itinerary days are immutable.")
+        super().save(*args, **kwargs)
 
 
 class HotelReservation(models.Model):

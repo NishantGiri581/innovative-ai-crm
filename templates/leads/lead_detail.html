@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% load customers_tags followups_tags %}
+{% extends "base.html" %}{% load customers_tags followups_tags sales_tags %}
 {% block title %}Enquiry · {{ lead.customer.name }}{% endblock %}
 {% block content %}
 <div class="page-head">
@@ -52,9 +52,10 @@
         <dt>Dates</dt><dd>{% if travel.travel_start %}{{ travel.travel_start|date:"d M Y" }}{% if travel.travel_end %} – {{ travel.travel_end|date:"d M Y" }}{% endif %} <span class="muted">(tentative)</span>{% else %}—{% endif %}</dd>
         <dt>Travellers</dt><dd>{{ travel.travellers }}</dd>
         <dt>Budget</dt><dd>{% if travel.budget is not None %}₹{{ travel.budget }}{% else %}—{% endif %}</dd>
-        <dt>Package</dt><dd class="prewrap">{{ travel.package_requirements|default:"—" }}</dd>
+        <dt>Catalog package</dt><dd>{% if travel.package %}<strong>{{ travel.package.code }} · {{ travel.package.name }}</strong>{% if travel.package.selling_price %}<br>{{ travel.package.selling_price|money:travel.package.currency }} catalog price{% endif %}{% else %}—{% endif %}</dd>
+        <dt>Package requirements</dt><dd class="prewrap">{{ travel.package_requirements|default:"—" }}</dd>
         <dt>Itinerary notes</dt><dd class="prewrap">{{ travel.itinerary_notes|default:"—" }}</dd>
-        <dt>Quote</dt><dd>{% if travel.has_quote %}<strong>{{ travel.quote_currency }} {{ travel.quoted_amount }}</strong> · shared {{ travel.quote_shared_on|date:"d M Y" }}{% else %}<span class="muted">Not shared yet</span>{% endif %}</dd>
+        <dt>Quote</dt><dd>{% if travel.has_quote %}<strong>{{ travel.quoted_amount|money:travel.quote_currency }}</strong> · shared {{ travel.quote_shared_on|date:"d M Y" }}{% else %}<span class="muted">Not shared yet</span>{% endif %}</dd>
       </dl>
       {% else %}
       <p class="muted">No trip details yet. <a href="{% url 'leads:update' lead.pk %}">Add them</a>.</p>
@@ -72,20 +73,139 @@
     </div>
     {% endif %}
 
+    {% if travel %}
+    <div class="card">
+      <h2>Itinerary versions</h2>
+      <a class="btn btn-secondary" href="{% url 'travel:itinerary_create' lead.pk %}">Create itinerary draft</a>
+      {% if itinerary_revisions %}
+      {% for revision in itinerary_revisions %}
+      <section class="stack-top">
+        <h3>Version {{ revision.version }} · {{ revision.title }} · {{ revision.get_status_display }}</h3>
+        <div class="actions">
+          {% if revision.status == "draft" %}
+          <form method="post" action="{% url 'travel:itinerary_share' revision.pk %}">
+            {% csrf_token %}<button type="submit" class="btn btn-secondary">Share with customer</button>
+          </form>
+          {% elif revision.status == "shared" and is_owner %}
+          <form method="post" action="{% url 'travel:itinerary_finalize' revision.pk %}">
+            {% csrf_token %}<button type="submit" class="btn btn-primary">Finalize</button>
+          </form>
+          {% endif %}
+        </div>
+        {% if revision.status == "draft" %}
+        <form method="post" action="{% url 'travel:itinerary_day_save' revision.pk %}" class="stack-top">
+          {% csrf_token %}
+          <div class="grid grid-2">
+            <label>Day number <input type="number" name="day_number" min="1" max="999" required></label>
+            <label>Date <input type="date" name="date"></label>
+            <label>Title <input type="text" name="title" maxlength="160" required></label>
+            <label>Destination <input type="text" name="destination" maxlength="120"></label>
+          </div>
+          <label>Activities <textarea name="activities" rows="2"></textarea></label>
+          <label>Hotel <input type="text" name="hotel" maxlength="160"></label>
+          <label>Meals <input type="text" name="meals" maxlength="200"></label>
+          <label>Transfer <input type="text" name="transfer" maxlength="200"></label>
+          <label>Notes <textarea name="notes" rows="2"></textarea></label>
+          <button type="submit" class="btn btn-secondary">Save itinerary day</button>
+        </form>
+        {% endif %}
+        <ol class="stack-top">
+          {% for day in revision.days.all %}
+          <li><strong>Day {{ day.day_number }}{% if day.date %} · {{ day.date|date:"d M Y" }}{% endif %}</strong>
+            {{ day.title }}{% if day.destination %} — {{ day.destination }}{% endif %}</li>
+          {% empty %}<li class="muted">No days added.</li>{% endfor %}
+        </ol>
+      </section>
+      {% endfor %}
+      {% endif %}
+      {% if itinerary_revisions %}
+      <form method="post" action="{% url 'travel:itinerary_new_revision' lead.pk %}" class="stack-top">
+        {% csrf_token %}<button type="submit" class="btn btn-secondary">Create new draft from latest version</button>
+      </form>
+      {% endif %}
+    </div>
+    {% endif %}
+
     <div class="card">
       <h2>Quotation</h2>
       <p class="muted small">Generated from this enquiry's own data — works offline, no integration needed.</p>
+      {% if travel %}
+      <div class="actions">
+        <a class="btn btn-secondary" href="{% url 'travel:quotation_create' lead.pk %}">Create quotation</a>
+      </div>
+      {% for quotation in quotations %}
+      <section class="stack-top">
+        <h3>Version {{ quotation.version }} · {{ quotation.grand_total|money:quotation.currency }} · {{ quotation.get_status_display }}</h3>
+        <p class="muted small">Subtotal {{ quotation.subtotal|money:quotation.currency }} · discount {{ quotation.discount|money:quotation.currency }} · tax {{ quotation.tax|money:quotation.currency }} · valid until {{ quotation.valid_until|date:"d M Y" }}</p>
+        {% if quotation.costing_applied %}
+        <p class="muted small">Supplier cost {{ quotation.supplier_cost_total|money:quotation.currency }} · markup {{ quotation.markup_percent }}% ({{ quotation.markup_amount|money:quotation.currency }})</p>
+        {% elif quotation.cost_lines.all %}
+        <p class="muted small">Supplier costs changed or not yet applied; apply costing before sharing.</p>
+        {% endif %}
+        <div class="actions">
+          <a class="btn btn-secondary" href="{% url 'integrations:quotation_pdf' lead.pk %}?quotation={{ quotation.pk }}">Download v{{ quotation.version }} PDF</a>
+          {% if quotation.status == "draft" %}
+          <a class="btn btn-secondary" href="{% url 'travel:quotation_edit' quotation.pk %}">Edit draft</a>
+          <a class="btn btn-secondary" href="{% url 'travel:quotation_costing' quotation.pk %}">Manage supplier costs</a>
+          <form method="post" action="{% url 'travel:quotation_share' quotation.pk %}">
+            {% csrf_token %}<button type="submit" class="btn btn-secondary">Record as shared</button>
+          </form>
+          {% endif %}
+          {% if quotation.status == "shared" %}
+          {% if user.role == "owner" or user.role == "manager" %}
+          <form method="post" action="{% url 'travel:quotation_accept' quotation.pk %}">
+            {% csrf_token %}
+            <label>Approved by <input type="text" name="approval_name" maxlength="160" required></label>
+            <button type="submit" class="btn btn-primary">Record customer approval</button>
+          </form>
+          {% endif %}
+          <form method="post" action="{% url 'travel:quotation_reject' quotation.pk %}">
+            {% csrf_token %}
+            <label>Rejection reason <input type="text" name="reason" maxlength="300" required></label>
+            <button type="submit" class="btn btn-danger">Reject</button>
+          </form>
+          {% endif %}
+          {% if lead.customer.email %}
+          {% if quotation.status == "shared" or quotation.status == "accepted" %}
+          <form method="post" action="{% url 'integrations:email_quotation' lead.pk %}">
+            {% csrf_token %}
+            <input type="hidden" name="quotation_id" value="{{ quotation.pk }}">
+            <button type="submit" class="btn btn-secondary">Email v{{ quotation.version }} to {{ lead.customer.email }}</button>
+          </form>
+          {% endif %}
+          {% endif %}
+          {% if user.role == "owner" or user.role == "manager" %}
+          {% if quotation.valid_until < today %}
+          {% if quotation.status == "shared" or quotation.status == "draft" %}
+          <form method="post" action="{% url 'travel:quotation_expire' quotation.pk %}">
+            {% csrf_token %}<button type="submit" class="btn btn-secondary">Expire quotation</button>
+          </form>
+          {% endif %}
+          {% endif %}
+          {% endif %}
+        </div>
+      </section>
+      {% empty %}
+      <p class="muted small">No versioned quotations yet.</p>
+      {% endfor %}
+      {% if quotations %}
+      <form method="post" action="{% url 'travel:quotation_new_revision' lead.pk %}" class="stack-top">
+        {% csrf_token %}
+        <label>Revision currency
+          <select name="currency">
+            <option value="INR">INR ₹</option><option value="USD">USD $</option><option value="EUR">EUR €</option>
+          </select>
+        </label>
+        <label>New validity date <input type="date" name="valid_until" required></label>
+        <button type="submit" class="btn btn-secondary">Create new draft revision</button>
+      </form>
+      {% endif %}
+      {% endif %}
+      {% if not quotations %}
       <div class="actions">
         <a class="btn btn-secondary" href="{% url 'integrations:quotation_pdf' lead.pk %}">Download PDF</a>
-        {% if lead.customer.email %}
-        <form method="post" action="{% url 'integrations:email_quotation' lead.pk %}" style="display:inline">
-          {% csrf_token %}
-          <button type="submit" class="btn btn-secondary">Email to {{ lead.customer.email }}</button>
-        </form>
-        {% else %}
-        <span class="muted small">Add the customer's email to send it directly.</span>
-        {% endif %}
       </div>
+      {% endif %}
     </div>
 
     {% if reassign_form %}

@@ -12,9 +12,8 @@ Design:
   receipt, a payment webhook, a lead-ads submission, ...). ``(provider, external_event_id)``
   is unique, so a provider's retried/replayed delivery is recorded once and processed once,
   even across app restarts.
-* Every provider adapter is a plain Python function registered in ``apps.integrations.adapters``;
-  none are implemented yet (phase 11 is the queue + the website form, which needs no external
-  provider at all).
+* Every provider adapter is a plain Python function registered in ``apps.integrations.adapters``.
+  Implemented adapters remain disabled until their required credentials and provider setup exist.
 """
 
 from __future__ import annotations
@@ -120,6 +119,9 @@ class OutboundTask(models.Model):
     provider_reference = models.CharField(
         max_length=120, blank=True, help_text="The provider's own id for this, once sent (message id, event id, ...)."
     )
+    result = models.JSONField(
+        default=dict, blank=True, help_text="Extra provider response data beyond a single reference id, e.g. a URL."
+    )
     # A caller-supplied key (e.g. "payment:482:reminder") makes re-enqueuing the same work a
     # no-op instead of a duplicate send, the way the rest of the app uses creation_token.
     idempotency_key = models.CharField(max_length=200, unique=True)
@@ -138,6 +140,13 @@ class OutboundTask(models.Model):
             models.Index(fields=["status", "next_attempt_at"], name="outboundtask_due_idx"),
             models.Index(fields=["content_type", "object_id"], name="outboundtask_target_idx"),
         ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["provider_reference"],
+                condition=~models.Q(provider_reference="") & models.Q(provider="razorpay"),
+                name="razorpay_provider_reference_unique",
+            )
+        ]
 
     def __str__(self) -> str:
         return f"{self.get_provider_display()} · {self.kind} · {self.get_status_display()}"
@@ -153,10 +162,12 @@ class OutboundTask(models.Model):
             self.next_attempt_at = timezone.now() + timezone.timedelta(minutes=2 ** min(self.attempts, 8))
         self.save(update_fields=["attempts", "last_error", "status", "next_attempt_at", "updated_at"])
 
-    def mark_sent(self, provider_reference: str = "") -> None:
+    def mark_sent(self, provider_reference: str = "", result: dict | None = None) -> None:
         self.status = self.Status.SENT
         self.provider_reference = provider_reference
-        self.save(update_fields=["status", "provider_reference", "updated_at"])
+        if result is not None:
+            self.result = result
+        self.save(update_fields=["status", "provider_reference", "result", "updated_at"])
 
 
 class InboundEvent(models.Model):

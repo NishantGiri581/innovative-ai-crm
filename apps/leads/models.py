@@ -10,9 +10,6 @@ class Pipeline(models.Model):
     """A sales process with ordered stages. One per enabled industry preset (plus custom ones)."""
 
     class Preset(models.TextChoices):
-        SHOWROOM = "showroom", "Showroom / retail"
-        COACHING = "coaching", "Coaching institute"
-        AGENCY = "agency", "Agency / services"
         TRAVEL = "travel", "Tour & travel"
         CUSTOM = "custom", "Custom"
 
@@ -20,6 +17,9 @@ class Pipeline(models.Model):
     preset = models.CharField(max_length=20, choices=Preset.choices, default=Preset.CUSTOM)
     is_active = models.BooleanField(default=True)
     is_default = models.BooleanField(default=False, help_text="Used for new enquiries unless another is chosen.")
+    legacy_preset = models.CharField(max_length=20, blank=True, default="")
+    legacy_is_active = models.BooleanField(null=True, blank=True)
+    legacy_is_default = models.BooleanField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

@@ -1,5 +1,5 @@
 """The durable outbox/inbox: idempotent enqueue, claiming due work, backoff, and
-``process_outbox`` with no provider adapters configured yet."""
+``process_outbox`` provider outcome handling."""
 
 from __future__ import annotations
 
@@ -130,3 +130,37 @@ def test_process_outbox_retries_on_adapter_failure(monkeypatch):
     assert task.status == OutboundTask.Status.QUEUED
     assert task.attempts == 1
     assert "provider unreachable" in task.last_error
+
+
+@pytest.mark.django_db
+def test_process_outbox_does_not_automatically_retry_uncertain_provider_creates(monkeypatch):
+    from apps.integrations import adapters
+
+    def uncertain_create(task):
+        raise adapters.NeedsAttention("Check the provider before retrying.")
+
+    monkeypatch.setitem(adapters.ADAPTERS, "razorpay", uncertain_create)
+    task = services.enqueue_outbound("razorpay", "create_payment_link", {}, idempotency_key="uncertain-create")
+
+    call_command("process_outbox")
+
+    task.refresh_from_db()
+    assert task.status == OutboundTask.Status.NEEDS_ATTENTION
+    assert task.attempts == 0
+    assert "Check the provider" in task.last_error
+
+
+@pytest.mark.django_db
+def test_process_outbox_recovers_stale_syncing_tasks(monkeypatch):
+    from apps.integrations import adapters
+
+    monkeypatch.setitem(adapters.ADAPTERS, "email", lambda task: "recovered-ref")
+    task = services.enqueue_outbound("email", "send", {}, idempotency_key="stale-syncing")
+    task.status = OutboundTask.Status.SYNCING
+    task.save(update_fields=["status"])
+    OutboundTask.objects.filter(pk=task.pk).update(updated_at=timezone.now() - dt.timedelta(minutes=20))
+
+    call_command("process_outbox")
+
+    task.refresh_from_db()
+    assert task.status == OutboundTask.Status.SENT

@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% load sales_tags %}
+{% block title %}Travel packages{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Travel packages</h1><p>Catalog prices are manually maintained; this screen does not claim live supplier availability.</p></div>
+  {% if user.role == "owner" %}
+  <a class="btn btn-primary" href="{% url 'travel:package_create' %}">Add package</a>
+  {% endif %}
+</div>
+<section class="card table-wrap">
+  <table class="data">
+    <thead><tr><th>Code</th><th>Package</th><th>Destination</th><th>Duration</th><th>Catalog price</th></tr></thead>
+    <tbody>
+    {% for package in packages %}
+      <tr>
+        <td>{{ package.code }}</td><td>{{ package.name }}</td><td>{{ package.destination.name }}</td>
+        <td>{{ package.duration_nights }}N / {{ package.duration_days }}D</td>
+        <td>{{ package.selling_price|money:package.currency }}</td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="5" class="empty">No active packages.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

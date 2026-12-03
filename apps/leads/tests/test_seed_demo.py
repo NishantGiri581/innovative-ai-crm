@@ -21,15 +21,15 @@ def demo_settings(tmp_path, settings):
 @pytest.mark.django_db
 def test_seed_demo_loads_consistent_data(demo_settings):
     call_command("seed_demo")
-    assert Customer.objects.count() == 26 and Lead.objects.count() == 26
-    assert set(Pipeline.objects.values_list("preset", flat=True)) == {"showroom", "travel"}
+    assert Customer.objects.count() == 10 and Lead.objects.count() == 10
+    assert set(Pipeline.objects.values_list("preset", flat=True)) == {"travel"}
     assert TravelBooking.objects.filter(status="cancelled").count() == 1
-    assert Deal.objects.filter(status="active").count() >= 4
+    assert Deal.objects.filter(status="active").count() >= 3
     for deal in Deal.objects.all():
         received, pending = balance_of(deal)
         assert pending >= 0
     assert Payment.objects.filter(deal__status="cancelled").exists()  # cancelled booking keeps its payment
-    assert FollowUp.objects.filter(status="pending").count() >= 10
+    assert FollowUp.objects.filter(status="pending").count() >= 4
     assert all(p.startswith("+91900000") for p in Customer.objects.values_list("phone", flat=True))
     text = demo_settings.read_text()
     assert "Username: demo.manager" in text and oct(demo_settings.stat().st_mode)[-3:] == "600"
@@ -60,7 +60,7 @@ def test_seed_demo_reset_is_repeatable(demo_settings):
     first = sorted(Customer.objects.values_list("name", flat=True))
     call_command("seed_demo", reset=True, yes=True)
     assert sorted(Customer.objects.values_list("name", flat=True)) == first
-    assert Customer.objects.count() == 26
+    assert Customer.objects.count() == 10
     assert demo_settings.read_text().count("Username: owner") == 1
 
 

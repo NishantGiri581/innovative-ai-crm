@@ -12,6 +12,8 @@ Duplicate protection for closing, layered:
 
 from __future__ import annotations
 
+from decimal import Decimal
+
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
@@ -169,6 +171,15 @@ def _lock_deal(scoped_deals, deal_id: int) -> Deal:
     return deal
 
 
+def _razorpay_reserved_amount(deal) -> Decimal:
+    from apps.integrations import services as integration_services
+
+    try:
+        return integration_services.razorpay_reserved_amount(deal, lock=True)
+    except integration_services.RazorpayReconciliationError as exc:
+        raise LeadActionError(str(exc)) from exc
+
+
 def record_payment(
     request, scoped_deals, deal_id: int, *, amount, received_on, method, reference="", note="", token=None
 ):
@@ -184,7 +195,14 @@ def record_payment(
             if not deal.is_active:
                 raise LeadActionError("This sale is cancelled; payments cannot be added.")
             _, pending = balance_of(deal)
-            if amount > pending:
+            reserved = _razorpay_reserved_amount(deal)
+            available = max(pending - reserved, Decimal("0.00"))
+            if amount > available:
+                if reserved:
+                    raise LeadActionError(
+                        f"Outstanding payment links reserve part of the balance "
+                        f"({format_money(available)} is available). Release a link reservation first."
+                    )
                 raise LeadActionError(f"Amount is more than the pending balance ({format_money(pending)}).")
             payment = Payment.objects.create(
                 deal=deal,
@@ -269,6 +287,8 @@ def void_payment(request, scoped_deals, payment_id: int, *, reason: str) -> Paym
 
 def cancel_deal_in_transaction(request, deal: Deal, reason: str) -> Deal:
     """Mark a deal cancelled. Payment entries are kept untouched. Caller holds the deal lock."""
+    if _razorpay_reserved_amount(deal):
+        raise LeadActionError("Release all outstanding Razorpay payment-link reservations before cancelling.")
     deal.status = Deal.Status.CANCELLED
     deal.cancelled_at = timezone.now()
     deal.cancelled_by = request.user
@@ -317,6 +337,12 @@ def correct_amount(request, scoped_deals, deal_id: int, *, amount, reason: str) 
         old = deal.amount
         if amount == old:
             return deal
+        reserved = _razorpay_reserved_amount(deal)
+        if amount - received < reserved:
+            raise LeadActionError(
+                "The corrected amount cannot be less than payments received plus outstanding payment-link "
+                "reservations. Release a link reservation first."
+            )
         deal.amount = amount
         deal.save(update_fields=["amount"])
         lead = deal.lead

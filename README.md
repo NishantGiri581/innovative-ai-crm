@@ -1,11 +1,15 @@
 # Innovative Ai CRM
 
-A lightweight, self-hosted CRM for showrooms, coaching institutes, agencies and Tour & Travel businesses.
+A lightweight, self-hosted CRM for Tour & Travel businesses.
 Runs fully offline on an office LAN: Django 5.2 LTS, PostgreSQL, server-rendered pages,
-local CSS only. No cloud services, external APIs or telemetry.
+local CSS only. Optional external integrations remain disabled until explicitly configured.
 
-> Status: **Phase 10 of 10** — all planned phases implemented and reviewed locally. Not yet pushed/tagged/released;
-> the 1,000-concurrent-user target still needs a run on a real reference server (see `docs/performance.md`).
+> Status: **Phase 18 supplier costing implemented, not pushed** — supplier costs are manually
+> recorded in the quotation currency, with cost-plus markup and no automatic FX or live supplier calls.
+> Phase 17 quotation revisions are pushed; configured email is queued only for a selected shared/
+> accepted version, but live SMTP delivery has not been verified. Phases 13–17 are pushed.
+> The 1,000-concurrent-user target still
+> needs a run on a real reference server (see `docs/performance.md`).
 > See [Ai.md](Ai.md) for the full project journal.
 
 ## Documentation
@@ -36,7 +40,7 @@ cp .env.example .env        # then set DJANGO_SECRET_KEY and DATABASE_PASSWORD
 
 # 4. Create tables and the first Owner account (asks for a password)
 uv run python manage.py migrate
-uv run python manage.py setup_business --business "My Showroom" --owner owner
+uv run python manage.py setup_business --business "My Holidays" --owner owner
 
 # 5. Run
 uv run python manage.py runserver 127.0.0.1:8000

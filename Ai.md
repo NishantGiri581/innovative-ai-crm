@@ -1144,10 +1144,290 @@ the AI-drafting assistant.
 
 ---
 
+## Phase 12 — Product scope narrowed: Tour & Travel only
+
+**Date:** 2026-11-30
+**Status:** Complete, committed and pushed to `origin/main` (commit `aecab27`).
+
+### Approvals received (user, 2026-11-30)
+
+Owner decided to stop building for showroom/coaching/agency businesses and make this CRM
+Tour & Travel–only, permanently (database, backend and frontend). Confirmed via `/plan` mode
+before implementation; confirmed the local dev DB and this pre-release repo had no real
+customer data to protect, so destructive data deletion was approved.
+
+### Completed
+
+- `apps/organizations/models.py`: `Business.Vertical` trimmed to `TRAVEL` only (was
+  SHOWROOM/COACHING/AGENCY/TRAVEL), default `TRAVEL`.
+- `apps/leads/models.py`: `Pipeline.Preset` trimmed to `TRAVEL` + `CUSTOM` (was
+  SHOWROOM/COACHING/AGENCY/TRAVEL/CUSTOM). Owners can still build their own custom pipeline.
+- `apps/leads/presets.py`: `PRESETS` dict now has only the `"travel"` entry.
+- New migrations, both already applied to the local dev DB:
+  - `apps/organizations/migrations/0003_travel_only_vertical.py` — folds any non-travel
+    `Business.vertical` into `travel`, then shrinks the field's `choices`.
+  - `apps/leads/migrations/0006_travel_only_presets.py` — **permanently deletes** any pipeline
+    (and its leads, deals, payments, follow-ups, activities, import batches) created under the
+    showroom/coaching/agency presets, in FK-safe order, then shrinks `Pipeline.Preset`'s
+    `choices`. Ran for real against the local dev DB, which did have data under all three old
+    presets — verified clean afterward (`Pipeline.objects.values_list("preset")` → `["travel"]`).
+  - `apps/followups/migrations/0002_alter_followup_channel.py` — cosmetic: `Channel.VISIT` label
+    "Showroom / office visit" → "Office visit" (the stored value `"visit"` is unchanged).
+- `apps/accounts/management/commands/setup_business.py`: `--vertical` default now `"travel"`.
+- `apps/leads/management/commands/seed_demo.py`: removed the whole "showroom: 16 enquiries"
+  demo block; now seeds only the Tour & Travel scenario (10 customers/leads, 4 bookings, 1
+  cancelled). Demo business renamed `"Demo Mobiles & Holidays"` → `"Demo Holidays"`.
+- `conftest.py`: `business` fixture now creates a `TRAVEL`-vertical `Business`; the old
+  `showroom` fixture (which called `enable_preset("showroom")`) was replaced with `other_pipeline`
+  — a directly-constructed `CUSTOM`-preset pipeline with the same 6 stage keys/names the old
+  showroom preset had (`new`/`demo`/`negotiation`/`follow_up`/`won`/`lost`), so the many tests
+  that use "a second, non-travel pipeline" to prove travel-only code paths don't break ordinary
+  ones keep working unchanged in spirit. Renamed at every call site across
+  `apps/{assistant,sales,followups,leads,imports,integrations,travel,reports}/tests/*.py`
+  (fixture name, dict keys, a couple of test names and one assertion semantics change in
+  `test_website_enquiry.py` — "falls back to the showroom pipeline" is now "falls back to the
+  default pipeline").
+- Docs updated to match: `README.md` (one-line description), `docs/architecture.md` (pipelines
+  section), `docs/installation.md` (`setup_business` example), `docs/demo.md` (full rewrite of
+  the showroom-specific demo scenes into Tour & Travel-only scenes, with customer
+  names/stages/amounts re-captured from an actual `seed_demo` run so the script stays accurate).
+- `apps/accounts/permissions.py`: docstring example "small showroom" → "small travel agency".
+
+### Test results
+
+- `pytest`: **583 passed** (full suite, after the fixture rename and `seed_demo` count/assertion
+  updates — e.g. `Customer.objects.count()` 26→10, `Deal.objects.filter(status="active").count()`
+  ≥4→≥3, pending `FollowUp` count ≥10→≥4, all re-derived from a real `seed_demo` run rather than
+  guessed).
+- `ruff check` / `ruff format --check`: clean. `manage.py check`: no issues.
+  `makemigrations --check --dry-run`: no changes detected (model state matches migrations exactly).
+- Migration dry run for real: applied all three new migrations to the local dev DB
+  (`innovative_crm_dev`), which had live data under showroom/coaching/agency pipelines; confirmed
+  afterward that only the `travel` pipeline remains and `Business.current().vertical == "travel"`.
+
+### Also done this session (not part of this phase's commit)
+
+- Reset the password for the owner account `nishantgiri581@gmail.com` on the local dev DB via
+  `manage.py reset_owner_password` (new password told to the user directly in chat, never written
+  to a file or to this journal).
+- Started `manage.py runserver 127.0.0.1:8000` for local use — dev-only, not a production
+  deployment.
+
+### Next step
+
+- **Razorpay integration is mid-flight and uncommitted** (`apps/integrations/{adapters.py,
+  providers/razorpay.py, razorpay_urls.py}`, `apps/integrations/tests/test_razorpay.py`, plus
+  edits to `models.py`, `services.py`, `views.py`, `process_outbox.py`, `config/settings/base.py`,
+  `config/urls.py`, `tests/test_offline_assets.py`). It predates this phase, was deliberately left
+  untouched and unstaged throughout this phase's commit, and has **not** been tested or reviewed
+  — pick it up, test it, and commit it as its own phase entry before touching it further.
+- No real Ubuntu server is available yet for an actual on-premise install
+  (`docs/installation.md`). The release-bundle step (`ops/scripts/build_release.sh`) also needs a
+  clean working tree, which is currently blocked by the uncommitted Razorpay work above.
+- Zoho Books, Tally, cloud telephony, travel supplier APIs, the AI-drafting assistant — unchanged
+  from phase 11e's list.
+
+> The "Next step" above records the state at the end of Phase 12. Phase 13 below supersedes it.
+
+---
+
+## Phase 13 — Data-safe legacy pipelines and Razorpay hardening (implemented, pushed)
+
+### Approved scope
+
+The user approved one phase at a time: make the Phase 12 pipeline migration data-safe and harden
+the existing Razorpay work using mocked provider calls only. No live credentials, real provider
+verification, public deployment or real-data deletion is authorized.
+
+### Changes made
+
+- Changed `apps/leads/migrations/0006_travel_only_presets.py` to remove its destructive deletion
+  operation while retaining the travel/custom choices.
+- Added reversible migration `0007_archive_legacy_pipelines.py` and nullable legacy metadata fields.
+  It converts showroom/coaching/agency pipelines to inactive custom pipelines and retains their
+  leads, stages and related records. It preserves the former active/default state and moves an
+  archived default to an active travel pipeline when one exists. The reverse operation restores the
+  original preset and active/default state.
+- Important data limitation: Phase 12's old `0006` was already applied to the local development
+  database and deleted its legacy records. Editing an already-applied migration does not restore
+  that data; it is unrecoverable from the current database unless a separate backup exists. The new
+  migration protects installations where that old destructive migration has not yet run.
+- Completed the existing Razorpay implementation around queued payment links and signed webhook
+  reconciliation. Payment link creation requires an explicit default-off `RAZORPAY_ENABLED` flag
+  and all three `RAZORPAY_*` credentials. Outstanding link amounts reserve balance under the deal
+  lock; an owner must confirm provider-side cancellation/expiry before releasing a reservation.
+  Uncertain provider creates are not retried automatically, and retries require explicit owner
+  confirmation. Verified webhook values must match the sent link, currency, status and exact amount.
+  Mismatches stay visible for owner reconciliation. Provider response bodies are excluded from
+  stored errors to avoid leaking customer data.
+- Added focused tests for migration preservation/reversal, payment amounts, status/currency
+  mismatches, duplicate/replayed events, missing configuration, permissions and sensitive provider
+  error output. All Razorpay network calls in tests are mocked.
+- Updated README, architecture, release, installation and environment example documentation.
+
+### Verification status
+
+Phase 13 is in pushed commit `c11150f`. The current full project suite passes, including migration,
+Razorpay and reconciliation coverage; calls are mocked. Ruff, Django checks and migration
+consistency pass. No live Razorpay call, sandbox verification, public webhook reachability check or
+production acceptance has occurred. No migration was applied to the local business database during
+Phase 13. The earlier Phase 12 application of the destructive migration is the exception noted above.
+
+### Remaining gates
+
+The migration cannot restore records deleted by the already-applied Phase 12 migration. Any recovery
+requires a separate verified backup. Razorpay remains unverified against a live provider.
+
+---
+
+## Phase 14 — Travel catalog foundation (implemented, pushed)
+
+### Approved scope
+
+Started after explicit push approval for Phase 13. This slice implements destination and
+manually maintained travel-package masters only. It does not implement fixed departures,
+supplier availability, live supplier APIs or booking confirmation.
+
+### TDD status
+
+- Added focused catalog tests before models/forms/views existed.
+- Destination and package case-insensitive codes are unique in the model/DB and mapped to field
+  validation errors in the UI.
+- Catalog writes are owner-only; owner/manager may view active catalog lists.
+- Travel enquiries can select an active package, and existing inactive packages remain selectable
+  for an already-linked enquiry.
+- Package prices render with the package currency instead of assuming INR.
+- Concurrent duplicate creates are converted to form validation errors instead of HTTP 500.
+- 60 Phase 14 travel/catalog tests pass in the combined travel run.
+- Ruff lint/format, Django check and migration consistency pass.
+
+### Not complete
+
+Phase 14 delivered only the catalog slice. Fixed departures, itineraries, quotations and supplier
+costing were added in subsequent pushed or active phases. Manual reservation confirmation, vouchers,
+refunds and completion workflows remain open.
+
+---
+
+## Phase 15 — Fixed departures and group tours (implemented, pushed)
+
+### Scope
+
+Fixed-departure schedules and one manually managed group tour per departure. The implementation
+does not call a GDS, hotel, airline or supplier API and does not claim live availability.
+
+### Completed
+
+- Added `FixedDeparture` and `GroupTour` models with unique codes/references, date/seat/price
+  constraints and one-to-one tour/departure linkage.
+- Added owner-only create/confirm/complete actions and owner/manager read access.
+- Closed/cancelled departures show zero remaining seats.
+- Group-tour confirmation requires an open departure; completion requires the departure to end.
+- Added paginated/selected-relation departure listing and audit events.
+- Added 71 travel/fixed-departure/catalog tests in the combined travel run.
+- Ruff lint/format, Django check and migration consistency pass.
+
+### Not complete
+
+Still open: manual reservation records, hotel/flight/transport/sightseeing bookings, vouchers, visas,
+insurance, documents, refund/settlement workflows and later phases.
+
+---
+
+## Phase 16 — Versioned itinerary builder (implemented, pushed)
+
+### Scope
+
+Day-wise itinerary drafts with revision history, customer-sharing status and owner finalization.
+No AI-generated itinerary, external message or supplier integration is included.
+
+### Completed
+
+- Added `ItineraryRevision` and `ItineraryDay` models with revision/day uniqueness and minimum
+  version/day constraints.
+- Added draft, shared and final lifecycle states.
+- Shared/final revisions and shared/final day rows are protected from direct editing.
+- Added latest-version copy behavior for a new revision.
+- Added trip-date bounds and lead-edit revalidation against existing itinerary days.
+- Added owner-only finalization and scope-safe share/day/create actions.
+- Added audit events and lead-detail itinerary UI.
+- Added cross-scope, immutability and lifecycle tests.
+- Ruff lint/format, Django check and migration consistency pass.
+
+### Not complete
+
+Manual reservations and the later finance, integration, marketing, AI and public-gateway phases
+remain open.
+
+---
+
+## Phase 17 — Quotation versioning and customer approval (implemented, pushed)
+
+### Scope
+
+Versioned draft/share/accepted/rejected/expired quotations linked to the existing travel model.
+Quotation email is queued only for an explicitly selected shared/accepted version through the
+existing outbox; tests use Django's in-memory email backend and no real message was sent.
+No live payment or paid accounting API is included.
+
+### Completed
+
+- Added `Quotation` revisions with lead/version uniqueness and decimal constraints.
+- Enforced subtotal, discount, tax and grand-total formula invariants in the form and database.
+- Added scoped draft creation, revision copy, sharing, customer approval, rejection and expiry.
+- Added draft editing and database guards for immutable shared/terminal versions and identity.
+- Added owner/manager approval and expiry policies.
+- Fresh validity dates are required for new revisions.
+- Shared/terminal quotations are protected from model saves and bulk database updates.
+- PDF and email actions select a specific version; draft or expired quotations cannot be emailed.
+- Added lead-detail version display and lifecycle actions.
+- Full suite: 680 tests pass. Ruff, formatting, Django check and migration consistency pass.
+- Email/PDF tests are mocked; SMTP connectivity, real delivery and production rollout are not verified.
+
+### Not complete
+
+Manual reservation records, hotel/flight/transport/sightseeing bookings, vouchers, visa/insurance/
+document records, refunds/vendor settlements and later finance/integration/marketing/AI/gateway
+phases remain open.
+
+---
+
+## Phase 18 — Supplier directory, quotation costs and markup (implemented, not pushed)
+
+### Scope
+
+Manually maintained travel-supplier records and supplier cost lines attached to quotation drafts.
+Cost-plus markup is applied to the sum of supplier costs in the quotation currency. No FX rate,
+supplier availability, reservation, or supplier API is fetched or inferred.
+
+### Completed
+
+- Added owner-managed supplier records with active/inactive lifecycle and manager/owner directory access.
+- Added supplier cost lines with positive unit cost/quantity that use the quotation's currency;
+  no separate currency conversion is implied.
+- Added cost-plus markup calculation with cent rounding, discount/tax separation and decimal-range guards.
+- Cost changes invalidate applied costing; quotes with cost lines cannot be shared until costing is applied.
+- New revisions copy supplier cost lines and recalculate applied snapshots; costed revisions cannot
+  change currency without an explicitly supported conversion workflow.
+- Added PostgreSQL guards for cost-line lifecycle, applied-cost totals and shared quotation immutability.
+- Added audit events and branch-scoped costing actions.
+- Full suite: 693 tests pass. Ruff, formatting, Django check and migration consistency pass.
+- Read-only CRM review found no issues in the Phase 18 slice.
+- Tests use the PostgreSQL test database; no migration was applied to the local business database and
+  no supplier booking/availability or external provider behavior was verified.
+
+### Not complete
+
+Manual reservation records, hotel/flight/transport/sightseeing bookings, vouchers, visa/insurance/
+document records, cancellation/refund/vendor settlement workflows, and later finance, integration,
+marketing, AI and gateway phases remain open.
+
+---
+
 ## Phase 19 — Manual hotel reservation records
 
 **Date:** 2026-12-01
-**Status:** Implemented and verified locally. Not committed, not pushed. No hotel API or paid
+**Status:** Implemented locally and published on the Phase 19 branch. No hotel API or paid
 service added or contacted.
 
 ### Completed
@@ -1198,4 +1478,3 @@ service added or contacted.
 
 - No live hotel/supplier API, availability lookup, supplier communication or paid service.
 - No record is automatically marked confirmed and no supplier confirmation is fabricated.
-- No commit or push.

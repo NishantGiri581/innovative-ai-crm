@@ -1,4 +1,5 @@
 import uuid
+from decimal import Decimal
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -200,19 +201,25 @@ def correct_amount(request, deal_pk):
 
 def deal_context(request, lead):
     """Context for the deal / payments card on the enquiry page."""
+    from apps.integrations.services import razorpay_reserved_amount
+
     from .selectors import balance_of
 
     deal = getattr(lead, "deal", None)
     if deal is None:
         return {}
     received, pending = balance_of(deal)
+    reserved = razorpay_reserved_amount(deal)
+    available = max(pending - reserved, Decimal("0.00"))
     return {
         "deal": deal,
         "received": received,
         "pending": pending,
+        "reserved_payment_links": reserved,
+        "available_after_link_reservations": available,
         "payments": deal.payments.select_related("recorded_by", "voided_by").order_by("received_on", "id"),
-        "payment_form": PaymentForm(deal=deal, initial={"creation_token": uuid.uuid4()})
-        if deal.is_active and pending > 0
+        "payment_form": PaymentForm(deal=deal, initial={"creation_token": uuid.uuid4(), "amount": available})
+        if deal.is_active and available > 0
         else None,
         "can_void": can_reassign(request.user),
         "amount_form": AmountCorrectionForm(initial={"amount": deal.amount}) if deal.is_active else None,

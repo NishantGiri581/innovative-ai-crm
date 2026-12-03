@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Destinations{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Destinations</h1><p>Manually maintained destination master data.</p></div>
+  {% if user.role == "owner" %}
+  <a class="btn btn-primary" href="{% url 'travel:destination_create' %}">Add destination</a>
+  {% endif %}
+</div>
+<section class="card table-wrap">
+  <table class="data">
+    <thead><tr><th>Name</th><th>Country</th><th>State / region</th><th>Code</th></tr></thead>
+    <tbody>
+    {% for destination in destinations %}
+      <tr><td>{{ destination.name }}</td><td>{{ destination.country }}</td><td>{{ destination.state|default:"-" }}</td><td>{{ destination.code }}</td></tr>
+    {% empty %}
+      <tr><td colspan="4" class="empty">No active destinations.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}
