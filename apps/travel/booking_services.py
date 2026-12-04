@@ -20,7 +20,7 @@ from apps.sales.services import (
     lock_open_lead,
 )
 
-from .models import HotelReservation, ManualTravelService, TravelBooking, TravelCancellation
+from .models import HotelReservation, ManualTravelService, TravelBooking, TravelCancellation, TravelInvoice
 from .refunds import create_refund, validate_amounts
 
 CONFIRMED_KEY = "booking_confirmed"
@@ -53,6 +53,9 @@ def confirm_booking(
             lead = lock_open_lead(scoped_leads, lead_id, expected_version)
             if not lead.pipeline.is_travel:
                 raise LeadActionError("Bookings are for Tour & Travel enquiries.")
+            invoice = TravelInvoice.objects.filter(lead=lead).only("total").first()
+            if invoice and invoice.total != amount:
+                raise LeadActionError("The booking amount must match this enquiry's issued invoice exactly.")
             travel = getattr(lead, "travel", None)
             deal = close_won_in_transaction(
                 request, lead, amount=amount, won_on=won_on, notes=notes, stage_key=CONFIRMED_KEY

@@ -468,6 +468,9 @@ class BookingForm(forms.Form):
                     self.initial.setdefault("trip_start", travel.travel_start)
                     self.initial.setdefault("trip_end", travel.travel_end)
                     self.initial.setdefault("travellers", travel.travellers)
+                invoice = getattr(lead, "travel_invoice", None)
+                if invoice is not None:
+                    self.initial["amount"] = invoice.total
 
     def clean_reference(self):
         value = " ".join(self.cleaned_data.get("reference", "").split()).upper()

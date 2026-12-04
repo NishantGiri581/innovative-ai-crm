@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% load sales_tags %}
+{% block title %}{{ invoice.number }}{% endblock %}
+{% block content %}
+<div class="actions">
+  <a class="btn btn-secondary" href="{% url 'leads:detail' lead.pk %}">Enquiry #{{ lead.pk }}</a>
+  <a class="btn" href="{% url 'travel:invoice_print' lead.pk %}">Printable invoice</a>
+</div>
+{% include "travel/_invoice_document.html" %}
+{% if unallocated or history %}
+<section class="card">
+  <h2>Payment reconciliation</h2>
+  {% if unallocated %}
+    <form method="post" action="{% url 'travel:invoice_reconcile' lead.pk %}">
+      {% csrf_token %}
+      <label for="invoice-payment">Recorded booking payment</label>
+      <select id="invoice-payment" name="payment" required>
+        <option value="">Select payment</option>
+        {% for payment in unallocated %}
+          <option value="{{ payment.pk }}">{{ payment.received_on|date:"d M Y" }} · {{ payment.amount|money }} · {{ payment.reference|default:payment.get_method_display }} · #{{ payment.pk }}</option>
+        {% endfor %}
+      </select>
+      <p class="helptext">Applies the full receipt to the oldest outstanding installments.</p>
+      <button class="btn btn-primary" type="submit">Apply recorded payment</button>
+    </form>
+  {% endif %}
+  {% if history %}
+    <ul>{% for entry in history %}
+      <li>Payment #{{ entry.payment_id }} · {{ entry.payment.amount|money }} · {{ entry.applied_on }} by {{ entry.applied_by }}{% if entry.razorpay_event_id %} · Matched local Razorpay capture{% endif %}{% if entry.payment.is_void %} · Voided receipt{% endif %}</li>
+    {% endfor %}</ul>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

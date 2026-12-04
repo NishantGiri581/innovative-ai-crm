@@ -852,3 +852,111 @@ class TravelRefund(models.Model):
 
     def __str__(self):
         return f"Travel refund #{self.pk}"
+
+
+class InvoiceSeries(models.Model):
+    fiscal_year = models.PositiveSmallIntegerField(primary_key=True)
+    last_number = models.PositiveIntegerField(default=0)
+
+    def __str__(self):
+        return f"Invoice series {self.fiscal_year}"
+
+
+class TravelInvoice(models.Model):
+    lead = models.OneToOneField("leads.Lead", on_delete=models.PROTECT, related_name="travel_invoice")
+    quotation = models.ForeignKey(Quotation, null=True, blank=True, on_delete=models.PROTECT)
+    number = models.CharField(max_length=16, unique=True)
+    issued_on = models.DateField()
+    issued_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    due_on = models.DateField()
+    currency = models.CharField(max_length=3, default="INR")
+    seller_name = models.CharField(max_length=150)
+    seller_address = models.TextField(blank=True)
+    seller_gstin = models.CharField(max_length=15, blank=True)
+    sac = models.CharField(max_length=6, blank=True)
+    customer_name = models.CharField(max_length=150)
+    billing_address = models.TextField(blank=True)
+    customer_gstin = models.CharField(max_length=15, blank=True)
+    place_of_supply = models.CharField(max_length=2, blank=True)
+    supply_name = models.CharField(max_length=80, blank=True)
+    description = models.CharField(max_length=200)
+    booking_reference = models.CharField(max_length=40, blank=True)
+    subtotal = models.DecimalField(max_digits=12, decimal_places=2)
+    discount = models.DecimalField(max_digits=12, decimal_places=2)
+    taxable_amount = models.DecimalField(max_digits=12, decimal_places=2)
+    gst_rate = models.DecimalField(max_digits=5, decimal_places=2)
+    cgst = models.DecimalField(max_digits=12, decimal_places=2)
+    sgst = models.DecimalField("SGST / UTGST", max_digits=12, decimal_places=2)
+    igst = models.DecimalField(max_digits=12, decimal_places=2)
+    total = models.DecimalField(max_digits=12, decimal_places=2)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(
+                    due_on__gte=F("issued_on"),
+                    total__gt=0,
+                    taxable_amount__gte=0,
+                    discount__gte=0,
+                    cgst__gte=0,
+                    sgst__gte=0,
+                    igst__gte=0,
+                    gst_rate__gte=0,
+                    currency="INR",
+                ),
+                name="travel_invoice_amounts_and_dates",
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    taxable_amount=F("subtotal") - F("discount"),
+                    total=F("taxable_amount") + F("cgst") + F("sgst") + F("igst"),
+                ),
+                name="travel_invoice_total_consistent",
+            ),
+        ]
+
+    def __str__(self):
+        return self.number
+
+
+class BookingInstallment(models.Model):
+    invoice = models.ForeignKey(TravelInvoice, on_delete=models.PROTECT, related_name="installments")
+    position = models.PositiveSmallIntegerField()
+    due_on = models.DateField()
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+
+    class Meta:
+        ordering = ["position"]
+        constraints = [
+            models.UniqueConstraint(fields=["invoice", "position"], name="booking_installment_position_unique"),
+            models.CheckConstraint(condition=Q(position__gt=0, amount__gt=0), name="booking_installment_positive"),
+        ]
+
+    def __str__(self):
+        return f"{self.invoice_id} / installment {self.position}"
+
+
+class InvoicePayment(models.Model):
+    invoice = models.ForeignKey(TravelInvoice, on_delete=models.PROTECT, related_name="reconciliations")
+    payment = models.OneToOneField("sales.Payment", on_delete=models.PROTECT, related_name="invoice_reconciliation")
+    razorpay_event = models.OneToOneField("integrations.InboundEvent", null=True, blank=True, on_delete=models.PROTECT)
+    applied_on = models.DateTimeField(auto_now_add=True)
+    applied_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+
+    def __str__(self):
+        return f"Invoice payment #{self.pk}"
+
+
+class InstallmentApplication(models.Model):
+    reconciliation = models.ForeignKey(InvoicePayment, on_delete=models.PROTECT, related_name="allocations")
+    installment = models.ForeignKey(BookingInstallment, on_delete=models.PROTECT, related_name="applications")
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["reconciliation", "installment"], name="installment_application_unique"),
+            models.CheckConstraint(condition=Q(amount__gt=0), name="installment_application_positive"),
+        ]
+
+    def __str__(self):
+        return f"Installment application #{self.pk}"

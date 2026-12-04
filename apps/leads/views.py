@@ -198,6 +198,7 @@ def _get_lead(request, pk):
             "deal__closed_by",
             "deal__cancelled_by",
             "travel_cancellation",
+            "travel_invoice",
         ),
         pk=pk,
     )
@@ -254,6 +255,9 @@ def lead_detail(request, pk):
         "today": timezone.localdate(),
         "booking": booking,
         "travel_cancellation": getattr(lead, "travel_cancellation", None),
+        "travel_invoice": getattr(lead, "travel_invoice", None),
+        "can_issue_invoice": can_reassign(request.user)
+        and (lead.is_open or (booking is not None and booking.status != "cancelled" and deal.is_active)),
         "travel_read_only": (
             lead.status == Lead.Status.LOST
             or (deal is not None and not deal.is_active)

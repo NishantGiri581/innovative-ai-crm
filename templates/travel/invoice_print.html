@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{{ invoice.number }}{% endblock %}
+{% block body %}
+<main class="content">
+  <div class="actions"><a class="btn" href="{% url 'travel:invoice' lead.pk %}">Back to invoice</a></div>
+  {% include "travel/_invoice_document.html" %}
+  {% if invoice.seller_gstin %}<p>Authorised signature _____________________________</p>{% endif %}
+</main>
+{% endblock %}

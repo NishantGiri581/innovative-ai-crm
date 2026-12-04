@@ -13,6 +13,11 @@ class Business(models.Model):
     class Vertical(models.TextChoices):
         TRAVEL = "travel", "Tour & travel"
 
+    class GSTMode(models.TextChoices):
+        UNCONFIGURED = "", "Not configured"
+        NONE = "none", "Invoice without GST (unregistered)"
+        GST = "gst", "Registered domestic GST"
+
     SINGLETON_ID = 1
 
     id = models.PositiveSmallIntegerField(primary_key=True, default=SINGLETON_ID, editable=False)
@@ -20,6 +25,10 @@ class Business(models.Model):
     vertical = models.CharField(max_length=20, choices=Vertical.choices, default=Vertical.TRAVEL)
     phone = models.CharField(max_length=20, blank=True)
     address = models.TextField(blank=True)
+    gst_mode = models.CharField(max_length=4, choices=GSTMode.choices, blank=True, default=GSTMode.UNCONFIGURED)
+    gstin = models.CharField("Seller GSTIN", max_length=15, blank=True)
+    gst_rate = models.DecimalField("GST rate (%)", max_digits=5, decimal_places=2, null=True, blank=True)
+    gst_sac = models.CharField("Service accounting code", max_length=6, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

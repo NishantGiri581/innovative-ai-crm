@@ -135,7 +135,7 @@ def close_lost(request, scoped_leads, lead_id: int, *, reason, notes="", expecte
 def reopen_lost(request, scoped_leads, lead_id: int, expected_version=None) -> Lead:
     """Owner/manager only (checked in the view). Won enquiries cannot be reopened — cancel the deal instead."""
     from apps.leads.services import first_open_stage
-    from apps.travel.models import TravelCancellation
+    from apps.travel.models import TravelCancellation, TravelInvoice
 
     with transaction.atomic():
         lead = scoped_leads.select_for_update().filter(pk=lead_id).first()
@@ -145,6 +145,8 @@ def reopen_lost(request, scoped_leads, lead_id: int, expected_version=None) -> L
             raise LeadActionError("Only lost enquiries can be reopened.")
         if lead.pipeline.is_travel and TravelCancellation.objects.filter(lead=lead).exists():
             raise LeadActionError("Cancelled travel enquiries remain closed. Create a new enquiry for a new trip.")
+        if lead.pipeline.is_travel and TravelInvoice.objects.filter(lead=lead).exists():
+            raise LeadActionError("This closed enquiry has an issued invoice. Create a new enquiry for a new trip.")
         if expected_version and expected_version != lead.updated_at.isoformat():
             raise LeadActionError(STALE)
         lead.stage = first_open_stage(lead.pipeline)
@@ -337,6 +339,8 @@ def cancel_sale(request, scoped_deals, deal_id: int, *, reason: str) -> Deal:
 
 def correct_amount(request, scoped_deals, deal_id: int, *, amount, reason: str) -> Deal:
     """Owner/manager only. Fix a mistyped sale/package amount; never below what was already received."""
+    from apps.travel.models import TravelInvoice
+
     with transaction.atomic():
         deal = _lock_deal(scoped_deals, deal_id)
         if not deal.is_active:
@@ -349,6 +353,8 @@ def correct_amount(request, scoped_deals, deal_id: int, *, amount, reason: str) 
         old = deal.amount
         if amount == old:
             return deal
+        if TravelInvoice.objects.filter(lead_id=deal.lead_id).exists():
+            raise LeadActionError("The booking price is fixed by its issued invoice.")
         reserved = _razorpay_reserved_amount(deal)
         if amount - received < reserved:
             raise LeadActionError(

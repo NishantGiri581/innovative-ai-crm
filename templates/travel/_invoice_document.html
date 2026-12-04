@@ -1,0 +1,35 @@
+{% load sales_tags %}
+<section class="card">
+  <div class="card-head"><h1>{% if invoice.seller_gstin %}GST tax invoice{% else %}Invoice{% endif %} {{ invoice.number }}</h1><span class="badge">{{ status }}</span></div>
+  <p>Issued {{ invoice.issued_on|date:"d M Y" }} · Due {{ invoice.due_on|date:"d M Y" }}</p>
+  <div class="grid grid-2">
+    <div><h2>Seller</h2><p>{{ invoice.seller_name }}<br>{{ invoice.seller_address|linebreaksbr }}{% if invoice.seller_gstin %}<br>GSTIN {{ invoice.seller_gstin }}{% endif %}</p></div>
+    <div><h2>Bill to</h2><p>{{ invoice.customer_name }}<br>{{ invoice.billing_address|linebreaksbr }}{% if invoice.customer_gstin %}<br>GSTIN {{ invoice.customer_gstin }}{% endif %}</p></div>
+  </div>
+  <dl class="details">
+    <dt>Services</dt><dd>{{ invoice.description }}</dd>
+    {% if invoice.sac %}<dt>SAC</dt><dd>{{ invoice.sac }}</dd>{% endif %}
+    {% if invoice.supply_name %}<dt>Place of supply</dt><dd>{{ invoice.supply_name }} ({{ invoice.place_of_supply }})</dd>{% endif %}
+    {% if invoice.booking_reference %}<dt>Booking reference</dt><dd>{{ invoice.booking_reference }}</dd>{% endif %}
+    {% if invoice.quotation_id %}<dt>Accepted quotation</dt><dd>#{{ invoice.quotation_id }}</dd>{% endif %}
+    <dt>Subtotal</dt><dd>{{ invoice.subtotal|money }}</dd>
+    {% if invoice.discount %}<dt>Discount</dt><dd>{{ invoice.discount|money }}</dd>{% endif %}
+    {% if invoice.seller_gstin %}
+    <dt>Taxable amount</dt><dd>{{ invoice.taxable_amount|money }}</dd>
+    <dt>GST rate (combined)</dt><dd>{{ invoice.gst_rate }}%</dd>
+    <dt>Reverse charge</dt><dd>No</dd>
+    {% if invoice.igst %}<dt>IGST ({{ invoice.gst_rate }}%)</dt><dd>{{ invoice.igst|money }}</dd>
+    {% else %}<dt>CGST ({{ local_gst_rate }}%)</dt><dd>{{ invoice.cgst|money }}</dd><dt>{{ local_tax }} ({{ local_gst_rate }}%)</dt><dd>{{ invoice.sgst|money }}</dd>{% endif %}
+    {% endif %}
+    <dt>Total (INR)</dt><dd><strong>{{ invoice.total|money }}</strong></dd>
+    <dt>Payments applied</dt><dd>{{ total_applied|money }}</dd>
+    <dt>Outstanding</dt><dd>{{ outstanding|money }}</dd>
+  </dl>
+  <h2 class="stack-top">Installments</h2>
+  <table class="data">
+    <thead><tr><th>Installment</th><th>Due date</th><th>Amount</th><th>Applied</th><th>Outstanding</th></tr></thead>
+    <tbody>{% for item in installments %}
+      <tr><td>{{ item.position }}</td><td>{{ item.due_on|date:"d M Y" }}</td><td>{{ item.amount|money }}</td><td>{{ item.applied|money }}</td><td>{% if cancelled %}—{% else %}{{ item.balance|money }}{% endif %}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+</section>

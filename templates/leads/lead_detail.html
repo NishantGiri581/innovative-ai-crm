@@ -74,6 +74,11 @@
     {% endif %}
 
     {% if lead.pipeline.is_travel %}
+    {% if travel_invoice or can_issue_invoice %}
+    <div class="actions">
+      <a class="btn btn-secondary" href="{% url 'travel:invoice' lead.pk %}">{% if travel_invoice %}Invoice {{ travel_invoice.number }}{% else %}Invoice and installments{% endif %}</a>
+    </div>
+    {% endif %}
     {% include "travel/_manual_services.html" %}
     {% endif %}
 

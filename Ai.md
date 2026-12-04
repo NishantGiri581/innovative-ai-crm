@@ -1569,3 +1569,26 @@ service added or contacted.
   762 tests and hit the same two existing failures recorded in Phase 22. Ruff, the Django
   system check, dependency audit and migration consistency checks passed. The deployment
   check reported the existing HSTS policy warning.
+
+---
+
+## Phase 24 — Installment invoices, GST and local payment reconciliation
+
+**Date:** 2026-12-03
+
+- Owners configure billing and the domestic GST profile in Business settings. An owner or
+  in-scope manager can issue a printable INR invoice from an accepted quotation or booking.
+  GST, booking totals and installment schedules must match exactly to paise.
+- Each issued invoice freezes its billing details and numbered installment schedule. Its
+  number comes from the financial-year series. PostgreSQL protects issued ledger rows.
+  Invoice status reflects due dates, valid applications and trip cancellation.
+- Reconciliation applies existing receipts in full across installments. Replays retain the
+  original allocation. Razorpay receipts require matching processed capture and paid-link
+  records in the local ledger. Voiding a receipt reopens the balance and keeps its history.
+- The final Phase 24 suite passed all 14 tests, including concurrent numbering and receipt
+  application, permission checks and an offline Razorpay inbox-to-invoice test. The broader
+  billing, sales and Razorpay run passed 127 tests. The full Windows run passed 775 tests and
+  reported the same two failures recorded in Phase 23.
+- Ruff, Django checks, dependency audit and migration consistency passed. Both migrations
+  applied on disposable PostgreSQL; the upgrade probe preserved a pre-Phase 24 business and
+  left its GST profile unconfigured. The deployment check reported the existing HSTS warning.

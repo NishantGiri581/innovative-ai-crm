@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Issue travel invoice{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Issue travel invoice</h1><p><a href="{% url 'leads:detail' lead.pk %}">Enquiry #{{ lead.pk }}</a> · {{ lead.customer.name }}</p></div>
+</div>
+<section class="card form">
+  <p>Review the billing details before issuing. The invoice number, pricing and installment schedule are saved at issue.</p>
+  <form method="post">
+    {% csrf_token %}
+    {% include "partials/form_fields.html" %}
+    <button class="btn btn-primary" type="submit">Issue invoice</button>
+  </form>
+</section>
+{% endblock %}

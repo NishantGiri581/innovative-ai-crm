@@ -94,7 +94,10 @@ class PaymentForm(forms.ModelForm):
         return value
 
     def clean_reference(self):
-        return self.cleaned_data.get("reference", "").strip()
+        reference = self.cleaned_data.get("reference", "").strip()
+        if reference.lower().startswith("razorpay:"):
+            raise forms.ValidationError("Razorpay capture references are recorded by the provider ledger.")
+        return reference
 
 
 class ReasonForm(forms.Form):

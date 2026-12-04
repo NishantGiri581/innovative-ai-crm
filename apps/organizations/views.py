@@ -9,7 +9,7 @@ from apps.audit.services import model_changes, record_event
 from .forms import BranchForm, BusinessForm
 from .models import Branch, Business
 
-BUSINESS_FIELDS = ["name", "vertical", "phone", "address"]
+BUSINESS_FIELDS = ["name", "vertical", "phone", "address", "gst_mode", "gstin", "gst_rate", "gst_sac"]
 BRANCH_FIELDS = ["name", "code", "phone", "address", "is_active"]
 
 

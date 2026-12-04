@@ -1,6 +1,6 @@
 # Architecture — Innovative Ai CRM
 
-Status: Phase 23 connects travel cancellation, refund recording and post-trip completion.
+Status: Phase 24 adds installment invoices and local payment reconciliation to travel bookings.
 
 ## Deployment model
 
@@ -607,3 +607,46 @@ Trip completion uses the confirmed booking dates in the CRM timezone and becomes
 after the confirmed end date. Confirmed reservations must have ended before completion and
 are marked complete in the same transaction. Unfulfilled requests and earlier cancellations
 remain in the operational history. The transaction records the outcome and its audit event once.
+
+## Phase 24 travel billing and reconciliation
+
+Owners configure the billing profile in **Business settings**. For regular domestic GST,
+enter the seller GSTIN, registered address, service accounting code, and applicable combined rate.
+Select unregistered billing explicitly when the business does not charge GST. The CRM leaves
+existing installations unconfigured until an owner selects a mode. At issue, staff enter the
+legally applicable place of supply and the recipient billing details. The CRM uses the seller
+GSTIN state and place of supply to choose CGST with SGST/UTGST or IGST. It does not choose a rate
+or determine the place of supply from the itinerary. See the
+[CBIC GST overview](https://cbic-gst.gov.in/about-gst.html) and
+[invoice rules](https://cbic-gst.gov.in/gst-invoice-rules.html).
+
+From the enquiry, an owner or in-scope manager can issue one INR invoice for an accepted
+quotation or an existing confirmed or completed booking. If the enquiry has an accepted
+quotation, select it as the price source. Accepted quotation tax and any existing booking
+amount and currency must match exactly. With a booking-only invoice the booked price is GST
+inclusive; its taxable base and tax must resolve exactly to paise. The CRM rejects totals or
+equal local GST splits that would require rounding. The invoice issued from a quotation before
+booking fixes the total that can be confirmed for that enquiry.
+
+Enter the invoice due date and up to 24 installments, one `YYYY-MM-DD | amount` per line. Dates
+must increase and end on the invoice due date. Amounts must add up to the invoice total exactly.
+A blank schedule creates one installment. Installments follow the enquiry's booking, including
+one created after invoice issue. The invoice snapshots the billing details and takes an
+immutable number from a locked April-to-March financial-year series. PostgreSQL blocks updates
+and deletes to issued invoices, installments and payment applications. Staff with enquiry access
+can view and print the issued invoice; issuance and reconciliation require an owner or manager.
+The printable invoice has a signature space. E-invoicing, filing, credit notes, reverse charge,
+exports and mixed-rate invoices are outside this workflow.
+
+Reconciliation applies one existing non-void booking payment in full to the oldest outstanding
+installments. When a receipt crosses installment boundaries, the CRM saves each exact allocation.
+It rejects cross-booking payments, ambiguous receipt references, over-application and any amount
+or currency mismatch. Applying the same ledger payment again returns its existing application.
+For a Razorpay receipt, reconciliation verifies the matching processed capture and paid
+payment-link records already stored locally. Phase 24 creates no payment or provider API call.
+
+Invoice status and outstanding balances derive from the due dates and valid applications.
+Voiding a receipt removes its contribution while keeping its application and audit records.
+Cancelled trips keep the invoice in history, with no collectible invoice balance. Booking
+receipts and refunds still come from the sales ledger; invoice applications are not additional
+cash entries. Use the invoice view to identify receipts that are recorded but still unallocated.
