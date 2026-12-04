@@ -414,6 +414,10 @@ source and campaign attribution to the enquiry and creates a first follow-up in 
 as the CRM and audit records. WhatsApp matches the configured business number and reuses an eligible
 open enquiry for the sender. See [Phase 27 inbound leads](inbound-leads.md) for the HTTP contract.
 
+The staff [Communication inbox](communication-inbox.md) combines accepted inbound messages
+and enquiry-linked outbound tasks with staff assignments, unread positions and encrypted internal
+attachments. Reply suggestions use local rules and dispatch requires explicit staff approval.
+
 The browser form is disabled by default and uses a signed submission ID, a honeypot and a database-backed
 IP rate limit. The owner chooses an intake branch and reviews failed events at `/integrations/`. The
 existing worker handles pending inbox work alongside outbound tasks. It performs the Meta Lead Ads

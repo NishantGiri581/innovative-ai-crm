@@ -27,6 +27,7 @@ from apps.accounts.throttle import client_ip
 from apps.organizations.models import Branch
 
 from . import inbound, services
+from .communications import REPLY_KIND
 from .forms import RazorpayAttachLinkForm, RazorpayPaymentLinkForm, WebsiteEnquiryForm
 from .models import InboundEvent, IntegrationSettings, OutboundTask, Provider
 from .providers import facebook_leads, razorpay, whatsapp
@@ -264,6 +265,9 @@ def outbox_retry(request, pk):
         pk=pk,
         status__in=[OutboundTask.Status.FAILED, OutboundTask.Status.NEEDS_ATTENTION],
     )
+    if task.kind == REPLY_KIND:
+        messages.error(request, "Check the provider before approving another reply from the Communication inbox.")
+        return redirect("integrations:dashboard")
     if task.result.get("reservation_released"):
         raise Http404
     if task.provider == "tally" and task.result.get("xml_sha256"):

@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Communication inbox{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Communication inbox</h1>
+  <div class="actions">
+    <a class="btn btn-secondary" href="{% url 'communications:list' %}" {% if not unread_only %}aria-current="page"{% endif %}>All conversations</a>
+    <a class="btn btn-secondary" href="?unread=1" {% if unread_only %}aria-current="page"{% endif %}>Unread</a>
+  </div>
+</div>
+<div class="card table-wrap">
+  <table class="data">
+    <thead><tr><th>Enquiry</th><th>Branch</th><th>Assigned to</th><th>Last activity</th></tr></thead>
+    <tbody>
+      {% for thread in page %}
+      <tr>
+        <td>
+          <a href="{% url 'communications:detail' thread.lead_id %}">{{ thread.lead.customer.name }}{% if thread.lead.requirement %} · {{ thread.lead.requirement }}{% endif %}</a>
+          {% if thread.unread %}<strong>Unread</strong>{% endif %}
+        </td>
+        <td>{{ thread.lead.branch }}</td><td>{{ thread.assigned_to }}</td>
+        <td>{{ thread.last_activity_at|date:"d M Y H:i" }}</td>
+      </tr>
+      {% empty %}<tr><td colspan="4">No conversations in this view.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% if page.has_other_pages %}
+<nav class="actions" aria-label="Inbox pages">
+  {% if page.has_previous %}<a href="?page={{ page.previous_page_number }}{% if unread_only %}&amp;unread=1{% endif %}">Previous</a>{% endif %}
+  <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}<a href="?page={{ page.next_page_number }}{% if unread_only %}&amp;unread=1{% endif %}">Next</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

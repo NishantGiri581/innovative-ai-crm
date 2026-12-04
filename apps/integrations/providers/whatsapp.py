@@ -147,6 +147,7 @@ def parse_webhook_payload(payload: dict) -> list[dict]:
                         "text": body[:4096],
                         "type": message.get("type"),
                         "timestamp": message.get("timestamp"),
+                        "account": metadata.get("phone_number_id"),
                     }
                 )
                 if name:

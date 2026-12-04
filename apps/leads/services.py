@@ -299,8 +299,10 @@ def reassign_lead(request, scoped_qs, lead_id: int, *, branch, assigned_to) -> L
         _touch(lead)
         lead.save(update_fields=["branch", "assigned_to", "last_activity_at", "updated_at"])
         from apps.followups.services import sync_pending_assignment
+        from apps.integrations.communications import sync_lead_assignment
 
         sync_pending_assignment(lead)
+        sync_lead_assignment(request, lead, before["branch"].pk)
         Activity.objects.create(
             lead=lead,
             kind=Activity.Kind.ASSIGNED,

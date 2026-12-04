@@ -17,7 +17,7 @@ from apps.followups.models import Channel
 from apps.followups.services import schedule_in_transaction
 from apps.leads.models import Activity, Lead
 
-from . import services
+from . import communications, services
 from .forms import InboundEnquiryForm, WebsiteEnquiryForm
 from .models import InboundEvent, IntegrationSettings, Provider
 from .providers import facebook_leads
@@ -186,6 +186,7 @@ def _apply(event):
     if not enabled(event.provider, config):
         raise WebsiteIntakeError("This intake integration is turned off or missing credentials.")
     if event.provider == Provider.WHATSAPP and event.payload.get("kind") == "status":
+        communications.record_receipt(event)
         record_event(None, "inbound.delivery_processed", target=event, branch=event.intake_branch)
         return
     branch = event.intake_branch or config.website_intake_branch
@@ -246,6 +247,7 @@ def _apply(event):
         lead.last_activity_at = now
         lead.save(update_fields=["last_activity_at", "updated_at"])
     event.lead = lead
+    communications.record_received(event, lead, data)
     record_event(
         None,
         "inbound.lead_processed",

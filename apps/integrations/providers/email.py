@@ -14,7 +14,7 @@ from django.conf import settings
 from django.core.mail import EmailMessage
 from django.utils import timezone
 
-from ..adapters import NotConfigured
+from ..adapters import NeedsAttention, NotConfigured
 from ..models import OutboundTask
 
 
@@ -69,5 +69,7 @@ def send(task: OutboundTask) -> str:
             render_quotation_pdf(lead, quotation),
             "application/pdf",
         )
-    message.send()
+    sent = message.send()
+    if task.kind == "inbox_reply" and sent != 1:
+        raise NeedsAttention("SMTP did not confirm the reply. Check delivery before replying again.")
     return message_id

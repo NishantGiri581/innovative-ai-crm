@@ -210,6 +210,78 @@ class InboundEvent(models.Model):
 ACCOUNTING_PROVIDERS = [(Provider.TALLY, Provider.TALLY.label), (Provider.ZOHO_BOOKS, Provider.ZOHO_BOOKS.label)]
 
 
+class Conversation(models.Model):
+    lead = models.OneToOneField("leads.Lead", on_delete=models.CASCADE, related_name="conversation")
+    assigned_to = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    last_activity_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        ordering = ["-last_activity_at", "-id"]
+
+    def __str__(self):
+        return f"Conversation for enquiry #{self.lead_id}"
+
+
+class Communication(models.Model):
+    class Direction(models.TextChoices):
+        INBOUND = "inbound", "Inbound"
+        OUTBOUND = "outbound", "Outbound"
+        NOTE = "note", "Internal note"
+
+    class Delivery(models.TextChoices):
+        SENT = "sent", "Sent"
+        DELIVERED = "delivered", "Delivered"
+        READ = "read", "Read"
+        FAILED = "failed", "Failed"
+
+    conversation = models.ForeignKey(Conversation, on_delete=models.CASCADE, related_name="timeline")
+    direction = models.CharField(max_length=8, choices=Direction.choices)
+    provider = models.CharField(max_length=20, choices=Provider.choices, blank=True)
+    body = models.TextField(blank=True)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+")
+    inbound_event = models.OneToOneField(InboundEvent, on_delete=models.SET_NULL, null=True, related_name="+")
+    outbox_task = models.OneToOneField(OutboundTask, on_delete=models.PROTECT, null=True, related_name="communication")
+    historical_activity = models.OneToOneField("leads.Activity", on_delete=models.SET_NULL, null=True, related_name="+")
+    reply_to = models.ForeignKey("self", on_delete=models.SET_NULL, null=True, related_name="+")
+    reply_address = models.CharField(max_length=254, blank=True)
+    reply_until = models.DateTimeField(null=True)
+    provider_account = models.CharField(max_length=120, blank=True)
+    received_at = models.DateTimeField(null=True)
+    occurred_at = models.DateTimeField(default=timezone.now)
+    sent_at = models.DateTimeField(null=True)
+    delivery = models.CharField(max_length=10, choices=Delivery.choices, blank=True)
+    delivery_at = models.DateTimeField(null=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["conversation", "direction", "id"], name="comm_thread_direction_idx")]
+
+    def __str__(self):
+        return f"{self.get_direction_display()} entry #{self.pk}"
+
+
+class ConversationRead(models.Model):
+    conversation = models.ForeignKey(Conversation, on_delete=models.CASCADE, related_name="+")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    through = models.PositiveBigIntegerField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["conversation", "user"], name="conversation_one_read_per_user"),
+        ]
+
+    def __str__(self):
+        return f"Conversation #{self.conversation_id} read position for staff #{self.user_id}"
+
+
+class CommunicationAttachment(models.Model):
+    message = models.OneToOneField(Communication, on_delete=models.CASCADE, related_name="attachment")
+    media_type = models.CharField(max_length=32)
+    ciphertext = models.BinaryField()
+
+    def __str__(self):
+        return f"Communication attachment #{self.pk}"
+
+
 class AccountingProfile(models.Model):
     """Owner-selected chart mappings. OAuth credentials are never stored here."""
 

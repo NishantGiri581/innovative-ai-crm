@@ -229,6 +229,7 @@ def intake_facebook_lead(leadgen_id: str) -> Lead:
 # ------------------------------------------------------------------ outbound queue (durable outbox)
 
 
+@transaction.atomic
 def enqueue_outbound(provider: str, kind: str, payload: dict, *, idempotency_key: str, related=None) -> OutboundTask:
     """Queue outbound work. Safe to call more than once with the same ``idempotency_key`` (e.g. a
     retried request, or replaying an event) — only the first call creates a task."""
@@ -239,6 +240,10 @@ def enqueue_outbound(provider: str, kind: str, payload: dict, *, idempotency_key
     task, _created = OutboundTask.objects.get_or_create(
         provider=provider, idempotency_key=idempotency_key, defaults=defaults
     )
+    from .communications import REPLY_CHANNELS, REPLY_KIND, record_queued
+
+    if _created and isinstance(related, Lead) and provider in REPLY_CHANNELS and kind != REPLY_KIND:
+        record_queued(related, task)
     return task
 
 

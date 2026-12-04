@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}Conversation with {{ thread.lead.customer.name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <a href="{% url 'communications:list' %}">Communication inbox</a>
+    <h1>{{ thread.lead.customer.name }}</h1>
+    <p>{{ thread.lead.branch }} · Assigned to {{ thread.assigned_to }}{% if unread %} · Unread{% endif %}</p>
+  </div>
+  {% if can_view_lead %}<a class="btn btn-secondary" href="{% url 'leads:detail' thread.lead_id %}">Open enquiry</a>{% endif %}
+</div>
+{% if error %}<p class="errorlist" role="alert">{{ error }}</p>{% endif %}
+<div class="grid grid-2">
+  <section class="card">
+    <div class="actions">
+      <h2>Message history</h2>
+      {% if show_mark_read %}
+      <form method="post" action="{% url 'communications:action' thread.lead_id %}">
+        {% csrf_token %}<input type="hidden" name="action" value="read">
+        <input type="hidden" name="through" value="{{ read_through }}">
+        <button type="submit" class="btn btn-secondary">Mark read through this page</button>
+      </form>
+      {% endif %}
+    </div>
+    {% for row in page %}
+    <article class="stack-top">
+      <strong>{{ row.get_direction_display }}{% if row.provider %} · {{ row.get_provider_display }}{% endif %}</strong>
+      <span>{{ row.occurred_at|date:"d M Y H:i" }}{% if row.actor %} · {{ row.actor }}{% endif %}</span>
+      {% if row.body %}<p class="prewrap">{{ row.body }}</p>{% endif %}
+      {% if row.received_at %}<p class="muted small">Received {{ row.received_at|date:"d M Y H:i" }}</p>{% endif %}
+      {% if row.outbox_task %}
+      <p class="muted small">
+        {% if row.delivery %}{{ row.get_delivery_display }}{% else %}{{ row.outbox_task.get_status_display }}{% endif %}
+        {% if row.sent_at %} · Sent {{ row.sent_at|date:"d M Y H:i" }}{% endif %}
+        {% if row.delivery_at and row.delivery != 'sent' %} · Updated {{ row.delivery_at|date:"d M Y H:i" }}{% endif %}
+      </p>
+      {% endif %}
+      {% if row.attachment %}
+      <a href="{% url 'communications:attachment' thread.lead_id row.attachment.pk %}">Download internal attachment</a>
+      {% endif %}
+    </article>
+    {% empty %}<p>No messages yet.</p>{% endfor %}
+    {% if page.has_other_pages %}
+    <nav class="actions" aria-label="Message pages">
+      {% if page.has_previous %}<a href="?page={{ page.previous_page_number }}">Newer</a>{% endif %}
+      {% if page.has_next %}<a href="?page={{ page.next_page_number }}">Older</a>{% endif %}
+    </nav>
+    {% endif %}
+  </section>
+  <div>
+    {% if assignment_form %}
+    <section class="card">
+      <h2>Assignment</h2>
+      <form method="post" action="{% url 'communications:action' thread.lead_id %}">
+        {% csrf_token %}<input type="hidden" name="action" value="assign">
+        {% include "partials/form_fields.html" with form=assignment_form %}
+        <button type="submit" class="btn btn-secondary">Save assignment</button>
+      </form>
+    </section>
+    {% endif %}
+    <section class="card">
+      <h2>Internal note</h2>
+      <form method="post" enctype="multipart/form-data" action="{% url 'communications:action' thread.lead_id %}">
+        {% csrf_token %}<input type="hidden" name="action" value="note">
+        {% include "partials/form_fields.html" with form=note_form %}
+        <button type="submit" class="btn btn-secondary">Save internal note</button>
+      </form>
+    </section>
+    <section class="card">
+      <h2>Draft a reply</h2>
+      <div class="actions">
+        <a href="?draft=suggest">Suggest a reply</a>
+        {% for key, text in quick_replies.items %}<a href="?draft={{ key }}">{{ key|capfirst }}</a>{% endfor %}
+      </div>
+      {% if reply_form %}
+      {% if reply_to %}<p>{{ reply_to.get_provider_display }} · {{ reply_to.reply_address }}</p>{% endif %}
+      <form method="post" action="{% url 'communications:action' thread.lead_id %}">
+        {% csrf_token %}<input type="hidden" name="action" value="reply">
+        {% include "partials/form_fields.html" with form=reply_form %}
+        {% if can_reply %}<button type="submit" class="btn btn-primary">Queue approved reply</button>
+        {% else %}<p>Sending requires a configured channel and an eligible inbound message.</p>{% endif %}
+      </form>
+      {% elif draft_text %}<textarea rows="4" aria-label="Reply draft">{{ draft_text }}</textarea>
+      {% else %}<p>This conversation has no eligible reply address.</p>{% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}

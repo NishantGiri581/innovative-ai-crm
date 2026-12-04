@@ -20,6 +20,7 @@ urlpatterns = [
     path("settings/", include("apps.organizations.urls")),
     path("audit/", include("apps.audit.urls")),
     path("integrations/", include("apps.integrations.urls")),
+    path("communications/", include("apps.integrations.communication_urls")),
     path("public/enquiry/", include("apps.integrations.public_urls")),
     path("public/inbound/<str:provider>/", inbound_relay, name="inbound_relay"),
     path("public/whatsapp/webhook/", include("apps.integrations.whatsapp_urls")),
