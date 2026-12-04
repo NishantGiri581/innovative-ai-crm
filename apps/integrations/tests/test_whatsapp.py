@@ -14,7 +14,7 @@ from django.core.management import call_command
 from django.urls import reverse
 
 from apps.integrations import adapters, services
-from apps.integrations.models import InboundEvent, OutboundTask
+from apps.integrations.models import InboundEvent, IntegrationSettings, OutboundTask
 from apps.integrations.providers import whatsapp
 from apps.leads.models import Activity
 from conftest import make_customer, make_lead
@@ -181,6 +181,9 @@ def test_webhook_verification_challenge_rejects_the_wrong_token(client, configur
 
 
 def _post_event(client, settings, payload):
+    for entry in payload.get("entry", []):
+        for change in entry.get("changes", []):
+            change["value"].setdefault("metadata", {"phone_number_id": settings.WHATSAPP_PHONE_NUMBER_ID})
     body = json.dumps(payload).encode()
     return client.post(
         reverse("whatsapp_webhook:webhook"),
@@ -210,6 +213,7 @@ def test_webhook_records_an_event_exactly_once_even_if_meta_retries(client, conf
 def test_webhook_logs_an_incoming_message_on_the_customers_open_lead(
     client, configured, settings, org, travel_pipeline
 ):
+    IntegrationSettings.objects.update_or_create(pk=1, defaults={"website_intake_branch": org["branch_a"]})
     customer = make_customer("Priya Sharma", "+919988776655", org["branch_a"], org["sales_a"])
     lead = make_lead(customer, travel_pipeline)
 
@@ -237,12 +241,14 @@ def test_webhook_logs_an_incoming_message_on_the_customers_open_lead(
     assert response.status_code == 200
     activity = Activity.objects.get(lead=lead, kind=Activity.Kind.CONTACT)
     assert activity.body == "Is Goa package still available?"
+    assert lead.followups.get().channel == "whatsapp"
     event = InboundEvent.objects.get(external_event_id="message:wamid.in1")
     assert event.status == InboundEvent.Status.PROCESSED
 
 
 @pytest.mark.django_db
-def test_webhook_ignores_a_message_from_an_unknown_number(client, configured, settings):
+def test_webhook_creates_customer_and_lead_for_an_unknown_number(client, configured, settings, org, travel_pipeline):
+    IntegrationSettings.objects.update_or_create(pk=1, defaults={"website_intake_branch": org["branch_a"]})
     payload = {
         "entry": [
             {
@@ -254,5 +260,29 @@ def test_webhook_ignores_a_message_from_an_unknown_number(client, configured, se
     }
     response = _post_event(client, settings, payload)
     assert response.status_code == 200
-    assert not Activity.objects.exists()
-    assert InboundEvent.objects.get(external_event_id="message:wamid.in2").status == InboundEvent.Status.PROCESSED
+    assert _post_event(client, settings, payload).status_code == 200
+    event = InboundEvent.objects.get(external_event_id="message:wamid.in2")
+    assert event.status == InboundEvent.Status.PROCESSED
+    assert event.lead.customer.phone == "+919999999999"
+    assert event.lead.followups.count() == 1
+    assert Activity.objects.filter(lead=event.lead, kind=Activity.Kind.CONTACT).count() == 1
+
+
+@pytest.mark.django_db
+def test_webhook_does_not_process_messages_for_another_business_number(client, configured, settings):
+    payload = {
+        "entry": [
+            {
+                "changes": [
+                    {
+                        "value": {
+                            "metadata": {"phone_number_id": "different-number"},
+                            "messages": [{"id": "wamid.in3", "from": "919999999999", "text": {"body": "hi"}}],
+                        }
+                    }
+                ]
+            }
+        ]
+    }
+    assert _post_event(client, settings, payload).status_code == 200
+    assert not InboundEvent.objects.exists()

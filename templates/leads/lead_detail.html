@@ -4,7 +4,7 @@
 <div class="page-head">
   <div>
     <h1>{{ lead.customer.name }}{% if lead.requirement %} — {{ lead.requirement }}{% endif %}</h1>
-    <p><a href="tel:{{ lead.customer.phone }}">{{ lead.customer.phone|phone }}</a> · {{ lead.pipeline.name }} · {{ lead.branch.name }} · {{ lead.get_source_display }}</p>
+    <p>{% if lead.customer.phone %}<a href="tel:{{ lead.customer.phone }}">{{ lead.customer.phone|phone }}</a> · {% elif lead.customer.email %}<a href="mailto:{{ lead.customer.email }}">{{ lead.customer.email }}</a> · {% endif %}{{ lead.pipeline.name }} · {{ lead.branch.name }} · {{ lead.get_source_display }}</p>
   </div>
   <div class="actions">
     <a class="btn btn-secondary" href="{% url 'customers:detail' lead.customer_id %}">Customer profile</a>
@@ -38,6 +38,18 @@
       </form>
       {% endif %}
     </div>
+
+    {% if inbound_attributions %}
+    <section class="card">
+      <h2>Inbound attribution</h2>
+      {% for event in inbound_attributions %}
+      <p><strong>{{ event.provider }}</strong> · {{ event.received_at|date:"d M Y H:i" }}</p>
+      <dl class="details">
+        {% for field, value in event.attribution.items %}<dt>{{ field }}</dt><dd>{{ value }}</dd>{% endfor %}
+      </dl>
+      {% endfor %}
+    </section>
+    {% endif %}
 
     {% include "sales/_close_card.html" %}
     {% include "followups/_lead_card.html" %}

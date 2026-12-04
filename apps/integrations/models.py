@@ -30,6 +30,8 @@ class Provider(models.TextChoices):
     WHATSAPP = "whatsapp", "WhatsApp Business"
     FACEBOOK_LEADS = "facebook_leads", "Facebook/Instagram Lead Ads"
     EMAIL = "email", "Email"
+    TELEGRAM = "telegram", "Telegram"
+    GOOGLE = "google", "Google lead forms"
     GOOGLE_CALENDAR = "google_calendar", "Google Calendar"
     RAZORPAY = "razorpay", "Razorpay"
     TALLY = "tally", "Tally"
@@ -56,7 +58,7 @@ class IntegrationSettings(models.Model):
         null=True,
         blank=True,
         related_name="+",
-        help_text="Branch new website enquiries are filed under.",
+        help_text="Branch used for automated inbound enquiries.",
     )
     website_round_robin_cursor = models.PositiveIntegerField(
         default=0, editable=False, help_text="Internal: which eligible staff member is due the next lead."
@@ -185,6 +187,11 @@ class InboundEvent(models.Model):
     provider = models.CharField(max_length=20, choices=Provider.choices)
     external_event_id = models.CharField(max_length=200)
     payload = models.JSONField(default=dict, blank=True)
+    intake_branch = models.ForeignKey("organizations.Branch", on_delete=models.PROTECT, null=True, blank=True)
+    lead = models.ForeignKey(
+        "leads.Lead", on_delete=models.SET_NULL, null=True, blank=True, related_name="inbound_events"
+    )
+    attribution = models.JSONField(default=dict, blank=True)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.RECEIVED, db_index=True)
     error = models.TextField(blank=True)
     received_at = models.DateTimeField(auto_now_add=True)

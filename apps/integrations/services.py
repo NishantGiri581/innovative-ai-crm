@@ -14,12 +14,15 @@ from decimal import Decimal, InvalidOperation
 from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.test import RequestFactory
 from django.utils import timezone
 
+from apps.accounts.permissions import visible_branches
 from apps.audit.services import record_event
 from apps.customers import services as customer_services
 from apps.customers.forms import CustomerForm
+from apps.customers.models import Customer
 from apps.customers.selectors import phone_matches
 from apps.followups.forms import DT_FORMAT, OptionalScheduleForm, default_due
 from apps.leads import services as lead_services
@@ -72,7 +75,7 @@ def _fake_request(user):
     return request
 
 
-def pick_assignee(branch):
+def pick_assignee(branch, settings_row):
     """Round robin over the branch's active sales staff; a manager, then the owner, if none."""
     from apps.accounts.models import User
 
@@ -94,7 +97,6 @@ def pick_assignee(branch):
     if not candidates:
         return None
 
-    settings_row = IntegrationSettings.current()
     index = settings_row.website_round_robin_cursor % len(candidates)
     IntegrationSettings.objects.filter(pk=settings_row.pk).update(
         website_round_robin_cursor=(index + 1) % len(candidates)
@@ -110,34 +112,37 @@ def intake_website_enquiry(data: dict, ip: str | None) -> Lead:
     that is this installation's fault (disabled, unconfigured, no staff) rather than the
     submitter's; the view turns every error, of either kind, into the same generic reply so a
     prospective customer (or a bot probing the endpoint) can't tell the two apart."""
-    intake_settings = IntegrationSettings.current()
-    if not intake_settings.website_enabled:
-        raise WebsiteIntakeError("The website enquiry form is turned off for this installation.")
-    branch = intake_settings.website_intake_branch
-    if branch is None:
-        raise WebsiteIntakeError("No intake branch is configured (Integrations settings).")
-    return _intake_lead(data, branch, source=Lead.Source.WEBSITE, followup_purpose="Call back on website enquiry")
+    from .inbound import intake_website
+
+    return intake_website(data)
 
 
-def _intake_lead(data: dict, branch, *, source: str, followup_purpose: str) -> Lead:
+def match_intake_customer(data, branch) -> Customer | None:
+    phone_matches_in_branch = phone_matches([data.get("phone")]).filter(branch=branch)
+    matches = Q(pk__in=phone_matches_in_branch.values("pk"))
+    if data.get("email"):
+        matches |= Q(email__iexact=data["email"])
+    customers = list(Customer.objects.active().filter(matches, branch=branch).select_for_update().order_by("id")[:2])
+    if len(customers) > 1:
+        raise WebsiteIntakeError("Contact matches multiple customers in the intake branch. Review duplicates.")
+    if not customers:
+        return None
+    customer = customers[0]
+    if data.get("phone") and customer.phone and data["phone"] not in {customer.phone, customer.alt_phone}:
+        raise WebsiteIntakeError("The supplied phone conflicts with the matched customer. Review contact details.")
+    return customer
+
+
+def _intake_lead(data, branch, *, customer, settings_row, source, channel, followup_purpose) -> Lead:
     """Shared core for every "no logged-in human" lead intake (the website form, Facebook/Instagram
     Lead Ads, ...): find-or-create the customer, route to a staff member, create the enquiry —
     through the same forms/services a human's browser submission goes through, just with
     ``source`` and the follow-up's wording supplied by the caller instead of a visible form."""
-    existing = phone_matches([data["phone"]]).first()
-    if existing and existing.assigned_to.is_active:
-        customer, assignee, customer_branch = existing, existing.assigned_to, existing.branch
-    elif existing:
-        # Their usual salesperson has left; route to the intake branch instead of failing.
-        assignee = pick_assignee(branch)
-        if assignee is None:
-            raise WebsiteIntakeError("No active staff in the intake branch to assign this enquiry to.")
-        customer, customer_branch = existing, branch
-    else:
-        assignee = pick_assignee(branch)
-        if assignee is None:
-            raise WebsiteIntakeError("No active staff in the intake branch to assign this enquiry to.")
-        customer, assignee, customer_branch = None, assignee, branch
+    assignee = customer.assigned_to if customer else None
+    if assignee is None or not visible_branches(assignee).filter(pk=branch.pk).exists():
+        assignee = pick_assignee(branch, settings_row)
+    if assignee is None:
+        raise WebsiteIntakeError("No active staff in the intake branch to assign this enquiry to.")
 
     request = _fake_request(assignee)
     token = uuid.uuid4()
@@ -148,14 +153,16 @@ def _intake_lead(data: dict, branch, *, source: str, followup_purpose: str) -> L
                 "phone": data["phone"],
                 "email": data.get("email", ""),
                 "city": "",
-                "branch": customer_branch.pk,
+                "branch": branch.pk,
+                "assigned_to": assignee.pk,
                 "creation_token": token,
                 "confirm_duplicate": True,  # we already checked for a phone match ourselves
             },
             user=assignee,
+            allow_email_only=True,
         )
         if not form.is_valid():
-            raise WebsiteIntakeError(f"Could not file the new customer record: {form.errors.as_text()}")
+            raise WebsiteIntakeError("Could not validate the new customer record.")
         customer, _created = customer_services.create_customer(request, form)
 
     pipeline = None
@@ -171,7 +178,8 @@ def _intake_lead(data: dict, branch, *, source: str, followup_purpose: str) -> L
         "source": source,
         "requirement": requirement,
         "expected_value": data.get("budget") or "",
-        "branch": customer_branch.pk,
+        "branch": branch.pk,
+        "assigned_to": assignee.pk,
         "creation_token": token,
     }
     form = LeadForm(lead_post, user=assignee, customer=customer)
@@ -193,17 +201,12 @@ def _intake_lead(data: dict, branch, *, source: str, followup_purpose: str) -> L
         travel_form = TravelEnquiryForm(travel_post, prefix="travel")
     due = default_due()
     followup_form = OptionalScheduleForm(
-        {"fu-due_at": due.strftime(DT_FORMAT), "fu-channel": "call", "fu-purpose": followup_purpose},
+        {"fu-due_at": due.strftime(DT_FORMAT), "fu-channel": channel, "fu-purpose": followup_purpose},
         prefix="fu",
     )
     travel_ok = travel_form is None or travel_form.is_valid()
     if not form.is_valid() or not travel_ok or not followup_form.is_valid():
-        errors = (
-            form.errors.as_text()
-            + (travel_form.errors.as_text() if travel_form else "")
-            + followup_form.errors.as_text()
-        )
-        raise WebsiteIntakeError(f"Could not file the enquiry: {errors}")
+        raise WebsiteIntakeError("Could not validate the enquiry or its first follow-up.")
 
     lead, _created = lead_services.create_lead(
         request,
@@ -217,28 +220,10 @@ def _intake_lead(data: dict, branch, *, source: str, followup_purpose: str) -> L
 
 
 def intake_facebook_lead(leadgen_id: str) -> Lead:
-    """Fetch a Facebook/Instagram Lead Ads submission by id and file it the same way a website
-    enquiry is filed. Raises ``WebsiteIntakeError`` if the integration isn't fully turned on, or if
-    Meta's answers don't include enough to validate (most commonly: the form didn't collect a
-    phone number)."""
-    from .forms import WebsiteEnquiryForm
-    from .providers import facebook_leads
+    """File a Lead Ads submission through the durable inbox."""
+    from .inbound import intake_meta
 
-    intake_settings = IntegrationSettings.current()
-    if not intake_settings.facebook_leads_enabled:
-        raise WebsiteIntakeError("Facebook/Instagram Lead Ads is turned off for this installation.")
-    branch = intake_settings.website_intake_branch
-    if branch is None:
-        raise WebsiteIntakeError("No intake branch is configured (Integrations settings).")
-
-    raw = facebook_leads.fetch_lead(leadgen_id)
-    mapped = facebook_leads.parse_lead_fields(raw)
-    form = WebsiteEnquiryForm(mapped)
-    if not form.is_valid():
-        raise WebsiteIntakeError(f"Lead {leadgen_id} could not be validated: {form.errors.as_text()}")
-    return _intake_lead(
-        form.cleaned_data, branch, source=Lead.Source.SOCIAL, followup_purpose="Call back on Facebook/Instagram lead"
-    )
+    return intake_meta(leadgen_id)
 
 
 # ------------------------------------------------------------------ outbound queue (durable outbox)
@@ -267,12 +252,19 @@ def claim_due_tasks(limit: int = 50):
 # ------------------------------------------------------------------ inbound queue (durable inbox)
 
 
-def record_inbound(provider: str, external_event_id: str, payload: dict) -> tuple[InboundEvent, bool]:
+def record_inbound(
+    provider: str, external_event_id: str, payload: dict, *, intake_branch_id=None
+) -> tuple[InboundEvent, bool]:
     """Record a provider event exactly once. Returns ``(event, is_new)`` — a caller that gets
     ``is_new=False`` back has seen this exact event before and should not act on it again."""
     try:
         with transaction.atomic():
-            event = InboundEvent.objects.create(provider=provider, external_event_id=external_event_id, payload=payload)
+            event = InboundEvent.objects.create(
+                provider=provider,
+                external_event_id=external_event_id,
+                payload=payload,
+                intake_branch_id=intake_branch_id,
+            )
         return event, True
     except IntegrityError:
         return InboundEvent.objects.get(provider=provider, external_event_id=external_event_id), False

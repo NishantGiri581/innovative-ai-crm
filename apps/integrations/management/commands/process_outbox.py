@@ -1,4 +1,4 @@
-"""Deliver queued outbound work (WhatsApp messages, emails, calendar syncs, ...).
+"""Deliver queued outbound work and process pending inbound enquiries.
 
     python manage.py process_outbox
 
@@ -14,12 +14,13 @@ from django.core.management.base import BaseCommand
 
 from apps.audit.services import record_event
 from apps.integrations.adapters import ADAPTERS, NeedsAttention, NotConfigured
-from apps.integrations.models import AccountingExport, OutboundTask
+from apps.integrations.inbound import LEAD_PROVIDERS, process_event
+from apps.integrations.models import AccountingExport, InboundEvent, OutboundTask
 from apps.integrations.services import claim_due_tasks
 
 
 class Command(BaseCommand):
-    help = "Attempt delivery of queued outbound integration tasks."
+    help = "Attempt delivery of queued outbound tasks and recover pending inbound enquiries."
 
     def add_arguments(self, parser):
         parser.add_argument("--limit", type=int, default=50)
@@ -91,3 +92,10 @@ class Command(BaseCommand):
         self.stdout.write(
             f"Attempted {attempted}: {sent} sent, {failed} failed/retrying, {unconfigured} needs attention."
         )
+        received = (
+            InboundEvent.objects.filter(provider__in=LEAD_PROVIDERS, status=InboundEvent.Status.RECEIVED)
+            .order_by("id")
+            .values_list("pk", flat=True)[: opts["limit"]]
+        )
+        for event_id in list(received):
+            process_event(event_id)

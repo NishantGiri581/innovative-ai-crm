@@ -2,11 +2,14 @@ import uuid
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.contrib.postgres.expressions import ArraySubquery
 from django.core.paginator import Paginator
-from django.db.models import Count
+from django.db.models import Count, OuterRef
+from django.db.models.functions import JSONObject
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
 
@@ -17,6 +20,7 @@ from apps.followups.forms import ContactForm, OptionalScheduleForm, ScheduleForm
 from apps.followups.selectors import pending_for_lead
 from apps.integrations import services as integration_services
 from apps.integrations.forms import RazorpayPaymentLinkForm
+from apps.integrations.models import InboundEvent, Provider
 from apps.integrations.providers import razorpay
 from apps.sales.forms import CloseLostForm
 from apps.sales.views import deal_context
@@ -183,30 +187,37 @@ def lead_create(request):
     return render(request, "leads/lead_form.html", context)
 
 
-def _get_lead(request, pk):
-    return get_object_or_404(
-        leads_for(request.user).select_related(
-            "customer",
-            "stage",
-            "pipeline",
-            "branch",
-            "assigned_to",
-            "created_by",
-            "travel",
-            "deal",
-            "deal__booking",
-            "deal__closed_by",
-            "deal__cancelled_by",
-            "travel_cancellation",
-            "travel_invoice",
-        ),
-        pk=pk,
+def _get_lead(request, pk, *, include_attribution=False):
+    leads = leads_for(request.user).select_related(
+        "customer",
+        "stage",
+        "pipeline",
+        "branch",
+        "assigned_to",
+        "created_by",
+        "travel",
+        "deal",
+        "deal__booking",
+        "deal__closed_by",
+        "deal__cancelled_by",
+        "travel_cancellation",
+        "travel_invoice",
     )
+    if include_attribution:
+        attribution = (
+            InboundEvent.objects.filter(lead=OuterRef("pk"))
+            .exclude(attribution={})
+            .order_by("-received_at", "-pk")
+            .annotate(entry=JSONObject(provider="provider", attribution="attribution", received_at="received_at"))
+            .values("entry")[:10]
+        )
+        leads = leads.annotate(inbound_attributions=ArraySubquery(attribution))
+    return get_object_or_404(leads, pk=pk)
 
 
 @login_required
 def lead_detail(request, pk):
-    lead = _get_lead(request, pk)
+    lead = _get_lead(request, pk, include_attribution=True)
     travel = getattr(lead, "travel", None) if lead.pipeline.is_travel else None
     booking = getattr(getattr(lead, "deal", None), "booking", None) if lead.pipeline.is_travel else None
     activities = lead.activities.select_related("actor")[:50]
@@ -225,6 +236,14 @@ def lead_detail(request, pk):
         "lead": lead,
         "travel": travel,
         "activities": activities,
+        "inbound_attributions": [
+            {
+                "provider": Provider(entry["provider"]).label,
+                "attribution": entry["attribution"],
+                "received_at": parse_datetime(entry["received_at"]),
+            }
+            for entry in lead.inbound_attributions
+        ],
         "stage_form": StageMoveForm(lead=lead) if lead.is_open else None,
         "note_form": NoteForm(),
         "reassign_form": ReassignForm.for_lead(lead, user=request.user) if can_reassign(request.user) else None,

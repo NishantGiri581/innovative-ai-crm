@@ -15,6 +15,7 @@ urlpatterns = [
     path("accounting/exports/<int:pk>/import/", accounting_views.import_voucher, name="accounting_import"),
     path("outbox/<int:pk>/retry/", views.outbox_retry, name="outbox_retry"),
     path("inbox/razorpay/<int:pk>/retry/", views.inbound_retry, name="inbound_retry"),
+    path("inbox/leads/<int:pk>/retry/", views.inbound_lead_retry, name="inbound_lead_retry"),
     path("payment-links/<int:pk>/release/", views.payment_link_release, name="payment_link_release"),
     path("payment-links/<int:pk>/attach/", views.payment_link_attach, name="payment_link_attach"),
     path("enquiries/<int:lead_id>/payment-link/", views.payment_link, name="payment_link"),

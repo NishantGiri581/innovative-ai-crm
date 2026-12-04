@@ -18,6 +18,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import re
 import urllib.error
 import urllib.request
 
@@ -34,6 +35,7 @@ KNOWN_FIELDS = {
     "email": "email",
     "phone_number": "phone",
 }
+ATTRIBUTION_ANSWERS = {"utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "referral", "campaign_id"}
 
 
 def _require_config():
@@ -45,15 +47,17 @@ def _require_config():
 
 
 def _get(path: str) -> dict:
-    url = f"{GRAPH_BASE}/{settings.META_API_VERSION}/{path}&access_token={settings.META_PAGE_ACCESS_TOKEN}"
+    url = f"{GRAPH_BASE}/{settings.META_API_VERSION}/{path}"
+    request = urllib.request.Request(  # noqa: S310 - fixed HTTPS host and validated lead ID
+        url, headers={"Authorization": f"Bearer {settings.META_PAGE_ACCESS_TOKEN}"}
+    )
     try:
-        with urllib.request.urlopen(url, timeout=REQUEST_TIMEOUT) as response:  # noqa: S310 - fixed https host
+        with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT) as response:  # noqa: S310 - fixed https host
             return json.loads(response.read())
     except urllib.error.HTTPError as exc:
-        detail = exc.read().decode("utf-8", "replace")
-        raise RuntimeError(f"Meta Graph API {exc.code}: {detail[:500]}") from exc
-    except urllib.error.URLError as exc:
-        raise RuntimeError(f"Meta Graph API unreachable: {exc.reason}") from exc
+        raise RuntimeError(f"Meta Graph API returned HTTP {exc.code}.") from None
+    except urllib.error.URLError:
+        raise RuntimeError("Meta Graph API unreachable.") from None
 
 
 def verify_signature(raw_body: bytes, signature_header: str | None) -> bool:
@@ -70,7 +74,13 @@ def verify_signature(raw_body: bytes, signature_header: str | None) -> bool:
 def fetch_lead(leadgen_id: str) -> dict:
     """The raw Graph API response for one lead: ``field_data`` plus ``ad_id``/``form_id``/etc."""
     _require_config()
-    return _get(f"{leadgen_id}?fields=field_data,ad_id,form_id,created_time")
+    if not valid_lead_id(leadgen_id):
+        raise ValueError("Invalid Meta lead ID.")
+    return _get(f"{leadgen_id}?fields=field_data,ad_id,form_id,campaign_id,created_time")
+
+
+def valid_lead_id(leadgen_id):
+    return isinstance(leadgen_id, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,160}", leadgen_id) is not None
 
 
 def parse_lead_fields(raw: dict) -> dict:
@@ -82,7 +92,9 @@ def parse_lead_fields(raw: dict) -> dict:
     for item in raw.get("field_data", []):
         name = item.get("name", "")
         value = (item.get("values") or [""])[0]
-        key = KNOWN_FIELDS.get(name)
+        if not isinstance(name, str) or not isinstance(value, str):
+            raise ValueError("Invalid Meta lead answer.")
+        key = KNOWN_FIELDS.get(name) or (name if name in ATTRIBUTION_ANSWERS else None)
         if key:
             answers[key] = value
         elif value:
@@ -100,7 +112,7 @@ def parse_lead_fields(raw: dict) -> dict:
         "budget": None,
         "message": "; ".join(extra),
     }
-    return data
+    return data | {key: answers[key] for key in ATTRIBUTION_ANSWERS if key in answers}
 
 
 def parse_webhook_payload(payload: dict) -> list[dict]:
@@ -112,8 +124,10 @@ def parse_webhook_payload(payload: dict) -> list[dict]:
                 continue
             value = change.get("value", {})
             leadgen_id = value.get("leadgen_id")
-            if not leadgen_id:
-                continue
+            if type(leadgen_id) is int:
+                leadgen_id = str(leadgen_id)
+            if not valid_lead_id(leadgen_id):
+                raise ValueError("Invalid Meta lead ID.")
             events.append(
                 {
                     "event_id": f"leadgen:{leadgen_id}",

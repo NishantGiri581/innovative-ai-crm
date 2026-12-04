@@ -10,7 +10,7 @@ from apps.customers.models import Customer
 from apps.followups.models import FollowUp
 from apps.integrations import services
 from apps.integrations.forms import WebsiteEnquiryForm
-from apps.integrations.models import IntegrationSettings, PublicIntakeAttempt
+from apps.integrations.models import InboundEvent, IntegrationSettings, PublicIntakeAttempt
 from apps.leads.models import Lead
 
 
@@ -37,6 +37,12 @@ def _enable(branch):
     settings_row.website_intake_branch = branch
     settings_row.save()
     return settings_row
+
+
+def _submit(client, data, **extra):
+    url = reverse("public_intake:website_enquiry")
+    token = client.get(url).context["token"]
+    return client.post(url, {**data, "submission_token": token}, **extra)
 
 
 @pytest.fixture
@@ -151,7 +157,7 @@ def test_falls_back_to_the_default_pipeline_when_no_destination_given(org, other
 
 @pytest.mark.django_db
 def test_public_endpoint_creates_a_lead_with_no_login(client, intake_ready):
-    response = client.post(reverse("public_intake:website_enquiry"), _data())
+    response = _submit(client, _data())
     assert response.status_code == 200
     assert b"Thanks" in response.content
     assert Lead.objects.filter(source=Lead.Source.WEBSITE).exists()
@@ -159,7 +165,7 @@ def test_public_endpoint_creates_a_lead_with_no_login(client, intake_ready):
 
 @pytest.mark.django_db
 def test_public_endpoint_ignores_a_filled_honeypot(client, intake_ready):
-    response = client.post(reverse("public_intake:website_enquiry"), _data(website="http://spam.example"))
+    response = _submit(client, _data(website="http://spam.example"))
     assert response.status_code == 200
     assert not Lead.objects.exists()
 
@@ -168,12 +174,10 @@ def test_public_endpoint_ignores_a_filled_honeypot(client, intake_ready):
 def test_public_endpoint_rate_limits_by_ip(client, intake_ready, settings):
     settings.CRM_PUBLIC_INTAKE_MAX_PER_IP = 2
     for i in range(2):
-        client.post(reverse("public_intake:website_enquiry"), _data(phone=f"99887766{i}0"), REMOTE_ADDR="203.0.113.9")
+        _submit(client, _data(phone=f"99887766{i}0"), REMOTE_ADDR="203.0.113.9")
     assert PublicIntakeAttempt.objects.filter(ip_address="203.0.113.9").count() == 2
     before = Lead.objects.count()
-    response = client.post(
-        reverse("public_intake:website_enquiry"), _data(phone="9988776699"), REMOTE_ADDR="203.0.113.9"
-    )
+    response = _submit(client, _data(phone="9988776699"), REMOTE_ADDR="203.0.113.9")
     assert response.status_code == 200
     assert Lead.objects.count() == before  # the third attempt from the same IP was refused
 
@@ -183,3 +187,17 @@ def test_public_endpoint_get_shows_the_form(client):
     response = client.get(reverse("public_intake:website_enquiry"))
     assert response.status_code == 200
     assert b"<form" in response.content
+
+
+@pytest.mark.django_db
+def test_public_form_requires_a_valid_signature_and_deduplicates_the_signed_submission(client, intake_ready):
+    url = reverse("public_intake:website_enquiry")
+    token = client.get(url, {"utm_campaign": "winter", "referral": "newsletter"}).context["token"]
+    assert b"Thanks" not in client.post(url, _data(submission_token=token + "bad")).content
+    assert not Lead.objects.exists()
+    first_post = _data(submission_token=token, utm_campaign="untrusted")
+    assert b"Thanks" in client.post(url, first_post).content
+    assert b"Thanks" in client.post(url, first_post).content
+    event = InboundEvent.objects.get(provider="website")
+    assert event.attribution == {"utm_campaign": "winter", "referral": "newsletter"}
+    assert event.lead == Lead.objects.get()

@@ -123,6 +123,27 @@
 </section>
 {% endif %}
 
+{% if inbound_lead_errors %}
+<section class="card table-wrap">
+  <h2>Inbound enquiries needing attention</h2>
+  <table class="data">
+    <thead><tr><th>Source</th><th>Event</th><th>Issue</th><th>Received</th><th></th></tr></thead>
+    <tbody>
+      {% for event in inbound_lead_errors %}
+      <tr>
+        <td>{{ event.get_provider_display }}</td>
+        <td>{{ event.external_event_id }}</td>
+        <td>{{ event.error }}</td>
+        <td class="nowrap">{{ event.received_at|date:"d M H:i" }}</td>
+        <td><form method="post" action="{% url 'integrations:inbound_lead_retry' event.pk %}">{% csrf_token %}
+          <button type="submit" class="btn btn-secondary btn-sm">Retry</button></form></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
 <section class="card table-wrap">
   <h2>Inbound events</h2>
   <p class="muted small">Events a provider delivered (a webhook, a lead-ads submission, ...), recorded once each

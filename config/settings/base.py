@@ -121,6 +121,11 @@ CRM_TRUST_X_FORWARDED_FOR = env_bool("CRM_TRUST_X_FORWARDED_FOR", False)
 # Public website enquiry form rate limiting (apps.integrations)
 CRM_PUBLIC_INTAKE_MAX_PER_IP = env_int("CRM_PUBLIC_INTAKE_MAX_PER_IP", 10)
 CRM_PUBLIC_INTAKE_WINDOW_SECONDS = env_int("CRM_PUBLIC_INTAKE_WINDOW_SECONDS", 600)
+INBOUND_WEBSITE_SECRET = env("INBOUND_WEBSITE_SECRET", "")
+INBOUND_EMAIL_SECRET = env("INBOUND_EMAIL_SECRET", "")
+INBOUND_TELEGRAM_SECRET = env("INBOUND_TELEGRAM_SECRET", "")
+INBOUND_GOOGLE_SECRET = env("INBOUND_GOOGLE_SECRET", "")
+INBOUND_TELEPHONY_SECRET = env("INBOUND_TELEPHONY_SECRET", "")
 
 # WhatsApp Business (Meta Cloud API). Blank = not configured: the adapter refuses to send instead
 # of guessing, and the webhook refuses verification. Never set these anywhere but crm.env (never

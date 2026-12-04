@@ -118,19 +118,51 @@ def parse_webhook_payload(payload: dict) -> list[dict]:
     for entry in payload.get("entry", []):
         for change in entry.get("changes", []):
             value = change.get("value", {})
+            metadata = value.get("metadata") or {}
+            if (
+                settings.WHATSAPP_PHONE_NUMBER_ID
+                and metadata.get("phone_number_id") != settings.WHATSAPP_PHONE_NUMBER_ID
+            ):
+                continue
+            names = {
+                contact.get("wa_id"): (contact.get("profile") or {}).get("name")
+                for contact in value.get("contacts", [])
+            }
             for message in value.get("messages", []):
+                if message.get("type") in {"reaction", "system"}:
+                    continue
+                if not isinstance(message.get("id"), str) or not message["id"]:
+                    raise ValueError("Missing WhatsApp message ID.")
+                referral = message.get("referral") or {}
+                name = names.get(message.get("from"))
+                body = (message.get("text") or {}).get("body", "")
+                if not isinstance(body, str) or (name is not None and not isinstance(name, str)):
+                    raise ValueError("Invalid WhatsApp message.")
                 events.append(
                     {
                         "event_id": f"message:{message['id']}",
                         "kind": "message",
                         "from": message.get("from"),
                         "message_id": message.get("id"),
-                        "text": (message.get("text") or {}).get("body", ""),
+                        "text": body[:4096],
                         "type": message.get("type"),
                         "timestamp": message.get("timestamp"),
                     }
                 )
+                if name:
+                    events[-1]["name"] = name[:150]
+                if referral:
+                    events[-1]["attribution"] = {
+                        "referral": referral.get("source_type"),
+                        "ad_id": referral.get("source_id"),
+                    }
             for status in value.get("statuses", []):
+                if (
+                    not isinstance(status.get("id"), str)
+                    or not status["id"]
+                    or not isinstance(status.get("status"), str)
+                ):
+                    raise ValueError("Invalid WhatsApp delivery status.")
                 events.append(
                     {
                         "event_id": f"status:{status['id']}:{status.get('status')}",

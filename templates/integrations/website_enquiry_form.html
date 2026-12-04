@@ -20,6 +20,7 @@
     <h1>Plan your trip</h1>
     <p class="lead">Tell us where you'd like to go and we'll get back to you.</p>
     <form method="post" novalidate>
+      <input type="hidden" name="submission_token" value="{{ token }}">
       {% include "partials/form_fields.html" %}
       <button type="submit" class="btn btn-primary">Send enquiry</button>
     </form>

@@ -214,6 +214,13 @@ webhook's verify token — this install is LAN-only by default (§4), so that is
 deliberate decision (a port opened to the office's own public IP with its own certificate, or a
 small relay service) made and approved per customer, not a default of this installer.
 
+### Phase 27 inbound enquiries
+
+Set the automated intake branch in **Integrations ? Settings**, configure credentials for each
+enabled source in the protected service environment, and keep the existing outbox timer running.
+See [Phase 27 inbound leads](inbound-leads.md) for the browser form, native webhook and relay
+configuration, payload contract and owner retry behavior.
+
 ### Razorpay payment links (optional; disabled by default)
 
 The app only creates Razorpay-hosted payment links; it never receives or stores card, UPI or bank

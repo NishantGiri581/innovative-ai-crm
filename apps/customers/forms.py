@@ -25,8 +25,10 @@ class CustomerForm(AssignmentFieldsMixin, forms.ModelForm):
             "notes": forms.Textarea(attrs={"rows": 3}),
         }
 
-    def __init__(self, *args, user, **kwargs):
+    def __init__(self, *args, user, allow_email_only=False, **kwargs):
         super().__init__(*args, **kwargs)
+        if allow_email_only or (self.instance.pk and not self.instance.phone and self.instance.email):
+            self.fields["phone"].required = False
         self.fields["phone"].help_text = "Indian mobile or landline. Use + and country code for other countries."
         self.setup_assignment(user)
         if self.instance.pk and not self.is_bound:
@@ -40,7 +42,8 @@ class CustomerForm(AssignmentFieldsMixin, forms.ModelForm):
         return " ".join(self.cleaned_data["name"].split())
 
     def clean_phone(self):
-        return normalize_phone(self.cleaned_data["phone"])
+        value = self.cleaned_data["phone"]
+        return normalize_phone(value) if value else ""
 
     def clean_alt_phone(self):
         value = self.cleaned_data.get("alt_phone", "")
@@ -51,6 +54,8 @@ class CustomerForm(AssignmentFieldsMixin, forms.ModelForm):
 
     def clean(self):
         cleaned = super().clean()
+        if not cleaned.get("phone") and not cleaned.get("email") and "phone" not in self.errors:
+            self.add_error("phone", "Enter a phone number or email address.")
         if cleaned.get("phone") and cleaned.get("phone") == cleaned.get("alt_phone"):
             self.add_error("alt_phone", "Alternate phone is the same as the main phone.")
         self.validate_assignment(cleaned)

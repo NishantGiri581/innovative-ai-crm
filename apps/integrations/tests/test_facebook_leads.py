@@ -9,6 +9,7 @@ import json
 from unittest.mock import patch
 
 import pytest
+from django.core.management import call_command
 from django.urls import reverse
 
 from apps.integrations import adapters, services
@@ -164,13 +165,18 @@ def test_webhook_rejects_an_unsigned_request(client, configured):
 @pytest.mark.django_db
 def test_webhook_files_a_lead_exactly_once_even_if_meta_retries(client, configured, settings, org, travel_pipeline):
     _enable(org["branch_a"])
-    payload = {"entry": [{"changes": [{"field": "leadgen", "value": {"leadgen_id": "lg-retry"}}]}]}
-    with patch("apps.integrations.providers.facebook_leads.fetch_lead", return_value=RAW_LEAD):
+    payload = {"entry": [{"changes": [{"field": "leadgen", "value": {"leadgen_id": 123456789}}]}]}
+    with patch("apps.integrations.providers.facebook_leads.fetch_lead", return_value=RAW_LEAD) as fetch:
         r1 = _post_event(client, settings, payload)
         r2 = _post_event(client, settings, payload)
+        assert not fetch.called
+        assert InboundEvent.objects.get().status == InboundEvent.Status.RECEIVED
+        call_command("process_outbox")
+        fetch.assert_called_once_with("123456789")
     assert r1.status_code == r2.status_code == 200
     assert InboundEvent.objects.filter(provider="facebook_leads").count() == 1
     assert Lead.objects.filter(source=Lead.Source.SOCIAL).count() == 1
+    assert InboundEvent.objects.get().attribution == {"ad_id": "ad1", "form_id": "form1"}
 
 
 @pytest.mark.django_db
@@ -181,6 +187,14 @@ def test_webhook_marks_an_unprocessable_lead_failed_without_breaking_the_respons
     payload = {"entry": [{"changes": [{"field": "leadgen", "value": {"leadgen_id": "lg-bad"}}]}]}
     with patch("apps.integrations.providers.facebook_leads.fetch_lead", side_effect=RuntimeError("Graph API down")):
         response = _post_event(client, settings, payload)
+        call_command("process_outbox")
     assert response.status_code == 200
     event = InboundEvent.objects.get(external_event_id="leadgen:lg-bad")
     assert event.status == InboundEvent.Status.FAILED
+    client.force_login(org["owner"])
+    with patch("apps.integrations.providers.facebook_leads.fetch_lead", return_value=RAW_LEAD) as fetch:
+        assert client.post(reverse("integrations:inbound_lead_retry", args=[event.pk])).status_code == 302
+        assert not fetch.called
+        call_command("process_outbox")
+    event.refresh_from_db()
+    assert event.status == InboundEvent.Status.PROCESSED

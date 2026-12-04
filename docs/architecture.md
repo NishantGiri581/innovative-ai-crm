@@ -406,51 +406,21 @@ disconnected office does not lose queued work:
   transaction. If a timeout occurs after remote acceptance, an outbox retry can duplicate the
   external action unless the provider honors a remote idempotency key.
 
-**Implemented: the public website enquiry form** (`apps/integrations/views.py::website_enquiry`,
-mounted at `/public/enquiry/`, no login). Needs no provider account, so it works fully offline on
-the LAN today; reaching it from the public internet is a separate deployment decision (a port
-opened to the office's own public IP with its own certificate, or a small relay service) that is
-**not done and will not be done without asking first** — see `docs/release.md`.
-- Turned off by default (`IntegrationSettings.website_enabled`); the owner also picks an intake
-  branch, since a public submission has no logged-in staff member to choose one.
-- Reuses the existing `CustomerForm`/`LeadForm`/`TravelEnquiryForm` and
-  `apps.customers.services.create_customer` / `apps.leads.services.create_lead` by building a
-  synthetic request for the staff member the lead is routed to — same validation, same audit
-  trail, same duplicate handling as a lead typed in by hand, no separate code path to keep correct.
-- Duplicate handling: an existing customer (by phone) is reused, not duplicated, and the new
-  enquiry goes to their existing salesperson for continuity; a genuinely new customer is routed by
-  simple round robin across the intake branch's active sales staff (manager, then owner, if none).
-- Spam/abuse: a honeypot field (invisible to a person, present for a bot to fill in) and a
-  database-backed per-IP rate limit (`PublicIntakeAttempt`, mirroring the login throttle),
-  configurable via `CRM_PUBLIC_INTAKE_MAX_PER_IP` / `CRM_PUBLIC_INTAKE_WINDOW_SECONDS`.
-- A first follow-up is scheduled automatically (tomorrow 11:00) so a website lead doesn't go cold
-  before anyone notices it.
+**Centralized inbound leads** use the durable inbox for the browser form, WhatsApp, Facebook/Instagram
+Lead Ads and signed relays from website backends, email, Telegram, Google and telephony. The workflow
+validates source credentials, deduplicates by provider and event ID, matches customers within the
+configured branch, and assigns new enquiries through the existing sales-staff rotation. It links
+source and campaign attribution to the enquiry and creates a first follow-up in the same transaction
+as the CRM and audit records. WhatsApp matches the configured business number and reuses an eligible
+open enquiry for the sender. See [Phase 27 inbound leads](inbound-leads.md) for the HTTP contract.
 
-**Owner-only Integrations screen** (`/integrations/`): turn the website form on/off and pick its
-intake branch, see outbox/inbox counts by status, see and retry recent failures.
+The browser form is disabled by default and uses a signed submission ID, a honeypot and a database-backed
+IP rate limit. The owner chooses an intake branch and reviews failed events at `/integrations/`. The
+existing worker handles pending inbox work alongside outbound tasks. It performs the Meta Lead Ads
+Graph read so the web process can acknowledge the signed event without external network access.
 
-**Implemented: WhatsApp Business (Meta Cloud API)** (`apps/integrations/providers/whatsapp.py`).
-The one file in this entire project allowed to make an outbound network call outside a test (see
-`tests/test_offline_assets.py::NETWORK_ALLOWED`), using the standard library (`urllib.request`,
-not a new dependency) against the one fixed host `graph.facebook.com`.
-- **Outbound**: `send(task)` posts an `OutboundTask`'s payload (`{"to": ..., "text": ...}` or
-  `{"to": ..., "template": {"name", "language", "components"}}`) to the Cloud API and returns the
-  message id. Needs `WHATSAPP_ACCESS_TOKEN` / `WHATSAPP_PHONE_NUMBER_ID`; without them it raises
-  `NotConfigured` and `process_outbox` lands the task as `needs_attention` (no wasted retries).
-  Sending a *template* message requires the template to already be **approved** in Meta Business
-  Manager — this code cannot invent one.
-- **Inbound**: `/public/whatsapp/webhook/` — the GET subscription challenge (checked against
-  `WHATSAPP_VERIFY_TOKEN`) and the POST event delivery (checked against `WHATSAPP_APP_SECRET` via
-  `X-Hub-Signature-256`; an invalid/missing signature is refused before the payload is parsed).
-  Events are deduplicated through the same `InboundEvent` idempotency as everything else. An
-  incoming message is matched to a customer by phone and logged on their most recently updated
-  open enquiry (`Activity`, kind `contact`); unmatched numbers and delivery-status updates are
-  still recorded (visible in the Integrations screen's inbox count) but don't touch a lead.
-- **Not done without being asked first**: no real message has been sent, no webhook has been
-  registered with Meta, and this endpoint is not reachable from the public internet — Meta's
-  servers cannot reach a webhook that only exists on the office LAN. Going live needs real
-  `WHATSAPP_*` values in `crm.env` (never in code or git) **and** a public-reachable HTTPS URL for
-  the webhook (a deployment decision — see `docs/release.md`).
+**WhatsApp outbound delivery** uses the existing outbox adapter with `WHATSAPP_ACCESS_TOKEN` and
+`WHATSAPP_PHONE_NUMBER_ID`. Template messages require a provider-approved template.
 
 **Implemented: Razorpay payment links** (`apps/integrations/providers/razorpay.py`), with provider
 calls mocked in tests only:
@@ -474,7 +444,7 @@ calls mocked in tests only:
   release is audited. The remote-create/local-commit boundary can still yield duplicate links if
   a human retries without first reconciling provider state.
 
-**Still not implemented**: cloud telephony, live travel supplier APIs, and the AI
+**Still not implemented**: outbound cloud telephony, live travel supplier APIs, and the AI
 quotation-drafting assistant. No integration is production-ready solely because its adapter or
 mocked tests exist; required provider setup and acceptance evidence are in `docs/release.md`.
 

@@ -1,6 +1,7 @@
 from django.urls import include, path
 
 from apps.accounts.views import dashboard
+from apps.integrations.views import inbound_relay
 from config.health import healthz
 
 urlpatterns = [
@@ -20,6 +21,7 @@ urlpatterns = [
     path("audit/", include("apps.audit.urls")),
     path("integrations/", include("apps.integrations.urls")),
     path("public/enquiry/", include("apps.integrations.public_urls")),
+    path("public/inbound/<str:provider>/", inbound_relay, name="inbound_relay"),
     path("public/whatsapp/webhook/", include("apps.integrations.whatsapp_urls")),
     path("public/facebook/webhook/", include("apps.integrations.facebook_urls")),
     path("public/razorpay/webhook/", include("apps.integrations.razorpay_urls")),

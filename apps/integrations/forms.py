@@ -43,16 +43,24 @@ class WebsiteEnquiryForm(forms.Form):
         return value
 
     def clean_phone(self):
-        normalized = normalize_phone(self.cleaned_data["phone"])
-        if len(normalized.lstrip("+")) < 7:
-            raise forms.ValidationError("Enter a valid phone number.")
-        return normalized
+        phone = self.cleaned_data["phone"]
+        return normalize_phone(phone) if phone else ""
 
     def clean(self):
         cleaned = super().clean()
         start, end = cleaned.get("travel_start"), cleaned.get("travel_end")
         if start and end and end < start:
             self.add_error("travel_end", "Travel end date can't be before the start date.")
+        return cleaned
+
+
+class InboundEnquiryForm(WebsiteEnquiryForm):
+    phone = forms.CharField(max_length=20, required=False)
+
+    def clean(self):
+        cleaned = super().clean()
+        if not cleaned.get("phone") and not cleaned.get("email"):
+            raise forms.ValidationError("A phone number or email address is required.")
         return cleaned
 
 
