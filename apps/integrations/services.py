@@ -258,8 +258,7 @@ def enqueue_outbound(provider: str, kind: str, payload: dict, *, idempotency_key
 
 
 def claim_due_tasks(limit: int = 50):
-    """Tasks a worker should attempt now, oldest first. Does not lock rows: ``process_outbox``
-    runs as a single periodic job (see docs/installation.md), so there is only ever one worker."""
+    """Due candidates, oldest first. The worker claims each with a conditional status update."""
     return OutboundTask.objects.filter(
         status__in=[OutboundTask.Status.QUEUED], next_attempt_at__lte=timezone.now()
     ).order_by("next_attempt_at", "id")[:limit]

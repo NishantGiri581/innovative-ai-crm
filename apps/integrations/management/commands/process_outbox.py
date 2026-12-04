@@ -12,8 +12,9 @@ from __future__ import annotations
 
 from django.core.management.base import BaseCommand
 
+from apps.audit.services import record_event
 from apps.integrations.adapters import ADAPTERS, NeedsAttention, NotConfigured
-from apps.integrations.models import OutboundTask
+from apps.integrations.models import AccountingExport, OutboundTask
 from apps.integrations.services import claim_due_tasks
 
 
@@ -38,6 +39,12 @@ class Command(BaseCommand):
             )
         attempted = sent = failed = unconfigured = 0
         for task in claim_due_tasks(opts["limit"]):
+            claimed_at = timezone.now()
+            if not OutboundTask.objects.filter(
+                pk=task.pk, status=OutboundTask.Status.QUEUED, next_attempt_at__lte=claimed_at
+            ).update(status=OutboundTask.Status.SYNCING, updated_at=claimed_at):
+                continue
+            task.status = OutboundTask.Status.SYNCING
             attempted += 1
             adapter = ADAPTERS.get(task.provider)
             if adapter is None:
@@ -49,8 +56,6 @@ class Command(BaseCommand):
                 task.save(update_fields=["status", "last_error", "updated_at"])
                 unconfigured += 1
                 continue
-            task.status = OutboundTask.Status.SYNCING
-            task.save(update_fields=["status", "updated_at"])
             try:
                 outcome = adapter(task)
             except NotConfigured as exc:
@@ -65,14 +70,24 @@ class Command(BaseCommand):
                 task.save(update_fields=["status", "last_error", "updated_at"])
                 unconfigured += 1
             except Exception as exc:  # noqa: BLE001 - any adapter failure is a retryable delivery failure
-                task.mark_failed(str(exc))
+                task.mark_failed(
+                    "Accounting export could not be checked. Retry or review provider configuration."
+                    if task.provider in {"tally", "zoho_books"}
+                    else str(exc)
+                )
                 failed += 1
             else:
                 # An adapter returns either a bare reference id, or (reference, extra result data).
                 reference, result = outcome if isinstance(outcome, tuple) else (outcome, None)
-                task.mark_sent(reference or "", result)
+                with transaction.atomic():
+                    task.mark_sent(reference or "", result)
+                    if task.provider in {"tally", "zoho_books"}:
+                        export = AccountingExport.objects.select_related("invoice__lead__branch").get(task=task)
+                        action = (
+                            "accounting.tally_prepared" if task.provider == "tally" else "accounting.zoho_reconciled"
+                        )
+                        record_event(None, action, target=export, branch=export.invoice.lead.branch)
                 sent += 1
         self.stdout.write(
-            f"Attempted {attempted}: {sent} sent, {failed} failed/retrying, {unconfigured} needs attention "
-            "(no adapter configured)."
+            f"Attempted {attempted}: {sent} sent, {failed} failed/retrying, {unconfigured} needs attention."
         )

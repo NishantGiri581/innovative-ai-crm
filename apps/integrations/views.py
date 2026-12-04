@@ -267,6 +267,9 @@ def outbox_retry(request, pk):
     )
     if task.result.get("reservation_released"):
         raise Http404
+    if task.provider == "tally" and task.result.get("xml_sha256"):
+        messages.error(request, "Resolve the prepared Tally voucher by uploading its saved XML.")
+        return redirect("integrations:accounting")
     if (
         task.provider == "razorpay"
         and task.kind == "create_payment_link"

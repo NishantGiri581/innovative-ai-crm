@@ -33,6 +33,7 @@ NETWORK_ALLOWED = {
     "apps/integrations/providers/facebook_leads.py",
     "apps/integrations/providers/google_calendar.py",
     "apps/integrations/providers/razorpay.py",
+    "apps/integrations/providers/zoho_books.py",
 }
 
 
@@ -57,7 +58,7 @@ def test_application_code_makes_no_network_calls():
         str(p.relative_to(ROOT))
         for p in _files("apps/**/*.py", "config/**/*.py")
         if "tests" not in p.parts
-        and str(p.relative_to(ROOT)) not in NETWORK_ALLOWED
+        and p.relative_to(ROOT).as_posix() not in NETWORK_ALLOWED
         and NETWORK_MODULES.search(p.read_text(encoding="utf-8"))
     ]
     assert offenders == []

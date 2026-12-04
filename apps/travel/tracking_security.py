@@ -10,9 +10,13 @@ MAX_REQUEST_BYTES = MAX_FILE_BYTES + 64 * 1024
 
 
 class TravelMemoryUploadHandler(MemoryFileUploadHandler):
+    def __init__(self, request, request_limit):
+        super().__init__(request)
+        self.request_limit = request_limit
+
     def handle_raw_input(self, input_data, META, content_length, boundary, encoding=None):
         # The middleware caps the whole request before the parser uses this handler.
-        self.activated = content_length is not None and content_length <= MAX_REQUEST_BYTES
+        self.activated = content_length is not None and content_length <= self.request_limit
 
 
 class TravelUploadMiddleware:
@@ -25,15 +29,18 @@ class TravelUploadMiddleware:
         return self.get_response(request)
 
     def process_view(self, request, view, args, kwargs):
-        if request.method != "POST" or not getattr(view, "travel_tracking", False):
+        limit = (
+            MAX_REQUEST_BYTES if getattr(view, "travel_tracking", False) else getattr(view, "private_upload_limit", 0)
+        )
+        if request.method != "POST" or not limit:
             return None
         try:
             length = int(request.META.get("CONTENT_LENGTH") or "0")
         except ValueError:
             return HttpResponse(status=400)
-        if length < 0 or length > MAX_REQUEST_BYTES:
-            return HttpResponse("Travel tracking request is too large.", status=413)
-        request.upload_handlers = [TravelMemoryUploadHandler(request)]
+        if length < 0 or length > limit:
+            return HttpResponse("Upload request is too large.", status=413)
+        request.upload_handlers = [TravelMemoryUploadHandler(request, limit)]
         return None
 
 

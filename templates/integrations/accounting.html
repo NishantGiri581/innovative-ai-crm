@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% load sales_tags %}
+{% block title %}Accounting exports{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Accounting exports</h1><p><a href="{% url 'integrations:dashboard' %}">Integrations</a></p></div></div>
+<section class="card">
+  <h2>Provider mappings</h2>
+  <div class="actions">
+    {% for provider, label in providers %}
+      <a class="btn" href="{% url 'integrations:accounting_settings' provider %}">{{ label }} · {% if provider in enabled %}Enabled{% else %}Disabled{% endif %}</a>
+    {% endfor %}
+  </div>
+</section>
+<section class="card">
+  <h2>Queue an issued invoice</h2>
+  {% for invoice in invoices %}
+  <details>
+    <summary>{{ invoice.number }} · {{ invoice.total|money }}</summary>
+    {% for provider, label in providers %}
+      {% if provider in enabled %}
+      <form method="post" action="{% url 'integrations:accounting_queue' invoice.pk provider %}" class="stack-top">
+        {% csrf_token %}
+        <label for="{{ provider }}-{{ invoice.pk }}">{% if provider == "tally" %}Existing Tally party ledger{% else %}Existing Zoho Books contact ID{% endif %}</label>
+        <input id="{{ provider }}-{{ invoice.pk }}" name="party" maxlength="150" autocomplete="off" required>
+        <label><input type="checkbox" name="remap"> Refresh an existing export’s mapping before delivery</label>
+        <button class="btn btn-secondary" type="submit">Queue {{ label }} export</button>
+      </form>
+      {% endif %}
+    {% endfor %}
+  </details>
+  {% empty %}<p>No eligible issued invoices in this view.</p>{% endfor %}
+</section>
+<section class="card">
+  <h2>Export history</h2>
+  {% for export in exports %}
+  <section class="stack-top">
+    <h3>{{ export.invoice.number }} · {{ export.get_provider_display }}</h3>
+    <p>
+      {% if export.task.result.reconciled and export.task.status == "sent" %}Reconciled
+      {% elif export.provider == "tally" and export.task.status == "sent" %}XML ready · awaiting Tally import
+      {% else %}{{ export.task.get_status_display }}{% endif %}
+      {% if export.task.last_error %} · {{ export.task.last_error }}{% endif %}
+      {% if export.task.provider_reference %} · Reference {{ export.task.provider_reference }}{% endif %}
+    </p>
+    {% if export.provider == "tally" and export.task.result.xml_sha256 %}
+      {% if export.task.status == "needs_attention" or not export.task.result.reconciled %}
+      <p>Tally company {{ export.target }}</p>
+      {% if export.task.status == "sent" %}
+      <a class="btn" href="{% url 'integrations:accounting_xml' export.pk %}">Download voucher XML</a>
+      {% endif %}
+      <form method="post" enctype="multipart/form-data" action="{% url 'integrations:accounting_import' export.pk %}" class="stack-top">
+        {% csrf_token %}
+        <label for="voucher-{{ export.pk }}">Saved Sales voucher exported from Tally</label>
+        <input id="voucher-{{ export.pk }}" type="file" name="file" accept=".xml" required>
+        <label><input type="checkbox" name="verified_company" required> I verified the saved voucher against the selected Tally company and checked for duplicates.</label>
+        <button class="btn" type="submit">Reconcile voucher</button>
+      </form>
+      {% endif %}
+    {% elif export.task.status == "needs_attention" or export.task.status == "failed" %}
+      <form method="post" action="{% url 'integrations:outbox_retry' export.task_id %}">
+        {% csrf_token %}
+        <button class="btn" type="submit">{% if export.task.result.write_attempted %}Look up existing draft{% else %}Retry export{% endif %}</button>
+      </form>
+    {% endif %}
+  </section>
+  {% empty %}<p>No exports queued.</p>{% endfor %}
+</section>
+{% endblock %}

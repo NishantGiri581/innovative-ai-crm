@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Accounting mapping{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>{{ provider_name }} mapping</h1><p><a href="{% url 'integrations:accounting' %}">Accounting exports</a></p></div></div>
+<section class="card form">
+  <p>Enter existing chart and tax records. Changes apply to new exports. OAuth credentials belong in the service environment.</p>
+  <form method="post">
+    {% csrf_token %}
+    {% include "partials/form_fields.html" %}
+    <button class="btn btn-primary" type="submit">Save mapping</button>
+  </form>
+</section>
+{% endblock %}

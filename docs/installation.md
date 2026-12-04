@@ -277,3 +277,33 @@ For additional scripts, set `CRM_VOUCHER_FONT` in the CRM service environment to
 path of a readable TrueType font that covers the names and terms staff enter, then restart the
 service. A voucher is held for correction if the configured font cannot display a character.
 Changing the font affects new issues only. Previously issued versions retain their original PDF.
+
+## 11. Set up Tally and Zoho Books
+
+Apply the integration migration. In the CRM, sign in as an owner and open
+**Integrations → Accounting exports**. Set the provider mapping before enabling it.
+Use an existing party ledger or contact ID when queuing an issued invoice. Create and
+verify the required accounts, items and tax records in the accounting product first.
+
+**TallyPrime:** Use an INR company with a Sales voucher type that preserves supplied voucher
+numbers. Configure duplicate-number rejection and avoid automatic overwrite. Start in a
+disposable Tally company on the actual target version. Import the CRM's XML once, then
+export that saved Sales voucher with the master ID and ledger entries and upload it to the
+CRM for comparison. The aggregate import summary alone does not show which voucher was
+created. If the CRM flags a second master ID, inspect the company for duplicates before
+confirming the original voucher again.
+
+**Zoho Books India:** Put `ZOHO_BOOKS_ENABLED`, `ZOHO_BOOKS_CLIENT_ID`,
+`ZOHO_BOOKS_CLIENT_SECRET`, `ZOHO_BOOKS_REFRESH_TOKEN`, and
+`ZOHO_BOOKS_ORGANIZATION_ID` in the protected CRM service environment. Obtain the refresh
+token outside the CRM using the India data center with `ZohoBooks.invoices.READ`,
+`ZohoBooks.invoices.CREATE` and `ZohoBooks.settings.READ`. Add `ZohoBooks.contacts.READ`
+when verifying registered recipients. Configure the sales account, existing service item and
+applicable tax or tax-group IDs in the owner mapping. Restart the services after changing
+their environment. Enable the owner mapping only when the destination is ready.
+
+Use a test organization and synthetic invoice before any live rollout. Confirm that the
+expected Sales accounts and GST amounts match and that Zoho creates a draft without sending
+email. After an uncertain create, use **Look up existing draft** from the export. Search in
+Zoho before resolving any conflict. An empty lookup does not prove the create never happened.
+The CRM will not retry a create after that point. Real provider acceptance remains unverified.

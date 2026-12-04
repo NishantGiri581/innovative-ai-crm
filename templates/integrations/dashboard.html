@@ -9,6 +9,11 @@
 </div></div>
 
 <section class="card">
+  <h2>Accounting exports</h2>
+  <a class="btn btn-secondary" href="{% url 'integrations:accounting' %}">Open Tally and Zoho Books</a>
+</section>
+
+<section class="card">
   <h2>Website enquiry form</h2>
   <form method="post" action="{% url 'integrations:settings_update' %}">
     {% csrf_token %}
@@ -61,7 +66,9 @@
         <td>{{ task.last_error|truncatechars:120 }}</td>
         <td class="nowrap">{{ task.updated_at|date:"d M H:i" }}</td>
         <td>
-          {% if task.result.reservation_released %}
+          {% if task.provider == "tally" and task.result.xml_sha256 %}
+          <a href="{% url 'integrations:accounting' %}">Reconcile Tally voucher</a>
+          {% elif task.result.reservation_released %}
           <span class="muted small">Reservation released; retry disabled.</span>
           {% else %}
           {% if task.provider == "razorpay" and task.kind == "create_payment_link" %}

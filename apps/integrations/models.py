@@ -18,6 +18,7 @@ Design:
 
 from __future__ import annotations
 
+from django.conf import settings
 from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.contenttypes.models import ContentType
 from django.db import models
@@ -197,3 +198,37 @@ class InboundEvent(models.Model):
 
     def __str__(self) -> str:
         return f"{self.get_provider_display()} · {self.external_event_id} · {self.get_status_display()}"
+
+
+ACCOUNTING_PROVIDERS = [(Provider.TALLY, Provider.TALLY.label), (Provider.ZOHO_BOOKS, Provider.ZOHO_BOOKS.label)]
+
+
+class AccountingProfile(models.Model):
+    """Owner-selected chart mappings. OAuth credentials are never stored here."""
+
+    provider = models.CharField(max_length=20, choices=ACCOUNTING_PROVIDERS, primary_key=True)
+    enabled = models.BooleanField(default=False)
+    mapping = models.JSONField(default=dict)
+
+    def __str__(self):
+        return self.get_provider_display()
+
+
+class AccountingExport(models.Model):
+    invoice = models.ForeignKey("travel.TravelInvoice", on_delete=models.PROTECT)
+    task = models.OneToOneField(OutboundTask, on_delete=models.PROTECT, related_name="accounting_export")
+    provider = models.CharField(max_length=20, choices=ACCOUNTING_PROVIDERS)
+    target = models.CharField(max_length=150)
+    party = models.CharField(max_length=150)
+    mapping = models.JSONField(default=dict)
+    queued_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    queued_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-id"]
+        constraints = [
+            models.UniqueConstraint(fields=["invoice", "provider"], name="accounting_export_invoice_provider_unique"),
+        ]
+
+    def __str__(self):
+        return f"Accounting export #{self.pk}"

@@ -1592,3 +1592,25 @@ service added or contacted.
 - Ruff, Django checks, dependency audit and migration consistency passed. Both migrations
   applied on disposable PostgreSQL; the upgrade probe preserved a pre-Phase 24 business and
   left its GST profile unconfigured. The deployment check reported the existing HSTS warning.
+
+---
+
+## Phase 26 — Offline Tally and Zoho Books accounting exports
+
+**Date:** 2026-12-04
+
+- Both providers are opt-in and owner-managed. Issued INR invoice exports use stable outbox
+  identities and freeze the destination, party, account and tax mappings.
+- The approved Tally workflow prepares one Sales voucher XML and compares a saved Tally
+  voucher against the original invoice. It refuses mismatches and flags a second master ID
+  while retaining the original evidence. The CRM stores the digest and ID.
+- Zoho Books India uses OAuth credentials from the service environment. The worker verifies
+  mappings and exact amounts and creates at most one draft per task. After an uncertain
+  write, retries are lookup-only. Provider response bodies and credentials stay out of logs.
+- Tests use synthetic Tally XML and mocked Zoho responses. Real TallyPrime and Zoho Books
+  acceptance remain unverified. The final accounting, outbox and offline checks passed
+  25 tests. The Windows offline allowlist test now normalizes paths.
+- Ruff, Django checks and dependency audit passed. Migration `integrations/0006_accounting_exports`
+  applied, reversed and reapplied on disposable PostgreSQL. The full Windows run passed 787
+  tests and reported the existing demo-seed failure. The deployment check reported the
+  existing HSTS warning.

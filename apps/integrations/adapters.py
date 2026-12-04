@@ -50,9 +50,23 @@ def _razorpay_send(task: OutboundTask):
     return razorpay.create_payment_link(task)
 
 
+def _tally_prepare(task):
+    from .providers import tally
+
+    return tally.prepare(task)
+
+
+def _zoho_books_send(task):
+    from .providers import zoho_books
+
+    return zoho_books.send(task)
+
+
 ADAPTERS: dict[str, Callable] = {
     "whatsapp": _whatsapp_send,
     "email": _email_send,
     "google_calendar": _google_calendar_send,
     "razorpay": _razorpay_send,
+    "tally": _tally_prepare,
+    "zoho_books": _zoho_books_send,
 }

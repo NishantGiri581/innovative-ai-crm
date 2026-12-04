@@ -104,6 +104,13 @@ SECURE_REFERRER_POLICY = "same-origin"
 CRM_TRAVEL_DATA_KEYS = env("CRM_TRAVEL_DATA_KEYS", "")
 CRM_VOUCHER_FONT = env("CRM_VOUCHER_FONT", "")
 
+# Zoho Books India. Credentials are only read from the service environment.
+ZOHO_BOOKS_ENABLED = env_bool("ZOHO_BOOKS_ENABLED", False)
+ZOHO_BOOKS_CLIENT_ID = env("ZOHO_BOOKS_CLIENT_ID", "")
+ZOHO_BOOKS_CLIENT_SECRET = env("ZOHO_BOOKS_CLIENT_SECRET", "")
+ZOHO_BOOKS_REFRESH_TOKEN = env("ZOHO_BOOKS_REFRESH_TOKEN", "")
+ZOHO_BOOKS_ORGANIZATION_ID = env("ZOHO_BOOKS_ORGANIZATION_ID", "")
+
 # Login throttling (apps.accounts.throttle)
 CRM_LOGIN_MAX_FAILURES_PER_USERNAME = env_int("CRM_LOGIN_MAX_FAILURES_PER_USERNAME", 5)
 # Raised only on a dedicated load-test install, where every simulated user logs in from one IP.

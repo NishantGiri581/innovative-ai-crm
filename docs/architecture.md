@@ -1,6 +1,6 @@
 # Architecture — Innovative Ai CRM
 
-Status: Phase 24 adds installment invoices and local payment reconciliation to travel bookings.
+Status: Phase 26 adds opt-in Tally and Zoho Books accounting workflows for issued travel invoices.
 
 ## Deployment model
 
@@ -474,7 +474,7 @@ calls mocked in tests only:
   release is audited. The remote-create/local-commit boundary can still yield duplicate links if
   a human retries without first reconciling provider state.
 
-**Still not implemented**: Tally/Zoho Books, cloud telephony, live travel supplier APIs, and the AI
+**Still not implemented**: cloud telephony, live travel supplier APIs, and the AI
 quotation-drafting assistant. No integration is production-ready solely because its adapter or
 mocked tests exist; required provider setup and acceptance evidence are in `docs/release.md`.
 
@@ -650,3 +650,42 @@ Voiding a receipt removes its contribution while keeping its application and aud
 Cancelled trips keep the invoice in history, with no collectible invoice balance. Booking
 receipts and refunds still come from the sales ledger; invoice applications are not additional
 cash entries. Use the invoice view to identify receipts that are recorded but still unallocated.
+
+## Phase 26 accounting workflows
+
+Both providers are disabled by default. Owners manage existing sales accounts, service items
+and tax mappings on **Integrations → Accounting exports**. An export references one active
+issued INR invoice, one provider and an existing mapped party. The invoice/provider pair is
+unique and repeats return the existing task. The owner may repair the mapping before file
+preparation or a possible external write. Each queued task snapshots the mapping and target.
+The durable outbox payload carries no OAuth credentials or customer details.
+
+- **TallyPrime** uses offline XML for one Sales accounting voucher at a time. The worker
+  prepares the file, and the owner downloads it and imports it into the named Tally company.
+  To reconcile, an owner uploads that company's saved Sales voucher XML. The CRM verifies
+  voucher number, date, party, every mapped ledger and exact signed amount. It rejects malformed
+  XML, aggregate response reports, and multiple-voucher files. Only the matched master ID and
+  a file digest are kept. A different master ID on a replay flags a possible duplicate and
+  retains the original match. Tally needs no network connection from the CRM.
+- **Zoho Books India** uses OAuth refresh credentials from the environment. The worker checks
+  the existing service item and sales-account mapping. It searches for the immutable invoice
+  number and adopts a matching draft, or attempts creation once with email disabled. Exact
+  amount, currency, tax, item, dates and party mismatches go to **Needs attention**. A durable
+  marker is written before creation. Retries after an uncertain result can look up and
+  reconcile an existing draft. They cannot submit another creation request.
+
+Neither workflow rewrites the local invoice, posts payments, or creates refund, credit-note,
+inventory or customer-master records. A cancellation blocks a new export. If an external
+entry already exists, the owner must handle its reversal separately. Customer data and
+provider responses are excluded from errors and audit payloads. Accounting files should
+travel through an approved private channel.
+
+Verification uses synthetic Tally XML and local Zoho mocks in
+`apps/integrations/tests/test_accounting.py`. The tests cover enablement, permissions,
+replay, wrong mappings, exact amounts and ambiguous provider writes. Orbit returned Zoho CRM
+results, so the wire contracts were checked against the primary Tally and Zoho Books docs.
+Postman workspace discovery and simulation were unavailable in this checkout. No tests
+contacted a real Zoho Books organization or imported a file into TallyPrime. See the
+[Tally XML documentation](https://help.tallysolutions.com/xml-integration/),
+[Zoho Books invoices API](https://www.zoho.com/books/api/v3/invoices/) and
+[Zoho Books OAuth documentation](https://www.zoho.com/books/api/v3/oauth/).
