@@ -30,8 +30,9 @@ Demo data loaded: 10 customers, 10 enquiries, 4 sales, 4 bookings, 5 payments, 6
 Demo logins were written to .demo-credentials (git-ignored).
 ```
 
-Har staff member ka username/password `.demo-credentials` file mein hai (project root, mode 600, kabhi git mein
-commit nahi hota) — file kholo aur sab logins wahan se le lo. Owner ka username hamesha `owner` hota hai.
+Har staff member ka username/password project root ki git-ignored `.demo-credentials` file mein hai.
+Linux/macOS par file ka mode `0600` hai. Windows par access seed command chalane wale account tak restricted
+hai. Owner ka username hamesha `owner` hota hai.
 
 **Note:** passwords har run pe naye (random) generate hote hain, isliye yeh doc koi password hard-code nahi
 karta — demo se pehle `.demo-credentials` zaroor khol ke dekh lena.

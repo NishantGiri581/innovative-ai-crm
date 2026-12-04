@@ -19,6 +19,9 @@ import datetime as dt
 import os
 import random
 import secrets
+import subprocess  # noqa: S404 - runs the Windows ACL command with a fixed executable and script
+import tempfile
+from contextlib import contextmanager
 from decimal import Decimal
 from pathlib import Path
 
@@ -92,6 +95,51 @@ TRIPS = [
 ]
 
 
+def _restrict_credentials_file(path):
+    if os.name != "nt":
+        path.chmod(0o600)
+        return
+
+    powershell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    try:
+        subprocess.run(  # noqa: S603 - path passed as data, with no command interpolation
+            [
+                str(powershell),
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                """
+                $ErrorActionPreference = 'Stop'
+                $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+                $acl = New-Object System.Security.AccessControl.FileSecurity
+                $acl.SetAccessRuleProtection($true, $false)
+                $rule = [System.Security.AccessControl.FileSystemAccessRule]::new($sid, 'FullControl', 'Allow')
+                $acl.AddAccessRule($rule)
+                Set-Acl -LiteralPath $env:CRM_DEMO_PRIVATE_FILE -AclObject $acl
+                """,
+            ],
+            env={**os.environ, "CRM_DEMO_PRIVATE_FILE": str(path)},
+            check=True,
+            capture_output=True,
+        )
+    except (OSError, subprocess.CalledProcessError):
+        raise CommandError("Could not restrict access to the demo credentials file.") from None
+
+
+@contextmanager
+def _private_credentials_file(path):
+    # Set access permissions while the file is empty, then publish the completed file atomically.
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix=".demo-credentials-")
+    temporary = Path(name)
+    try:
+        os.close(fd)
+        _restrict_credentials_file(temporary)
+        yield temporary
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
 class Command(BaseCommand):
     help = "Load fictional demo data (customers, enquiries, follow-ups, sales, bookings, payments)."
 
@@ -119,8 +167,7 @@ class Command(BaseCommand):
         self._n += 1
         return f"{DEMO_PHONE_PREFIX}{self._n:04d}"
 
-    def _write_credentials(self, rows):
-        path = Path(getattr(settings, "CRM_DEMO_CREDENTIALS_FILE", Path(settings.BASE_DIR) / ".demo-credentials"))
+    def _write_credentials(self, rows, path, temporary):
         lines = ["Local demo logins (fictional staff; localhost/LAN demo only)", "URL: http://127.0.0.1:8000", ""]
         new_owner = any(username == "owner" for username, _, _ in rows)
         if path.exists() and not new_owner:  # keep the existing owner's login only if it was not recreated
@@ -130,11 +177,7 @@ class Command(BaseCommand):
                 lines += ["Owner", *owner, ""]
         for username, role, password in rows:
             lines += [f"{role}", f"Username: {username}", f"Password: {password}", ""]
-        # Create with 0600 from the start (never briefly readable with the default umask).
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write("\n".join(lines))
-        os.chmod(path, 0o600)
+        temporary.write_text("\n".join(lines), encoding="utf-8")
 
     # ------------------------------------------------------------------ main
 
@@ -155,7 +198,6 @@ class Command(BaseCommand):
                 answer = input(f"This deletes ALL data in this database. Type the business name '{name}' to continue: ")
                 if answer.strip() != name:
                     raise CommandError("Cancelled.")
-            call_command("flush", interactive=False, verbosity=0)
         elif Customer.objects.exists():
             raise CommandError(
                 "This database already has customers. seed_demo only runs on an empty CRM "
@@ -165,10 +207,13 @@ class Command(BaseCommand):
         random.seed(opts["seed"])
         self._n = 0
         self._creds = []
-        with transaction.atomic():
-            summary = self._seed()
-        # Written only after the data committed, so the file never holds rolled-back passwords.
-        self._write_credentials(self._creds)
+        path = Path(getattr(settings, "CRM_DEMO_CREDENTIALS_FILE", Path(settings.BASE_DIR) / ".demo-credentials"))
+        with _private_credentials_file(path) as temporary:
+            if opts["reset"]:
+                call_command("flush", interactive=False, verbosity=0)
+            with transaction.atomic():
+                summary = self._seed()
+                self._write_credentials(self._creds, path, temporary)
         self.stdout.write(self.style.SUCCESS("Demo data loaded: " + ", ".join(f"{v} {k}" for k, v in summary.items())))
         self.stdout.write("Demo logins were written to .demo-credentials (git-ignored).")
 

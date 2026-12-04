@@ -1,3 +1,8 @@
+import os
+import stat
+import subprocess
+from pathlib import Path
+
 import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
@@ -18,6 +23,35 @@ def demo_settings(tmp_path, settings):
     return tmp_path / "creds"
 
 
+def assert_private_credentials(path):
+    if os.name != "nt":
+        assert stat.S_IMODE(path.stat().st_mode) == 0o600
+        return
+
+    powershell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    subprocess.run(
+        [
+            str(powershell),
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            """
+            $ErrorActionPreference = 'Stop'
+            $acl = Get-Acl -LiteralPath $env:CRM_TEST_CREDENTIALS_PATH
+            $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+            $rules = @($acl.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier]))
+            if (-not $acl.AreAccessRulesProtected -or $rules.Count -ne 1 -or
+                $rules[0].IdentityReference.Value -ne $sid.Value -or
+                $rules[0].AccessControlType -ne 'Allow' -or
+                $rules[0].FileSystemRights -ne 'FullControl') { exit 1 }
+            """,
+        ],
+        env={**os.environ, "CRM_TEST_CREDENTIALS_PATH": str(path)},
+        check=True,
+        capture_output=True,
+    )
+
+
 @pytest.mark.django_db
 def test_seed_demo_loads_consistent_data(demo_settings):
     call_command("seed_demo")
@@ -31,8 +65,8 @@ def test_seed_demo_loads_consistent_data(demo_settings):
     assert Payment.objects.filter(deal__status="cancelled").exists()  # cancelled booking keeps its payment
     assert FollowUp.objects.filter(status="pending").count() >= 4
     assert all(p.startswith("+91900000") for p in Customer.objects.values_list("phone", flat=True))
-    text = demo_settings.read_text()
-    assert "Username: demo.manager" in text and oct(demo_settings.stat().st_mode)[-3:] == "600"
+    assert "Username: demo.manager" in demo_settings.read_text()
+    assert_private_credentials(demo_settings)
 
 
 @pytest.mark.django_db
@@ -62,6 +96,7 @@ def test_seed_demo_reset_is_repeatable(demo_settings):
     assert sorted(Customer.objects.values_list("name", flat=True)) == first
     assert Customer.objects.count() == 10
     assert demo_settings.read_text().count("Username: owner") == 1
+    assert_private_credentials(demo_settings)
 
 
 @pytest.mark.django_db
@@ -84,4 +119,19 @@ def test_credentials_not_written_when_seeding_fails(demo_settings, monkeypatch):
     monkeypatch.setattr(seed_demo.Command, "_seed", boom)
     with pytest.raises(RuntimeError):
         call_command("seed_demo")
-    assert not demo_settings.exists()
+    assert not list(demo_settings.parent.iterdir())
+
+
+@pytest.mark.django_db
+def test_seed_aborts_when_credentials_cannot_be_secured(demo_settings, monkeypatch):
+    from apps.leads.management.commands import seed_demo
+
+    def deny(path):
+        assert path.stat().st_size == 0
+        raise CommandError("Could not restrict access to the demo credentials file.")
+
+    monkeypatch.setattr(seed_demo, "_restrict_credentials_file", deny)
+    with pytest.raises(CommandError, match="Could not restrict access"):
+        call_command("seed_demo")
+    assert not Customer.objects.exists()
+    assert not list(demo_settings.parent.iterdir())

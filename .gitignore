@@ -27,6 +27,7 @@ backups/
 
 # Local demo/dev credentials (never commit)
 .demo-credentials
+.demo-credentials-*
 
 # Load test output (summaries are recorded in docs/performance.md)
 loadtests/results/
