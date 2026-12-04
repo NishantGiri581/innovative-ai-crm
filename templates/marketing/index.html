@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Marketing &amp; workflows{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Marketing &amp; workflows</h1>
+  {% if user.role == 'owner' %}<a class="btn btn-primary" href="{% url 'marketing:campaign_create' %}">New campaign</a>{% endif %}
+</div>
+<section class="card table-wrap">
+  <h2>Campaigns</h2>
+  <table class="data">
+    <thead><tr><th>Campaign</th><th>Branch</th><th>Recorded spend (INR)</th></tr></thead>
+    <tbody>
+      {% for row in campaigns %}
+      <tr><td><a href="{% url 'marketing:campaign' row.pk %}">{{ row.name }}</a></td><td>{{ row.branch }}</td><td>{{ row.cost|floatformat:2 }}</td></tr>
+      {% empty %}<tr><td colspan="3">No campaigns in your branches.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  {% if campaigns.has_other_pages %}
+  <nav class="actions" aria-label="Campaign pages">
+    {% if campaigns.has_previous %}<a href="?page={{ campaigns.previous_page_number }}">Previous</a>{% endif %}
+    {% if campaigns.has_next %}<a href="?page={{ campaigns.next_page_number }}">Next</a>{% endif %}
+  </nav>
+  {% endif %}
+</section>
+<section class="card table-wrap">
+  <h2>First-response SLA escalations</h2>
+  <table class="data">
+    <thead><tr><th>Enquiry</th><th>Branch</th><th>Due by</th><th>Escalated to</th></tr></thead>
+    <tbody>
+      {% for row in escalations %}
+      <tr><td><a href="{% url 'marketing:lead' row.lead_id %}">{{ row.lead.customer.name }}</a></td>
+        <td>{{ row.branch }}</td><td>{{ row.deadline|date:"d M Y H:i" }}</td><td>{{ row.recipient }}</td></tr>
+      {% empty %}<tr><td colspan="4">No open SLA escalations.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+<section class="card table-wrap">
+  <h2>Referral tracking</h2>
+  <table class="data">
+    <thead><tr><th>Referral</th><th>Branch</th><th>Attributed enquiries</th></tr></thead>
+    <tbody>{% for row in referrals %}
+      <tr><td>{{ row.referral }}</td><td>{{ row.branch__name }}</td><td>{{ row.enquiries }}</td></tr>
+      {% empty %}<tr><td colspan="3">No referrals recorded.</td></tr>
+    {% endfor %}</tbody>
+  </table>
+</section>
+{% if user.role == 'owner' %}
+<section class="card">
+  <h2>Branch workflow settings</h2>
+  <div class="actions">{% for branch in branches %}<a class="btn" href="{% url 'marketing:policy' branch.pk %}">{{ branch }}</a>{% endfor %}</div>
+</section>
+{% endif %}
+{% endblock %}

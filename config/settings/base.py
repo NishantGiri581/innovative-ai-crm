@@ -30,6 +30,7 @@ INSTALLED_APPS = [
     "apps.imports",
     "apps.assistant",
     "apps.integrations",
+    "apps.marketing",
 ]
 
 MIDDLEWARE = [
@@ -127,6 +128,7 @@ INBOUND_TELEGRAM_SECRET = env("INBOUND_TELEGRAM_SECRET", "")
 INBOUND_GOOGLE_SECRET = env("INBOUND_GOOGLE_SECRET", "")
 INBOUND_TELEPHONY_SECRET = env("INBOUND_TELEPHONY_SECRET", "")
 CRM_MESSAGE_ATTACHMENT_KEYS = env("CRM_MESSAGE_ATTACHMENT_KEYS", "")
+CRM_MARKETING_ASSISTANT_ENABLED = env_bool("CRM_MARKETING_ASSISTANT_ENABLED", False)
 
 # WhatsApp Business (Meta Cloud API). Blank = not configured: the adapter refuses to send instead
 # of guessing, and the webhook refuses verification. Never set these anywhere but crm.env (never

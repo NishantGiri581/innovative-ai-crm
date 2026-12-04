@@ -18,6 +18,7 @@ from apps.integrations.communications import REPLY_KIND, check_approved_reply, r
 from apps.integrations.inbound import LEAD_PROVIDERS, process_event
 from apps.integrations.models import AccountingExport, InboundEvent, OutboundTask
 from apps.integrations.services import claim_due_tasks
+from apps.marketing.workflows import run as run_marketing_workflows
 
 
 class Command(BaseCommand):
@@ -116,6 +117,7 @@ class Command(BaseCommand):
         )
         for event_id in list(received):
             process_event(event_id)
+        run_marketing_workflows(opts["limit"])
 
     @staticmethod
     def _hold_reply(task, error):

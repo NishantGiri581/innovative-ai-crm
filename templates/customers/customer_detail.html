@@ -9,6 +9,7 @@
   <div class="actions">
     {% if can_edit %}
     <a class="btn" href="{% url 'travel:tracking_index' customer.pk %}">Travel tracking</a>
+    {% if user.role != 'sales' %}<a class="btn" href="{% url 'marketing:consent' customer.pk %}">Marketing consent</a>{% endif %}
     <a class="btn btn-primary" href="{% url 'customers:update' customer.pk %}">Edit</a>
     {% endif %}
   </div>

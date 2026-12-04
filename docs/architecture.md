@@ -418,6 +418,11 @@ The staff [Communication inbox](communication-inbox.md) combines accepted inboun
 and enquiry-linked outbound tasks with staff assignments, unread positions and encrypted internal
 attachments. Reply suggestions use local rules and dispatch requires explicit staff approval.
 
+[Marketing & workflows](marketing-workflows.md) records branch-scoped first-touch campaign and
+referral attribution, campaign spend and analytics, customer consent and suppression, and
+auditable local lead scoring. Owners can enable internal branch assignment repair, follow-ups
+and SLA escalation. Draft approval stores reviewed copy without requesting external delivery.
+
 The browser form is disabled by default and uses a signed submission ID, a honeypot and a database-backed
 IP rate limit. The owner chooses an intake branch and reviews failed events at `/integrations/`. The
 existing worker handles pending inbox work alongside outbound tasks. It performs the Meta Lead Ads

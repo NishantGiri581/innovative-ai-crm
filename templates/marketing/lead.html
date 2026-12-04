@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Enquiry scoring &amp; attribution{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Enquiry scoring &amp; attribution</h1><p>{{ lead.branch }} · Enquiry #{{ lead.pk }}</p></div>
+  <a href="{% url 'leads:detail' lead.pk %}">Open enquiry</a>
+</div>
+<div class="grid grid-2">
+  <section class="card">
+    <h2>Lead score</h2>
+    {% if score %}
+    <p><strong>{{ score.total }}/100</strong> · Rules v{{ score.rule_version }} · {{ score.evaluated_at|date:"d M Y H:i" }}</p>
+    <dl class="details">{% for label, maximum, points in rules %}<dt>{{ label }}</dt><dd>{{ points }}/{{ maximum }}</dd>{% endfor %}</dl>
+    {% else %}<p>Scheduled for evaluation by the workflow worker.</p>{% endif %}
+  </section>
+  <section class="card">
+    <h2>First-touch attribution</h2>
+    {% if attribution %}
+    <dl class="details">
+      <dt>Campaign</dt><dd>{{ attribution.campaign_code|default:"—" }}</dd>
+      <dt>Referral</dt><dd>{{ attribution.referral|default:"—" }}</dd>
+      <dt>Recorded</dt><dd>{{ attribution.recorded_at|date:"d M Y H:i" }}</dd>
+    </dl>
+    {% elif user.role != 'sales' %}
+    <form method="post">{% csrf_token %}{% include "partials/form_fields.html" %}
+      <button type="submit" class="btn btn-primary">Record attribution</button>
+    </form>
+    {% else %}<p>No attribution recorded in this branch.</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

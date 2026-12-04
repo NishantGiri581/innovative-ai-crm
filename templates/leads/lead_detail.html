@@ -8,6 +8,7 @@
   </div>
   <div class="actions">
     <a class="btn btn-secondary" href="{% url 'customers:detail' lead.customer_id %}">Customer profile</a>
+    <a class="btn btn-secondary" href="{% url 'marketing:lead' lead.pk %}">Lead score</a>
     {% if lead.is_open or can_manage %}<a class="btn btn-primary" href="{% url 'leads:update' lead.pk %}">Edit</a>{% endif %}
   </div>
 </div>

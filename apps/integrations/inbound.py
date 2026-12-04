@@ -16,6 +16,7 @@ from apps.followups.forms import default_due
 from apps.followups.models import Channel
 from apps.followups.services import schedule_in_transaction
 from apps.leads.models import Activity, Lead
+from apps.marketing.services import attribute_event
 
 from . import communications, services
 from .forms import InboundEnquiryForm, WebsiteEnquiryForm
@@ -247,6 +248,8 @@ def _apply(event):
         lead.last_activity_at = now
         lead.save(update_fields=["last_activity_at", "updated_at"])
     event.lead = lead
+    if created_lead:
+        attribute_event(lead, event)
     communications.record_received(event, lead, data)
     record_event(
         None,

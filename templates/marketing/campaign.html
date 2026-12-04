@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}{{ campaign.name }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><a href="{% url 'marketing:index' %}">Marketing &amp; workflows</a><h1>{{ campaign.name }}</h1>
+    <p>{{ campaign.branch }} · {{ campaign.code }}</p></div>
+  {% if user.role == 'owner' %}<a class="btn" href="{% url 'marketing:campaign_edit' campaign.pk %}">Edit campaign</a>{% endif %}
+</div>
+<div class="grid grid-2">
+  <section class="card">
+    <h2>Campaign analytics</h2>
+    <dl class="details">
+      <dt>Attributed enquiries</dt><dd>{{ stats.leads }}</dd>
+      <dt>Confirmed or completed bookings</dt><dd>{{ stats.bookings }}</dd>
+      <dt>Recorded spend (INR)</dt><dd>{{ campaign.cost|floatformat:2 }}</dd>
+      <dt>Cost per lead (INR)</dt><dd>{{ stats.cost_per_lead|floatformat:2|default:"—" }}</dd>
+      <dt>Cost per booking (INR)</dt><dd>{{ stats.cost_per_booking|floatformat:2|default:"—" }}</dd>
+    </dl>
+    <h3>Sources</h3>
+    <dl class="details">{% for row in stats.sources %}<dt>{{ row.marketing_attribution__source }}</dt><dd>{{ row.count }}</dd>
+      {% empty %}<dt>No attributed sources yet</dt>{% endfor %}</dl>
+    <h3>Referrals</h3>
+    <dl class="details">{% for row in stats.referrals %}<dt>{{ row.marketing_attribution__referral }}</dt><dd>{{ row.count }}</dd>
+      {% empty %}<dt>No tracked referrals yet</dt>{% endfor %}</dl>
+  </section>
+  <section class="card">
+    <h2>Consent-based audience</h2>
+    <form method="get">{% include "partials/form_fields.html" with form=filters %}
+      <button type="submit" class="btn btn-secondary">Apply filters</button>
+    </form>
+    {% if audience %}
+    <p>{{ audience.paginator.count }} eligible contacts</p>
+    <ul>{% for customer in audience %}<li><a href="{% url 'customers:detail' customer.pk %}">{{ customer.name }}</a> · {{ customer.marketing_address }}</li>
+      {% empty %}<li>No eligible contacts match this segment.</li>{% endfor %}</ul>
+    {% if audience.has_other_pages %}
+    <nav class="actions" aria-label="Audience pages">
+      {% if audience.has_previous %}<a href="?{{ filter_query }}&amp;page={{ audience.previous_page_number }}">Previous</a>{% endif %}
+      {% if audience.has_next %}<a href="?{{ filter_query }}&amp;page={{ audience.next_page_number }}">Next</a>{% endif %}
+    </nav>
+    {% endif %}
+    {% else %}{% if not filters.errors %}<p>No eligible contacts match this segment.</p>{% endif %}{% endif %}
+  </section>
+</div>
+<section class="card">
+  <h2>Campaign drafts</h2>
+  {% if assistant_enabled %}
+  <form method="post" action="{% url 'marketing:draft' campaign.pk %}">{% csrf_token %}
+    <button type="submit" class="btn btn-secondary" name="mode" value="suggest">Generate local suggestion</button>
+  </form>
+  {% endif %}
+  <form method="post" action="{% url 'marketing:draft' campaign.pk %}">{% csrf_token %}
+    {% include "partials/form_fields.html" with form=draft_form %}
+    <button type="submit" class="btn btn-secondary">Save draft</button>
+  </form>
+  {% for draft in drafts %}
+  <article class="stack-top">
+    <p class="prewrap">{{ draft.text }}</p>
+    {% if draft.approved_at %}<p>Approved for internal use by {{ draft.approved_by }}</p>
+    {% elif user.role == 'owner' %}
+    <form method="post" action="{% url 'marketing:draft_approve' campaign.pk draft.pk %}">{% csrf_token %}
+      <label><input type="checkbox" name="approved" required> I reviewed this exact wording and approve it for internal use.</label>
+      <button type="submit" class="btn btn-secondary">Approve draft</button>
+    </form>
+    {% else %}<p>Awaiting owner approval</p>{% endif %}
+  </article>
+  {% endfor %}
+</section>
+{% endblock %}

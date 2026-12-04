@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Marketing consent{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Marketing consent</h1><p>{{ customer.name }} · {{ customer.branch }}</p></div>
+  <a href="{% url 'customers:detail' customer.pk %}">Customer profile</a>
+</div>
+<form method="post" class="card">
+  {% csrf_token %}
+  <dl class="details"><dt>Current email</dt><dd>{{ customer.email|default:"—" }}</dd>
+    <dt>Current WhatsApp number</dt><dd>{{ customer.phone|default:"—" }}</dd></dl>
+  {% include "partials/form_fields.html" %}
+  <button type="submit" class="btn btn-primary">Record choice</button>
+</form>
+<section class="card table-wrap">
+  <h2>Consent history</h2>
+  <table class="data">
+    <thead><tr><th>Channel</th><th>Address</th><th>Choice</th><th>Evidence</th><th>Recorded</th></tr></thead>
+    <tbody>
+      {% for row in decisions %}
+      <tr><td>{{ row.get_channel_display }}</td><td>{{ row.address }}</td><td>{% if row.granted %}Opted in{% else %}Suppressed{% endif %}</td>
+        <td>{{ row.evidence }}</td><td>{{ row.recorded_at|date:"d M Y H:i" }} · {{ row.recorded_by }}</td></tr>
+      {% empty %}<tr><td colspan="5">No marketing consent recorded.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

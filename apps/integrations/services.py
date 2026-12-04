@@ -75,8 +75,8 @@ def _fake_request(user):
     return request
 
 
-def pick_assignee(branch, settings_row):
-    """Round robin over the branch's active sales staff; a manager, then the owner, if none."""
+def automatic_staff(branch):
+    """Eligible staff IDs in routing order, with a manager and owner fallback."""
     from apps.accounts.models import User
 
     candidates = list(
@@ -94,9 +94,16 @@ def pick_assignee(branch, settings_row):
         candidates = list(
             User.objects.filter(role=User.Role.OWNER, is_active=True).order_by("id").values_list("id", flat=True)
         )
+    return candidates
+
+
+def pick_assignee(branch, settings_row):
+    """Round robin over the branch's active sales staff; a manager, then the owner, if none."""
+    from apps.accounts.models import User
+
+    candidates = automatic_staff(branch)
     if not candidates:
         return None
-
     index = settings_row.website_round_robin_cursor % len(candidates)
     IntegrationSettings.objects.filter(pk=settings_row.pk).update(
         website_round_robin_cursor=(index + 1) % len(candidates)

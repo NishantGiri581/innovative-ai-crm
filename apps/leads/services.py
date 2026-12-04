@@ -306,7 +306,7 @@ def reassign_lead(request, scoped_qs, lead_id: int, *, branch, assigned_to) -> L
         Activity.objects.create(
             lead=lead,
             kind=Activity.Kind.ASSIGNED,
-            actor=request.user,
+            actor=getattr(request, "user", None),
             data={k: v[1] for k, v in changes.items()},
         )
         record_event(request, "lead.reassigned", target=lead, branch=lead.branch, changes=changes)

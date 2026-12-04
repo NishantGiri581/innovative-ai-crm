@@ -32,6 +32,7 @@
       {% if user.role != 'sales' %}
       <div class="nav-section">Reports</div>
       <a href="{% url 'reports:dashboard' %}" {% if url_name|slice:':8' == 'reports:' %}aria-current="page"{% endif %}>Business dashboard</a>
+      <a href="{% url 'marketing:index' %}" {% if url_name|slice:':10' == 'marketing:' %}aria-current="page"{% endif %}>Marketing &amp; workflows</a>
       <a href="{% url 'imports:upload' %}" {% if url_name|slice:':8' == 'imports:' %}aria-current="page"{% endif %}>Import CSV</a>
       {% endif %}
       <div class="nav-section">Team</div>
