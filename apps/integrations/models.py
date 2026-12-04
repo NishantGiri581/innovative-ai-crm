@@ -24,6 +24,8 @@ from django.contrib.contenttypes.models import ContentType
 from django.db import models
 from django.utils import timezone
 
+from .queue_crypto import EncryptedQueueJSONField
+
 
 class Provider(models.TextChoices):
     WEBSITE = "website", "Website enquiry form"
@@ -114,7 +116,7 @@ class OutboundTask(models.Model):
 
     provider = models.CharField(max_length=20, choices=Provider.choices)
     kind = models.CharField(max_length=40, help_text="What this task does, e.g. send_quotation.")
-    payload = models.JSONField(default=dict, blank=True)
+    payload = EncryptedQueueJSONField(domain="outbox-body", default=dict, blank=True)
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.QUEUED, db_index=True)
     attempts = models.PositiveSmallIntegerField(default=0)
     max_attempts = models.PositiveSmallIntegerField(default=5)
@@ -122,8 +124,11 @@ class OutboundTask(models.Model):
     provider_reference = models.CharField(
         max_length=120, blank=True, help_text="The provider's own id for this, once sent (message id, event id, ...)."
     )
-    result = models.JSONField(
-        default=dict, blank=True, help_text="Extra provider response data beyond a single reference id, e.g. a URL."
+    result = EncryptedQueueJSONField(
+        domain="outbox-result",
+        default=dict,
+        blank=True,
+        help_text="Extra provider response data beyond a single reference id, e.g. a URL.",
     )
     # A caller-supplied key (e.g. "payment:482:reminder") makes re-enqueuing the same work a
     # no-op instead of a duplicate send, the way the rest of the app uses creation_token.
@@ -186,7 +191,10 @@ class InboundEvent(models.Model):
 
     provider = models.CharField(max_length=20, choices=Provider.choices)
     external_event_id = models.CharField(max_length=200)
-    payload = models.JSONField(default=dict, blank=True)
+    payload = EncryptedQueueJSONField(domain="inbox-body", default=dict, blank=True)
+    payment_reference = models.CharField(max_length=120, blank=True, editable=False)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    next_attempt_at = models.DateTimeField(default=timezone.now)
     intake_branch = models.ForeignKey("organizations.Branch", on_delete=models.PROTECT, null=True, blank=True)
     lead = models.ForeignKey(
         "leads.Lead", on_delete=models.SET_NULL, null=True, blank=True, related_name="inbound_events"
@@ -202,12 +210,60 @@ class InboundEvent(models.Model):
             models.UniqueConstraint(fields=["provider", "external_event_id"], name="inboundevent_unique_per_provider")
         ]
         ordering = ["-received_at"]
+        indexes = [
+            models.Index(fields=["status", "next_attempt_at"], name="inbox_retry_due_idx"),
+            models.Index(fields=["provider", "payment_reference"], name="inbox_payment_lookup_idx"),
+        ]
 
     def __str__(self) -> str:
         return f"{self.get_provider_display()} · {self.external_event_id} · {self.get_status_display()}"
 
+    def save(self, *args, **kwargs):
+        fields = kwargs.get("update_fields")
+        if self.provider == Provider.RAZORPAY and (fields is None or "payload" in fields):
+            self.payment_reference = str(self.payload.get("payment_id") or "")[:120]
+            if fields is not None:
+                kwargs["update_fields"] = {*fields, "payment_reference"}
+        return super().save(*args, **kwargs)
+
 
 ACCOUNTING_PROVIDERS = [(Provider.TALLY, Provider.TALLY.label), (Provider.ZOHO_BOOKS, Provider.ZOHO_BOOKS.label)]
+
+
+class WebhookWindow(models.Model):
+    route = models.CharField(max_length=24)
+    client_key = models.CharField(max_length=64)
+    window = models.DateTimeField(db_index=True)
+    count = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["route", "client_key", "window"], name="webhook_window_unique"),
+        ]
+
+    def __str__(self):
+        return f"{self.route} webhook rate window #{self.pk}"
+
+
+class QueueCheckpoint(models.Model):
+    name = models.CharField(max_length=40, primary_key=True)
+    last_started_at = models.DateTimeField(null=True)
+    last_completed_at = models.DateTimeField(null=True)
+    latest_processed_inbound_id = models.PositiveBigIntegerField(default=0)
+    latest_sent_outbound_id = models.PositiveBigIntegerField(default=0)
+
+    def __str__(self):
+        return self.name
+
+
+class QueueReconciliation(models.Model):
+    task = models.OneToOneField(OutboundTask, on_delete=models.PROTECT, related_name="reconciliation")
+    evidence = models.CharField(max_length=300)
+    reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    reviewed_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"Queue reconciliation #{self.pk}"
 
 
 class Conversation(models.Model):

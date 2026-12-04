@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Integration queue health{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Integration queue health</h1><a href="{% url 'integrations:dashboard' %}">Integrations</a></div>
+<section class="card">
+  <h2>Worker</h2>
+  {% if health.stale %}<p role="status">No completed worker cycle in the last 15 minutes.</p>{% endif %}
+  <dl class="details">
+    <dt>Last started</dt><dd>{{ health.checkpoint.last_started_at|date:"d M Y H:i"|default:"—" }}</dd>
+    <dt>Last completed</dt><dd>{{ health.checkpoint.last_completed_at|date:"d M Y H:i"|default:"—" }}</dd>
+    <dt>Latest processed inbox ID</dt><dd>{{ health.checkpoint.latest_processed_inbound_id|default:"—" }}</dd>
+    <dt>Latest sent outbox ID</dt><dd>{{ health.checkpoint.latest_sent_outbound_id|default:"—" }}</dd>
+    <dt>Oldest pending inbound</dt><dd>{{ health.oldest_inbound|date:"d M Y H:i"|default:"—" }}</dd>
+    <dt>Oldest queued outbound</dt><dd>{{ health.oldest_outbound|date:"d M Y H:i"|default:"—" }}</dd>
+  </dl>
+</section>
+<div class="grid grid-2">
+  <section class="card"><h2>Inbound queue</h2><dl class="details">
+    {% for row in health.inbound %}<dt>{{ row.provider }} · {{ row.status }}</dt><dd>{{ row.count }}</dd>{% endfor %}
+  </dl></section>
+  <section class="card"><h2>Outbound queue</h2><dl class="details">
+    {% for row in health.outbound %}<dt>{{ row.provider }} · {{ row.status }}</dt><dd>{{ row.count }}</dd>{% endfor %}
+  </dl></section>
+</div>
+<section class="card">
+  <h2>Messages awaiting provider review</h2>
+  {% for task in held %}
+  <details class="stack-top">
+    <summary>{{ task.get_provider_display }} · #{{ task.pk }}</summary>
+    <p>{{ task.last_error }}</p>
+    <form method="post" action="{% url 'integrations:queue_reconcile' task.pk %}">{% csrf_token %}
+      <label>Provider evidence <input name="evidence" maxlength="300" required></label>
+      <label><input type="checkbox" name="checked" required> I checked the outcome and approve closing this review without resending.</label>
+      <button class="btn btn-secondary" type="submit">Record review</button>
+    </form>
+  </details>
+  {% empty %}<p>No message reviews pending.</p>{% endfor %}
+</section>
+{% if reviews %}
+<section class="card">
+  <h2>Recent provider reviews</h2>
+  <dl class="details">
+    {% for review in reviews %}
+    <dt>{{ review.task.get_provider_display }} · #{{ review.task_id }} · {{ review.reviewed_by }}</dt>
+    <dd>{{ review.evidence }}</dd>
+    {% endfor %}
+  </dl>
+</section>
+{% endif %}
+{% endblock %}

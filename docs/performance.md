@@ -134,6 +134,22 @@ Findings:
 
 ## Load testing
 
+### Phase 30 local smoke run
+
+On 2026-12-04 the standard k6 staff scenario passed at **10 concurrent virtual users**.
+Gunicorn, PostgreSQL 17 and the generator ran in separate containers on one Docker Desktop host,
+on an internal network with no published database or web ports. The web container used three
+workers, 2 CPUs and a 1,200 MiB limit. The generated dataset contained 1,200 customers and
+1,396 enquiries. The scenario used a 12-second ramp and 60-second hold over internal HTTP.
+
+| Requests | Failed | Checks passed | Successful writes | Read p95 | Write p95 | Login p95 |
+|---:|---:|---:|---:|---:|---:|---:|
+| 148 | 0 | 130/130 | 8 | 253.34 ms | 202.23 ms | 2.59 s |
+
+This smoke run exercised mixed CRM reads and writes. The representative capacity run still
+requires the reference server, its normal HTTPS setup, a separate load generator and the
+1,000-user workload. The 1,000-user target remains unverified.
+
 Kit: `loadtests/` (see its README). k6 (`grafana/k6` Docker image, approved 2026-11-26) drives the real install
 (Ubuntu 24.04, PostgreSQL 16, Gunicorn, Caddy HTTPS) in a container on an internal Docker network with no
 internet, loaded with `generate_load_data`. Each virtual user is one logged-in staff member doing a normal mix of

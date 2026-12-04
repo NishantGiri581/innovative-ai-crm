@@ -19,6 +19,7 @@ from apps.leads.models import Activity, Lead
 from apps.marketing.services import attribute_event
 
 from . import communications, services
+from .adapters import RetryableInboundError
 from .forms import InboundEnquiryForm, WebsiteEnquiryForm
 from .models import InboundEvent, IntegrationSettings, Provider
 from .providers import facebook_leads
@@ -134,8 +135,7 @@ def receive(provider, external_event_id, payload, *, defer=False):
         intake_branch_id=config.website_intake_branch_id,
     )
     if not defer and event.status == InboundEvent.Status.RECEIVED:
-        process_event(event.pk)
-        event.refresh_from_db()
+        event = process_event(event.pk)
     return event
 
 
@@ -271,7 +271,7 @@ def _apply(event):
 
 @transaction.atomic
 def process_event(event_id, *, retry_failed=False, request=None):
-    event = InboundEvent.objects.select_for_update().get(pk=event_id, provider__in=LEAD_PROVIDERS)
+    event = InboundEvent.objects.select_for_update().defer("payload").get(pk=event_id, provider__in=LEAD_PROVIDERS)
     if retry_failed and event.status == InboundEvent.Status.FAILED:
         record_event(request, "inbound.lead_retried", target=event, branch=event.intake_branch)
         # Meta's Graph read runs in the worker, which has the network access it needs.
@@ -279,9 +279,13 @@ def process_event(event_id, *, retry_failed=False, request=None):
             event.status = InboundEvent.Status.RECEIVED
             event.error = ""
             event.processed_at = None
-            event.save(update_fields=["status", "error", "processed_at"])
+            event.attempts = 0
+            event.next_attempt_at = timezone.now()
+            event.save(update_fields=["status", "error", "processed_at", "attempts", "next_attempt_at"])
             return event
     elif event.status != InboundEvent.Status.RECEIVED or retry_failed:
+        return event
+    if not retry_failed and event.next_attempt_at > timezone.now():
         return event
     try:
         with transaction.atomic():
@@ -295,14 +299,23 @@ def process_event(event_id, *, retry_failed=False, request=None):
                 update_fields=["status", "error", "processed_at", "payload", "lead", "intake_branch", "attribution"]
             )
     except Exception as exc:  # noqa: BLE001 - durable recovery after rollback of all CRM writes
-        event.refresh_from_db()
-        event.status = InboundEvent.Status.FAILED
+        event.refresh_from_db(fields=["attempts", "intake_branch"])
+        event.attempts += 1
+        retry = isinstance(exc, RetryableInboundError) and event.attempts < 5
+        event.status = InboundEvent.Status.RECEIVED if retry else InboundEvent.Status.FAILED
+        if retry:
+            event.next_attempt_at = timezone.now() + timezone.timedelta(minutes=2 ** (event.attempts - 1))
         event.error = (
             str(exc)
-            if isinstance(exc, WebsiteIntakeError)
+            if isinstance(exc, (WebsiteIntakeError, RetryableInboundError))
             else "Processing failed. Check intake and provider configuration before retrying."
         )
-        event.processed_at = timezone.now()
-        event.save(update_fields=["status", "error", "processed_at"])
-        record_event(None, "inbound.lead_failed", target=event, branch=event.intake_branch)
+        event.processed_at = None if retry else timezone.now()
+        event.save(update_fields=["status", "error", "processed_at", "attempts", "next_attempt_at"])
+        record_event(
+            None,
+            "inbound.retry_scheduled" if retry else "inbound.lead_failed",
+            target=event,
+            branch=event.intake_branch,
+        )
     return event

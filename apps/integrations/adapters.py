@@ -26,6 +26,10 @@ class NeedsAttention(Exception):
     """A provider may have accepted a request; require human reconciliation before any retry."""
 
 
+class RetryableInboundError(Exception):
+    """A read-only provider lookup can safely be retried."""
+
+
 def _whatsapp_send(task: OutboundTask) -> str:
     from .providers import whatsapp
 

@@ -24,7 +24,7 @@ import urllib.request
 
 from django.conf import settings
 
-from ..adapters import NotConfigured
+from ..adapters import NotConfigured, RetryableInboundError
 
 GRAPH_BASE = "https://graph.facebook.com"
 REQUEST_TIMEOUT = 15
@@ -55,9 +55,11 @@ def _get(path: str) -> dict:
         with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT) as response:  # noqa: S310 - fixed https host
             return json.loads(response.read())
     except urllib.error.HTTPError as exc:
+        if exc.code == 429 or exc.code >= 500:
+            raise RetryableInboundError("Meta lead lookup is temporarily unavailable.") from None
         raise RuntimeError(f"Meta Graph API returned HTTP {exc.code}.") from None
-    except urllib.error.URLError:
-        raise RuntimeError("Meta Graph API unreachable.") from None
+    except (urllib.error.URLError, TimeoutError):
+        raise RetryableInboundError("Meta lead lookup is temporarily unavailable.") from None
 
 
 def verify_signature(raw_body: bytes, signature_header: str | None) -> bool:

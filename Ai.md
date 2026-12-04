@@ -1635,3 +1635,24 @@ service added or contacted.
   legacy payout forward without inferring reconciliation. The deployment check reported
   the existing HSTS warning. The full Windows suite passed 797 tests and reported the
   existing demo-seed test failure.
+
+## Phase 30 — Local integration hardening
+
+**Date:** 2026-12-04
+
+- Phase 29 was accepted before local work started. Public HTTPS gateway work requires its
+  own deployment approval. The existing offline CRM and private PostgreSQL architecture apply.
+- Signed intake gained bounded request sizes and database-backed throttling. The reversible
+  queue migration encrypts bodies and provider results and preserves Razorpay capture lookup.
+  The worker orders pending tasks per linked record and provider, applies bounded retries,
+  holds uncertain sends for review, and records operational checkpoints.
+- Owners can record provider evidence without resending. The storage command authenticates
+  ciphertext for queues and existing travel and communication documents. Optional Ollama
+  drafts use scoped aggregate data, with human review and no model-triggered actions.
+- CI scans locked dependencies and exports a CycloneDX SBOM. The local migration upgrade,
+  rollback and reapply preserved synthetic Phase 29 queue evidence. The dependency audit and
+  storage regression checks passed. The full suite passed 840 tests. The deployment check
+  reported the existing HSTS warning.
+- The standard staff k6 scenario passed at 10 virtual users on a single isolated Docker host
+  using 1,200 synthetic customers. The run had 0 request failures out of 148, 130 passing checks
+  and 8 successful writes. The reference-server 1,000-user acceptance run remains open.

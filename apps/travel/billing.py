@@ -211,7 +211,7 @@ def _provider_amount(value):
 def _razorpay_evidence(deal, payment):
     payment_id = payment.reference.partition(":")[2]
     candidates = InboundEvent.objects.filter(
-        provider="razorpay", status=InboundEvent.Status.PROCESSED, payload__payment_id=payment_id
+        provider="razorpay", status=InboundEvent.Status.PROCESSED, payment_reference=payment_id
     )
     # The inbox normalizes the provider event key by payment ID. Ambiguous older records need review.
     events = list(candidates.order_by("pk")[:2])
@@ -235,6 +235,7 @@ def _razorpay_evidence(deal, payment):
     )
     if (
         not task
+        or payload.get("payment_id") != payment_id
         or task.result.get("paid") is not True
         or payload.get("currency") != deal.currency
         or payload.get("link_currency") != deal.currency

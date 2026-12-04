@@ -19,7 +19,7 @@ EXTERNAL_REF = re.compile(
 NETWORK_MODULES = re.compile(
     # Import statements only (not e.g. a settings string like "django.core.mail.backends.smtp.…",
     # which configures which backend to use but doesn't itself make a call).
-    r"^\s*(?:import|from)\s+(requests|httpx|urllib3|aiohttp|openai|anthropic|smtplib|django\.core\.mail)\b"
+    r"^\s*(?:import|from)\s+(requests|httpx|urllib3|aiohttp|openai|anthropic|smtplib|http\.client|django\.core\.mail)\b"
     r"|urllib\.request",
     re.M,
 )
@@ -34,6 +34,8 @@ NETWORK_ALLOWED = {
     "apps/integrations/providers/google_calendar.py",
     "apps/integrations/providers/razorpay.py",
     "apps/integrations/providers/zoho_books.py",
+    # Optional fixed-loopback-only Ollama connection. The web service still denies internet access.
+    "apps/assistant/local_ai.py",
 }
 
 

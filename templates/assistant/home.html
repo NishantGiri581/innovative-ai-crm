@@ -2,7 +2,8 @@
 {% block title %}Assistant{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>CRM Assistant</h1>
-  <p><span class="badge">Rule-based · offline</span> Answers come from fixed rules over your CRM data — no AI model, no internet. It only reads; it never changes anything.</p></div></div>
+  <p><span class="badge">Rule-based · offline</span> Answers use verified CRM reports within your permissions.
+    {% if not local_model_enabled %}There is no AI model enabled.{% endif %}</p></div></div>
 <form class="card filters" method="get" role="search">
   <div class="field grow"><label for="ask">Ask a question</label>
     <input id="ask" type="search" name="ask" value="{{ text }}" placeholder="e.g. Which follow-ups are overdue?"></div>
@@ -18,6 +19,12 @@
 <section class="card table-wrap" aria-labelledby="answer">
   <div class="card-head"><h2 id="answer">{{ result.title }}: {{ result.count }}</h2></div>
   <p class="muted small">How this was worked out: {{ result.rule }}{% if result.count > result.rows|length %} Showing the first {{ result.rows|length }}.{% endif %}</p>
+  {% if local_model_enabled %}
+  <form method="post" action="{% url 'assistant:local_draft' %}">{% csrf_token %}
+    <input type="hidden" name="key" value="{{ key }}">
+    <button class="btn btn-secondary" type="submit">Draft an internal summary</button>
+  </form>
+  {% endif %}
   <table class="data"><tbody>
   {% for r in result.rows %}<tr><td><a href="{{ r.url }}">{{ r.label }}</a></td><td>{{ r.detail }}</td><td class="nowrap">{{ r.when }}</td><td class="muted">{{ r.who }}</td></tr>
   {% empty %}<tr><td class="empty">{{ result.empty }}</td></tr>{% endfor %}

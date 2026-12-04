@@ -14,7 +14,7 @@ from decimal import Decimal, InvalidOperation
 from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from django.test import RequestFactory
 from django.utils import timezone
 
@@ -255,10 +255,20 @@ def enqueue_outbound(provider: str, kind: str, payload: dict, *, idempotency_key
 
 
 def claim_due_tasks(limit: int = 50):
-    """Due candidates, oldest first. The worker claims each with a conditional status update."""
-    return OutboundTask.objects.filter(
-        status__in=[OutboundTask.Status.QUEUED], next_attempt_at__lte=timezone.now()
-    ).order_by("next_attempt_at", "id")[:limit]
+    """Only the earliest pending task for each provider and linked record is eligible."""
+    predecessor = OutboundTask.objects.filter(
+        provider=OuterRef("provider"),
+        content_type_id=OuterRef("content_type_id"),
+        object_id=OuterRef("object_id"),
+        pk__lt=OuterRef("pk"),
+        status__in=[OutboundTask.Status.QUEUED, OutboundTask.Status.SYNCING],
+    )
+    return (
+        OutboundTask.objects.defer("payload", "result")
+        .filter(status__in=[OutboundTask.Status.QUEUED], next_attempt_at__lte=timezone.now())
+        .filter(~Exists(predecessor))
+        .order_by("next_attempt_at", "id")[:limit]
+    )
 
 
 # ------------------------------------------------------------------ inbound queue (durable inbox)
@@ -279,7 +289,7 @@ def record_inbound(
             )
         return event, True
     except IntegrityError:
-        return InboundEvent.objects.get(provider=provider, external_event_id=external_event_id), False
+        return InboundEvent.objects.defer("payload").get(provider=provider, external_event_id=external_event_id), False
 
 
 # ------------------------------------------------------------------ quotation email

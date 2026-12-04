@@ -423,6 +423,13 @@ referral attribution, campaign spend and analytics, customer consent and suppres
 auditable local lead scoring. Owners can enable internal branch assignment repair, follow-ups
 and SLA escalation. Draft approval stores reviewed copy without requesting external delivery.
 
+Phase 30 encrypts durable queue bodies and results in PostgreSQL. Routing metadata preserves
+provider, state, idempotency and payment reconciliation lookups. The worker orders pending
+operations per provider and linked record, holds uncertain sends for review, and records
+health checkpoints. Existing signed intake routes have application rate and size limits.
+Optional local Ollama summaries receive only counts from permission-scoped reports and
+remain internal drafts. See the [local integration operations guide](integration-operations.md).
+
 The browser form is disabled by default and uses a signed submission ID, a honeypot and a database-backed
 IP rate limit. The owner chooses an intake branch and reviews failed events at `/integrations/`. The
 existing worker handles pending inbox work alongside outbound tasks. It performs the Meta Lead Ads

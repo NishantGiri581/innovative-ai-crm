@@ -47,9 +47,10 @@ ops/scripts/build_release.sh 0.3.0     # needs a clean working tree and matching
 Known open items before claiming the 1,000-user target: a load test on the reference server (`loadtests/README.md`
 §3); laptop numbers are in `docs/performance.md` and are not capacity evidence.
 
-Known gaps in the pipeline (recommendations, not blockers — revisit before a 1.0 release):
-- No dependency vulnerability scan (`pip-audit` or similar) runs in CI yet.
-- No SBOM is generated or shipped with the bundle.
+CI audits the locked dependencies and uploads the runtime CycloneDX SBOM as an artifact.
+The release bundle does not include the CI artifact.
+
+Known pipeline gaps:
 - `SHA256SUMS` is not signed; nothing proves *who* built a bundle, only that it is intact.
 - `v*` tags are not protected by a branch/tag ruleset — anyone who can push a tag can trigger `release.yml`
   (the `release` environment's required reviewers are the actual gate on publishing).

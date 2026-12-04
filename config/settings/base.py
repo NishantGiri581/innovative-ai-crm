@@ -2,12 +2,13 @@
 
 from pathlib import Path
 
-from config.env import env, env_bool, env_int, load_dotenv
+from config.env import env, env_bool, env_int, env_list, load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 load_dotenv(BASE_DIR / ".env")
 
 SECRET_KEY = env("DJANGO_SECRET_KEY")
+SECRET_KEY_FALLBACKS = env_list("DJANGO_SECRET_KEY_FALLBACKS")
 DEBUG = False
 ALLOWED_HOSTS: list[str] = []
 
@@ -129,6 +130,10 @@ INBOUND_GOOGLE_SECRET = env("INBOUND_GOOGLE_SECRET", "")
 INBOUND_TELEPHONY_SECRET = env("INBOUND_TELEPHONY_SECRET", "")
 CRM_MESSAGE_ATTACHMENT_KEYS = env("CRM_MESSAGE_ATTACHMENT_KEYS", "")
 CRM_MARKETING_ASSISTANT_ENABLED = env_bool("CRM_MARKETING_ASSISTANT_ENABLED", False)
+CRM_QUEUE_KEYS = env("CRM_QUEUE_KEYS", "")
+CRM_WEBHOOK_REQUESTS_PER_MINUTE = env_int("CRM_WEBHOOK_REQUESTS_PER_MINUTE", 120)
+CRM_OLLAMA_ENABLED = env_bool("CRM_OLLAMA_ENABLED", False)
+CRM_OLLAMA_MODEL = env("CRM_OLLAMA_MODEL", "")
 
 # WhatsApp Business (Meta Cloud API). Blank = not configured: the adapter refuses to send instead
 # of guessing, and the webhook refuses verification. Never set these anywhere but crm.env (never

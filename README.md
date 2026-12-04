@@ -4,12 +4,9 @@ A lightweight, self-hosted CRM for Tour & Travel businesses.
 Runs fully offline on an office LAN: Django 5.2 LTS, PostgreSQL, server-rendered pages,
 local CSS only. Optional external integrations remain disabled until explicitly configured.
 
-> Status: **Phase 18 supplier costing implemented, not pushed** — supplier costs are manually
-> recorded in the quotation currency, with cost-plus markup and no automatic FX or live supplier calls.
-> Phase 17 quotation revisions are pushed; configured email is queued only for a selected shared/
-> accepted version, but live SMTP delivery has not been verified. Phases 13–17 are pushed.
-> The 1,000-concurrent-user target still
-> needs a run on a real reference server (see `docs/performance.md`).
+> Phase 30 adds local integration hardening, encrypted queues, reconciliation and optional
+> local AI summaries. A public HTTPS gateway requires separate deployment approval.
+> The 1,000-concurrent-user target still needs a representative reference-server run.
 > See [Ai.md](Ai.md) for the full project journal.
 
 ## Documentation
@@ -20,6 +17,7 @@ local CSS only. Optional external integrations remain disabled until explicitly 
 | [docs/installation.md](docs/installation.md) | Installing on a customer's Ubuntu 24.04 server (offline, HTTPS, backups) |
 | [docs/release.md](docs/release.md) | Cutting and publishing a versioned release bundle |
 | [docs/performance.md](docs/performance.md) | Query profiling and load-test results |
+| [docs/integration-operations.md](docs/integration-operations.md) | Signed intake, encrypted queues, reconciliation and local AI |
 | [docs/demo.md](docs/demo.md) | A live demo script using `seed_demo`'s fictional data (Hinglish) |
 | [loadtests/README.md](loadtests/README.md) | Running the k6 load-test kit |
 
@@ -55,6 +53,8 @@ uv run ruff check . && uv run ruff format --check .
 uv run python manage.py check
 uv run python manage.py makemigrations --check --dry-run
 uv run pytest
+uv audit --locked
+uv export --locked --no-dev --format cyclonedx1.5 --output-file crm-sbom.cdx.json
 ```
 
 The same steps run in `.github/workflows/ci.yml`.
@@ -70,6 +70,7 @@ The same steps run in `.github/workflows/ci.yml`.
 | `manage.py seed_demo` | Load fictional demo data for exploring the CRM — see [docs/demo.md](docs/demo.md) |
 | `manage.py generate_load_data` | Bulk fictional dataset for performance/load testing (test installs only) |
 | `manage.py perf_profile` | Time the main pages per role on the current database |
+| `manage.py verify_secure_storage` | Authenticate queue ciphertext and encrypted documents |
 
 ## Production
 

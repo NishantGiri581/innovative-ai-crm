@@ -17,6 +17,8 @@ from apps.integrations.adapters import ADAPTERS, NeedsAttention, NotConfigured
 from apps.integrations.communications import REPLY_KIND, check_approved_reply, record_reply_failure, record_sent
 from apps.integrations.inbound import LEAD_PROVIDERS, process_event
 from apps.integrations.models import AccountingExport, InboundEvent, OutboundTask
+from apps.integrations.queue_crypto import QueueDataUnavailable
+from apps.integrations.queue_health import note_completed, note_started
 from apps.integrations.services import claim_due_tasks
 from apps.marketing.workflows import run as run_marketing_workflows
 
@@ -31,14 +33,24 @@ class Command(BaseCommand):
         from django.db import transaction
         from django.utils import timezone
 
+        note_started()
+        uncertain_kinds = [REPLY_KIND, "send_quotation", "create_payment_link"]
         with transaction.atomic():
-            stale = OutboundTask.objects.select_for_update().filter(
-                status=OutboundTask.Status.SYNCING,
-                updated_at__lt=timezone.now() - timezone.timedelta(minutes=15),
+            stale = (
+                OutboundTask.objects.defer("payload", "result")
+                .select_for_update()
+                .filter(
+                    status=OutboundTask.Status.SYNCING,
+                    updated_at__lt=timezone.now() - timezone.timedelta(minutes=15),
+                )
             )
             for task in stale.filter(kind=REPLY_KIND):
                 self._hold_reply(task, "Send was interrupted. Check the provider before replying again.")
-            stale.exclude(kind=REPLY_KIND).update(
+            stale.filter(kind__in=uncertain_kinds).exclude(kind=REPLY_KIND).update(
+                status=OutboundTask.Status.NEEDS_ATTENTION,
+                last_error="Delivery may have happened. Verify with the provider before taking another action.",
+            )
+            stale.exclude(kind__in=uncertain_kinds).update(
                 status=OutboundTask.Status.QUEUED,
                 last_error="Recovered after the outbox worker stopped during delivery.",
                 next_attempt_at=timezone.now(),
@@ -63,6 +75,8 @@ class Command(BaseCommand):
                 unconfigured += 1
                 continue
             try:
+                # Authenticate both fields before any provider side effect.
+                task.refresh_from_db(fields=["payload", "result"])
                 if task.kind == REPLY_KIND:
                     check_approved_reply(task)
                 outcome = adapter(task)
@@ -75,7 +89,7 @@ class Command(BaseCommand):
                     task.last_error = str(exc)
                     task.save(update_fields=["status", "last_error", "updated_at"])
                 unconfigured += 1
-            except NeedsAttention as exc:
+            except (NeedsAttention, QueueDataUnavailable) as exc:
                 if task.kind == REPLY_KIND:
                     self._hold_reply(task, str(exc))
                 else:
@@ -83,14 +97,18 @@ class Command(BaseCommand):
                     task.last_error = str(exc)[:4000]
                     task.save(update_fields=["status", "last_error", "updated_at"])
                 unconfigured += 1
-            except Exception as exc:  # noqa: BLE001 - any adapter failure is a retryable delivery failure
+            except Exception:  # noqa: BLE001 - isolate adapter failures and classify uncertain sends
                 if task.kind == REPLY_KIND:
                     self._hold_reply(task, "Delivery is unconfirmed. Check the provider before replying again.")
+                elif task.kind in uncertain_kinds:
+                    task.status = OutboundTask.Status.NEEDS_ATTENTION
+                    task.last_error = "Delivery is unconfirmed. Check the provider before sending again."
+                    task.save(update_fields=["status", "last_error", "updated_at"])
                 else:
                     task.mark_failed(
                         "Accounting export could not be checked. Retry or review provider configuration."
                         if task.provider in {"tally", "zoho_books"}
-                        else str(exc)
+                        else "Provider request failed. Check configuration and provider health."
                     )
                 failed += 1
             else:
@@ -111,13 +129,18 @@ class Command(BaseCommand):
             f"Attempted {attempted}: {sent} sent, {failed} failed/retrying, {unconfigured} needs attention."
         )
         received = (
-            InboundEvent.objects.filter(provider__in=LEAD_PROVIDERS, status=InboundEvent.Status.RECEIVED)
+            InboundEvent.objects.filter(
+                provider__in=LEAD_PROVIDERS,
+                status=InboundEvent.Status.RECEIVED,
+                next_attempt_at__lte=timezone.now(),
+            )
             .order_by("id")
             .values_list("pk", flat=True)[: opts["limit"]]
         )
         for event_id in list(received):
             process_event(event_id)
         run_marketing_workflows(opts["limit"])
+        note_completed()
 
     @staticmethod
     def _hold_reply(task, error):

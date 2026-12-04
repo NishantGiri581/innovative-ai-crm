@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Internal summary draft{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Internal summary draft</h1><a href="{% url 'assistant:home' %}">CRM Assistant</a></div>
+<section class="card">
+  {% if unavailable %}<p role="alert">The local model is unavailable. The original CRM report is still available.</p>
+  {% else %}
+  <p class="prewrap">{{ draft }}</p>
+  {% if reviewed %}<p>Reviewed for internal reference.</p>
+  {% else %}
+  <p>Compare the draft with the CRM report before using it.</p>
+  <form method="post">{% csrf_token %}<input type="hidden" name="review" value="{{ token }}">
+    <button class="btn btn-primary" type="submit">Mark draft reviewed</button>
+  </form>
+  {% endif %}
+  {% endif %}
+</section>
+{% endblock %}

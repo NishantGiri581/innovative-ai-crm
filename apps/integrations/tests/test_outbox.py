@@ -121,15 +121,16 @@ def test_process_outbox_retries_on_adapter_failure(monkeypatch):
     from apps.integrations import adapters
 
     def failing_send(task):
-        raise RuntimeError("provider unreachable")
+        raise RuntimeError("provider unreachable with private details")
 
     monkeypatch.setitem(adapters.ADAPTERS, "email", failing_send)
-    task = services.enqueue_outbound("email", "send_quotation", {}, idempotency_key="flaky-provider")
+    task = services.enqueue_outbound("email", "retryable-test", {}, idempotency_key="flaky-provider")
     call_command("process_outbox")
     task.refresh_from_db()
     assert task.status == OutboundTask.Status.QUEUED
     assert task.attempts == 1
-    assert "provider unreachable" in task.last_error
+    assert "Provider request failed" in task.last_error
+    assert "private details" not in task.last_error
 
 
 @pytest.mark.django_db

@@ -314,3 +314,10 @@ expected Sales accounts and GST amounts match and that Zoho creates a draft with
 email. After an uncertain create, use **Look up existing draft** from the export. Search in
 Zoho before resolving any conflict. An empty lookup does not prove the create never happened.
 The CRM will not retry a create after that point. Real provider acceptance remains unverified.
+
+## Phase 30 integration operations
+
+Use the [integration operations guide](integration-operations.md) for the queue encryption
+migration, key rotation, signed webhook rate limits, storage verification, worker monitoring
+and optional loopback-only Ollama setup. Keep PostgreSQL and the CRM on the existing private
+network. Provisioning a public HTTPS gateway requires separate deployment approval.

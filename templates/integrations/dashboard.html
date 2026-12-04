@@ -3,6 +3,7 @@
 {% block content %}
 <div class="page-head"><div>
   <h1>Integrations</h1>
+  <a href="{% url 'integrations:queue_health' %}">Queue health and reconciliation</a>
   <p>Each integration keeps working offline and catches up once the server reconnects.
      Queued/Failed/Needs attention below reflect that — a tall "Queued" count during an outage is expected;
      a growing "Needs attention" count is not.</p>
@@ -92,6 +93,9 @@
             {% if task.provider == "razorpay" and task.kind == "create_payment_link" %}
             <label class="small"><input type="checkbox" name="confirm_provider_checked" value="yes" required>
               I confirmed no active link exists; if I found one, I will attach it on the sale.</label>
+            {% elif task.kind == "send_quotation" %}
+            <label class="small"><input type="checkbox" name="confirm_provider_checked" value="yes" required>
+              I verified that the provider did not accept the original quotation.</label>
             {% endif %}
             <button type="submit" class="btn btn-secondary btn-sm">Retry</button>
           </form>

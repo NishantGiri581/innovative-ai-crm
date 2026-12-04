@@ -7,6 +7,8 @@ app_name = "integrations"
 # Mounted under /integrations/ (owner-only screens) in config/urls.py.
 urlpatterns = [
     path("", views.dashboard, name="dashboard"),
+    path("queue-health/", views.queue_health, name="queue_health"),
+    path("queue-health/<int:pk>/review/", views.queue_reconcile, name="queue_reconcile"),
     path("settings/", views.settings_update, name="settings_update"),
     path("accounting/", accounting_views.dashboard, name="accounting"),
     path("accounting/settings/<str:provider>/", accounting_views.settings_view, name="accounting_settings"),
