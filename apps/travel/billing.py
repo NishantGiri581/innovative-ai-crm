@@ -98,15 +98,15 @@ def _schedule(rows, issued_on, due_on, total):
     return rows
 
 
-def _next_number(today):
+def _next_number(today, *, series_model=InvoiceSeries, prefix="INV"):
     fiscal_year = today.year if today.month >= 4 else today.year - 1
-    InvoiceSeries.objects.get_or_create(fiscal_year=fiscal_year)
-    series = InvoiceSeries.objects.select_for_update().get(pk=fiscal_year)
+    series_model.objects.get_or_create(fiscal_year=fiscal_year)
+    series = series_model.objects.select_for_update().get(pk=fiscal_year)
     if series.last_number >= 999999:
-        raise LeadActionError("The invoice number series for this financial year is full.")
+        raise LeadActionError("The document number series for this financial year is full.")
     series.last_number += 1
     series.save(update_fields=["last_number"])
-    return f"INV{fiscal_year % 100:02d}{(fiscal_year + 1) % 100:02d}-{series.last_number:06d}"
+    return f"{prefix}{fiscal_year % 100:02d}{(fiscal_year + 1) % 100:02d}-{series.last_number:06d}"
 
 
 @transaction.atomic

@@ -98,7 +98,10 @@ def review(request, scoped_leads, lead_id, *, approve, note=""):
     if refund.status != Status.PENDING and not (not approve and refund.status == Status.APPROVED):
         raise LeadActionError("This refund already has a decision.")
     if approve:
+        from .finance import require_credit_for_refund
+
         validate_amounts(deal, supplier_penalty=None, eligible_amount=refund.amount)
+        require_credit_for_refund(case, refund.amount)
     elif not note.strip():
         raise LeadActionError("Enter a reason for rejecting the refund.")
     prior = refund.status
@@ -118,11 +121,15 @@ def review(request, scoped_leads, lead_id, *, approve, note=""):
 
 
 def record_paid(request, scoped_leads, lead_id, *, paid_on, reference):
+    from .finance import record_refund_payout, require_credit_for_refund
+
     try:
         with transaction.atomic():
             case, deal = _locked_case(request, scoped_leads, lead_id)
             refund = _locked_refund(case)
             if refund.status == Status.PAID:
+                if refund.paid_on != paid_on or refund.reference.casefold() != reference.strip().casefold():
+                    raise LeadActionError("This refund already has different recorded payout evidence.")
                 return refund
             if refund.status != Status.APPROVED:
                 raise LeadActionError("An owner must approve the refund before a payout is recorded.")
@@ -132,12 +139,14 @@ def record_paid(request, scoped_leads, lead_id, *, paid_on, reference):
             if not reference:
                 raise LeadActionError("Enter the reference from the completed external payout.")
             validate_amounts(deal, supplier_penalty=None, eligible_amount=refund.amount)
+            require_credit_for_refund(case, refund.amount)
             refund.status = Status.PAID
             refund.paid_on = paid_on
             refund.reference = reference
             refund.recorded_at = timezone.now()
             refund.recorded_by = request.user
             refund.save(update_fields=["status", "paid_on", "reference", "recorded_at", "recorded_by"])
+            record_refund_payout(request, refund)
             record_event(
                 request,
                 "travel.refund_paid",

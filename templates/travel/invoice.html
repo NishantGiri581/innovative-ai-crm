@@ -6,6 +6,7 @@
   <a class="btn btn-secondary" href="{% url 'leads:detail' lead.pk %}">Enquiry #{{ lead.pk }}</a>
   <a class="btn" href="{% url 'travel:invoice_print' lead.pk %}">Printable invoice</a>
   {% if user.role == 'owner' %}<a class="btn" href="{% url 'integrations:accounting' %}?invoice={{ invoice.pk }}">Accounting export</a>{% endif %}
+  {% if user.role == 'owner' or user.role == 'manager' %}<a class="btn" href="{% url 'travel:finance' lead.pk %}">Trip finance and credit notes</a>{% endif %}
 </div>
 {% include "travel/_invoice_document.html" %}
 {% if unallocated or history %}

@@ -4,6 +4,7 @@
 {% block content %}
 <div class="page-head">
   <div><h1>Cancellation and refund</h1><p><a href="{% url 'leads:detail' lead.pk %}">Enquiry #{{ lead.pk }}</a> · {{ lead.customer.name }}</p></div>
+  <a class="btn" href="{% url 'travel:finance' lead.pk %}">Credit notes and reconciliation</a>
 </div>
 <section class="card">
   <h2>Cancellation</h2>
@@ -29,6 +30,7 @@
     <dt>Status</dt><dd>{{ refund.get_status_display }}</dd>
     {% if refund.reviewed_at %}<dt>Reviewed</dt><dd>{{ refund.reviewed_at }} by {{ refund.reviewed_by }}{% if refund.review_note %} · {{ refund.review_note }}{% endif %}</dd>{% endif %}
     {% if refund.paid_on %}<dt>Payout</dt><dd>{{ refund.paid_on }} · {{ refund.reference }} · recorded by {{ refund.recorded_by }}</dd>{% endif %}
+    {% if refund.paid_on %}<dt>Reconciliation</dt><dd>{% if refund_reconciled %}Reconciled{% else %}Awaiting statement match{% endif %}</dd>{% endif %}
   </dl>
   {% if refund.status == 'pending' and can_review %}
   <form method="post" action="{% url 'travel:refund_action' lead.pk %}" class="stack-top">

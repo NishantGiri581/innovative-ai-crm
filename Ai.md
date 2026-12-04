@@ -1614,3 +1614,24 @@ service added or contacted.
   applied, reversed and reapplied on disposable PostgreSQL. The full Windows run passed 787
   tests and reported the existing demo-seed failure. The deployment check reported the
   existing HSTS warning.
+
+---
+
+## Phase 25 — Credit notes, refund reconciliation and vendor finance
+
+**Date:** 2026-12-04
+
+- Owners issue numbered credit notes against cancelled invoices with the original GST split.
+  Voids preserve the document and may not remove credit supporting an approved or paid refund.
+- Cancellation refunds preserve request, owner decision and actual payout. An owner can match
+  a paid refund against statement evidence. The local journal uses unique payout and statement
+  references to prevent duplicate entries.
+- Vendor bills, advances, payments, allocations and expenses use the trip journal. The
+  invoice-based profit/loss view excludes cash movements from expenses and shows remaining
+  vendor balances. Corrections append journal reversals.
+- The final travel, sales, reports and accounting regression run passed 269 tests. Lint,
+  Django checks, dependency audit and migration consistency passed. Migration
+  `travel/0015_trip_finance_journal` applied on a fresh database and carried a synthetic
+  legacy payout forward without inferring reconciliation. The deployment check reported
+  the existing HSTS warning. The full Windows suite passed 797 tests and reported the
+  existing demo-seed test failure.

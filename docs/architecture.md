@@ -1,6 +1,6 @@
 # Architecture — Innovative Ai CRM
 
-Status: Phase 26 adds opt-in Tally and Zoho Books accounting workflows for issued travel invoices.
+Status: Phase 25 adds local trip finance, alongside the Phase 26 accounting exports.
 
 ## Deployment model
 
@@ -650,6 +650,45 @@ Voiding a receipt removes its contribution while keeping its application and aud
 Cancelled trips keep the invoice in history, with no collectible invoice balance. Booking
 receipts and refunds still come from the sales ledger; invoice applications are not additional
 cash entries. Use the invoice view to identify receipts that are recorded but still unallocated.
+
+## Phase 25 credit notes, refund reconciliation and vendor finance
+
+**Trip finance** is available on travel enquiries, invoices and cancellations. Owners post and
+void finance entries. In-scope managers can review the trip position and continue recording
+an actual refund payout after owner approval. Finance documents and actions follow enquiry
+visibility. The journal is local and uses INR.
+
+- **Credit notes.** An owner can issue one or more printable notes against an issued invoice
+  and its recorded cancellation. Each note gets a separate financial-year number and references
+  the original invoice and GST components. The CRM rejects over-crediting and fractional-paise
+  GST. A void appends a reason and preserves the original number and document. A credit
+  supporting an approved or paid refund cannot be voided if doing so would leave the refund
+  under-covered. These records do not submit GST returns. See the
+  [CBIC credit-note rules](https://cbic-gst.gov.in/pdf/amended-01012022-CGST-Rules-2017-Part-A.pdf#page=62).
+- **Refunds.** The existing cancellation assessment creates the refund request. The owner
+  approves or rejects it, and staff record the date and reference of the actual payout.
+  Approval and payout are capped at original non-void receipts and, for an invoiced cancellation,
+  at effective credit. The owner separately reconciles the paid amount and payout reference
+  against a unique statement reference. Replays do not create another payout or reconciliation.
+  Legacy paid refunds are copied into the journal without creating another cash movement or
+  inferring reconciliation. Paid refunds and their evidence are retained as history.
+- **Vendors and expenses.** Record a vendor bill with its document number and due date. Record
+  an advance or settlement only after the owner verifies the actual movement and its reference.
+  Apply an advance to bills for the same trip and vendor. The CRM rejects amounts above the
+  remaining bill or advance balance. One recorded advance can be applied across several bills.
+  Voiding an erroneous entry reopens the corresponding local balance. Void dependent movements
+  before voiding their bill or advance.
+
+The trip profit/loss view uses invoiced taxable revenue less effective taxable credits, vendor
+bills at their recorded amounts, and standalone expenses. Payments, advances, settlements and
+refunds are cash movements or references and do not become a second expense. Unbilled bookings
+contribute zero invoice revenue. Input-tax recovery and currency conversion are outside this
+view. A recorded void corrects the local journal and does not reverse money that moved elsewhere.
+
+The enquiry is locked while amounts and source records are checked. PostgreSQL protects issued
+credit notes and journal rows from updates and deletions. Submission tokens, unique source
+links, bill numbers per vendor and unique payout/statement references prevent duplicate postings.
+The workflow does not enqueue exports, send money, or call an accounting or payment provider.
 
 ## Phase 26 accounting workflows
 

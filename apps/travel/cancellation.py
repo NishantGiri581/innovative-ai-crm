@@ -14,7 +14,7 @@ from apps.leads.services import LeadActionError
 from apps.sales.selectors import balance_of
 
 from . import booking_services, refunds
-from .models import TravelCancellation
+from .models import FinanceEntry, TravelCancellation, TravelRefund
 
 
 class AssessmentForm(forms.Form):
@@ -103,13 +103,19 @@ def detail(request, pk):
         del assessment.fields["supplier_penalty"]
     if case.eligible_amount is not None:
         del assessment.fields["eligible_amount"]
+    refund = getattr(case, "refund", None)
     return render(
         request,
         "travel/cancellation.html",
         {
             "lead": lead,
             "case": case,
-            "refund": getattr(case, "refund", None),
+            "refund": refund,
+            "refund_reconciled": (
+                refund.journal.filter(kind=FinanceEntry.Kind.REFUND_RECONCILED).exists()
+                if refund and refund.status == TravelRefund.Status.PAID
+                else False
+            ),
             "assessment": assessment,
             "can_review": is_owner(request.user),
             "payout_form": PayoutForm(),

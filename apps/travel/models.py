@@ -960,3 +960,163 @@ class InstallmentApplication(models.Model):
 
     def __str__(self):
         return f"Installment application #{self.pk}"
+
+
+class CreditNoteSeries(models.Model):
+    fiscal_year = models.PositiveSmallIntegerField(primary_key=True)
+    last_number = models.PositiveIntegerField(default=0)
+
+    def __str__(self):
+        return f"Credit note series {self.fiscal_year}"
+
+
+class CreditNote(models.Model):
+    invoice = models.ForeignKey(TravelInvoice, on_delete=models.PROTECT, related_name="credit_notes")
+    cancellation = models.ForeignKey(TravelCancellation, on_delete=models.PROTECT, related_name="credit_notes")
+    number = models.CharField(max_length=16, unique=True)
+    issued_on = models.DateField()
+    reason = models.CharField(max_length=200)
+    taxable_amount = models.DecimalField(max_digits=12, decimal_places=2)
+    cgst = models.DecimalField(max_digits=12, decimal_places=2)
+    sgst = models.DecimalField(max_digits=12, decimal_places=2)
+    igst = models.DecimalField(max_digits=12, decimal_places=2)
+    total = models.DecimalField(max_digits=12, decimal_places=2)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(
+                    taxable_amount__gt=0,
+                    cgst__gte=0,
+                    sgst__gte=0,
+                    igst__gte=0,
+                    total=F("taxable_amount") + F("cgst") + F("sgst") + F("igst"),
+                ),
+                name="travel_credit_note_totals",
+            ),
+        ]
+
+    def __str__(self):
+        return self.number
+
+
+class FinanceEntry(models.Model):
+    """Append-only INR trip journal. Voids point to the original row."""
+
+    class Kind(models.TextChoices):
+        CREDIT = "credit", "Credit note"
+        REFUND_PAID = "refund_paid", "Refund payout"
+        REFUND_RECONCILED = "refund_reconciled", "Refund reconciliation"
+        BILL = "vendor_bill", "Vendor bill"
+        ADVANCE = "vendor_advance", "Vendor advance"
+        SETTLEMENT = "vendor_settlement", "Vendor settlement"
+        APPLICATION = "advance_application", "Apply vendor advance"
+        EXPENSE = "expense", "Expense"
+        VOID = "void", "Void"
+
+    lead = models.ForeignKey("leads.Lead", on_delete=models.PROTECT, related_name="finance_entries")
+    kind = models.CharField(max_length=24, choices=Kind.choices)
+    posted_on = models.DateField()
+    due_on = models.DateField(null=True, blank=True)
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    reference = models.CharField(max_length=80, blank=True)
+    description = models.CharField(max_length=200, blank=True)
+    vendor = models.ForeignKey(TravelSupplier, on_delete=models.PROTECT, null=True, blank=True)
+    bill = models.ForeignKey("self", on_delete=models.PROTECT, null=True, blank=True, related_name="bill_movements")
+    advance = models.ForeignKey(
+        "self", on_delete=models.PROTECT, null=True, blank=True, related_name="advance_movements"
+    )
+    note = models.OneToOneField(CreditNote, on_delete=models.PROTECT, null=True, blank=True, related_name="entry")
+    refund = models.ForeignKey(TravelRefund, on_delete=models.PROTECT, null=True, blank=True, related_name="journal")
+    original = models.OneToOneField("self", on_delete=models.PROTECT, null=True, blank=True, related_name="void_entry")
+    token = models.UUIDField(unique=True, null=True, blank=True)
+    posted_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-posted_on", "-pk"]
+        constraints = [
+            models.CheckConstraint(condition=Q(amount__gt=0), name="travel_finance_positive"),
+            models.CheckConstraint(
+                condition=Q(
+                    kind__in=[
+                        "credit",
+                        "refund_paid",
+                        "refund_reconciled",
+                        "vendor_bill",
+                        "vendor_advance",
+                        "vendor_settlement",
+                        "advance_application",
+                        "expense",
+                        "void",
+                    ]
+                ),
+                name="travel_finance_kind_valid",
+            ),
+            models.CheckConstraint(
+                condition=Q(
+                    kind__in=["vendor_bill", "vendor_advance", "vendor_settlement", "advance_application"],
+                    vendor__isnull=False,
+                )
+                | (
+                    ~Q(kind__in=["vendor_bill", "vendor_advance", "vendor_settlement", "advance_application"])
+                    & Q(vendor__isnull=True)
+                ),
+                name="travel_finance_vendor_shape",
+            ),
+            models.CheckConstraint(
+                condition=Q(kind__in=["vendor_settlement", "advance_application"], bill__isnull=False)
+                | (~Q(kind__in=["vendor_settlement", "advance_application"]) & Q(bill__isnull=True)),
+                name="travel_finance_bill_shape",
+            ),
+            models.CheckConstraint(
+                condition=Q(kind="advance_application", advance__isnull=False)
+                | (~Q(kind="advance_application") & Q(advance__isnull=True)),
+                name="travel_finance_advance_shape",
+            ),
+            models.CheckConstraint(
+                condition=~Q(
+                    kind__in=["vendor_bill", "vendor_advance", "vendor_settlement", "refund_paid", "refund_reconciled"]
+                )
+                | ~Q(reference=""),
+                name="travel_finance_reference_required",
+            ),
+            models.CheckConstraint(
+                condition=Q(kind="vendor_bill", due_on__isnull=False, due_on__gte=F("posted_on"))
+                | (~Q(kind="vendor_bill") & Q(due_on__isnull=True)),
+                name="travel_finance_bill_due_date",
+            ),
+            models.CheckConstraint(
+                condition=Q(kind="void", original__isnull=False) | (~Q(kind="void") & Q(original__isnull=True)),
+                name="travel_finance_void_shape",
+            ),
+            models.CheckConstraint(
+                condition=Q(kind="credit", note__isnull=False) | (~Q(kind="credit") & Q(note__isnull=True)),
+                name="travel_finance_credit_shape",
+            ),
+            models.CheckConstraint(
+                condition=Q(kind__in=["refund_paid", "refund_reconciled"], refund__isnull=False)
+                | (~Q(kind__in=["refund_paid", "refund_reconciled"]) & Q(refund__isnull=True)),
+                name="travel_finance_refund_shape",
+            ),
+            models.UniqueConstraint(fields=["kind", "refund"], name="travel_finance_refund_once"),
+            models.UniqueConstraint(
+                Lower("reference"),
+                "vendor",
+                condition=Q(kind="vendor_bill"),
+                name="travel_finance_vendor_bill_once",
+            ),
+            models.UniqueConstraint(
+                Lower("reference"),
+                condition=Q(kind__in=["vendor_advance", "vendor_settlement", "refund_paid"]),
+                name="travel_finance_cash_reference_once",
+            ),
+            models.UniqueConstraint(
+                Lower("reference"),
+                condition=Q(kind="refund_reconciled"),
+                name="travel_finance_statement_reference_once",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Trip journal entry #{self.pk}"

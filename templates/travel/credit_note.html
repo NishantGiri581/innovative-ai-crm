@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% load sales_tags %}
+{% block title %}Credit note {{ note.number }}{% endblock %}
+{% block body %}
+<main class="content">
+  <div class="actions"><a class="btn" href="{% url 'travel:finance' lead.pk %}">Back to trip finance</a></div>
+  <section class="card">
+    <div class="card-head"><h1>Credit note {{ note.number }}</h1><span class="badge">{% if note.entry.void_entry %}Voided{% else %}Issued{% endif %}</span></div>
+    <p>Issued {{ note.issued_on }} · Invoice {{ invoice.number }} issued {{ invoice.issued_on }}</p>
+    {% if note.entry.void_entry %}<p>Voided {{ note.entry.void_entry.posted_on }} · {{ note.entry.void_entry.description }}</p>{% endif %}
+    <div class="grid grid-2">
+      <div><h2>Seller</h2><p>{{ invoice.seller_name }}<br>{{ invoice.seller_address|linebreaksbr }}{% if invoice.seller_gstin %}<br>GSTIN {{ invoice.seller_gstin }}{% endif %}</p></div>
+      <div><h2>Bill to</h2><p>{{ invoice.customer_name }}<br>{{ invoice.billing_address|linebreaksbr }}{% if invoice.customer_gstin %}<br>GSTIN {{ invoice.customer_gstin }}{% endif %}</p></div>
+    </div>
+    <dl class="details">
+      <dt>Reason</dt><dd>{{ note.reason }}</dd>
+      <dt>Services</dt><dd>{{ invoice.description }}</dd>
+      {% if invoice.sac %}<dt>SAC</dt><dd>{{ invoice.sac }}</dd>{% endif %}
+      {% if invoice.supply_name %}<dt>Place of supply</dt><dd>{{ invoice.supply_name }} ({{ invoice.place_of_supply }})</dd>{% endif %}
+      <dt>Taxable credit</dt><dd>{{ note.taxable_amount|money }}</dd>
+      {% if invoice.seller_gstin %}<dt>Original GST rate</dt><dd>{{ invoice.gst_rate }}%</dd>{% endif %}
+      {% if note.cgst %}<dt>CGST credited</dt><dd>{{ note.cgst|money }}</dd>{% endif %}
+      {% if note.sgst %}<dt>{{ local_tax }} credited</dt><dd>{{ note.sgst|money }}</dd>{% endif %}
+      {% if note.igst %}<dt>IGST credited</dt><dd>{{ note.igst|money }}</dd>{% endif %}
+      <dt>Total credit (INR)</dt><dd><strong>{{ note.total|money }}</strong></dd>
+      <dt>Recorded by</dt><dd>{{ note.entry.posted_by }}</dd>
+    </dl>
+  </section>
+  {% if invoice.seller_gstin %}<p>Authorised signature _____________________________</p>{% endif %}
+</main>
+{% endblock %}

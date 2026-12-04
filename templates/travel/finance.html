@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% load sales_tags %}
+{% block title %}Trip finance{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Trip finance</h1><p><a href="{% url 'leads:detail' lead.pk %}">Enquiry #{{ lead.pk }}</a> · {{ lead.customer.name }}</p></div>
+  <div class="actions">
+    {% if invoice %}<a class="btn" href="{% url 'travel:invoice' lead.pk %}">Invoice {{ invoice.number }}</a>{% endif %}
+    {% if cancellation %}<a class="btn" href="{% url 'travel:cancellation_detail' lead.pk %}">Cancellation and refund</a>{% endif %}
+  </div>
+</div>
+<section class="card">
+  <h2>Recorded profit and loss (INR)</h2>
+  <dl class="details">
+    <dt>Invoiced revenue after credits, before GST</dt><dd>{{ revenue|money }}</dd>
+    <dt>Vendor bills</dt><dd>{{ vendor_cost|money }}</dd>
+    <dt>Other expenses</dt><dd>{{ expenses|money }}</dd>
+    <dt>Profit / loss</dt><dd><strong>{{ profit|money }}</strong></dd>
+  </dl>
+  <p class="muted">Revenue comes from issued invoices. Cash payments, advances and refunds are tracked separately.</p>
+</section>
+<section class="card">
+  <h2>Vendor balances</h2>
+  <p>Outstanding bills <strong>{{ vendor_outstanding|money }}</strong> · Unapplied advances <strong>{{ advance_available|money }}</strong></p>
+  <ul>{% for bill in bills %}
+    <li>{{ bill.vendor }} · Bill {{ bill.reference }} · {{ bill.amount|money }} · Due {{ bill.due_on }} · Outstanding {{ bill.outstanding|money }}</li>
+  {% empty %}<li>No active vendor bills.</li>{% endfor %}</ul>
+  <ul>{% for advance in advances %}
+    <li>{{ advance.vendor }} · Advance {{ advance.reference }} · {{ advance.amount|money }} · Available {{ advance.available|money }}</li>
+  {% empty %}<li>No active vendor advances.</li>{% endfor %}</ul>
+  {% if can_post %}
+    {% for kind, label, form in cost_forms %}
+    <details class="stack-top">
+      <summary>{{ label }}</summary>
+      <form method="post" class="stack-top">
+        {% csrf_token %}
+        {% include "partials/form_fields.html" with form=form %}
+        <button class="btn btn-primary" type="submit" name="action" value="{{ kind }}">Record {{ label|lower }}</button>
+      </form>
+    </details>
+    {% endfor %}
+  {% endif %}
+</section>
+{% if cancellation %}
+<section class="card">
+  <h2>Credit notes and refunds</h2>
+  {% if credit_form %}
+  <details class="stack-top">
+    <summary>Issue a credit note</summary>
+    <form method="post" class="stack-top">
+      {% csrf_token %}
+      {% include "partials/form_fields.html" with form=credit_form %}
+      <button class="btn btn-primary" type="submit" name="action" value="credit">Issue credit note</button>
+    </form>
+  </details>
+  {% endif %}
+  {% if refund %}
+  <p>{{ refund.amount|money }} · {{ refund.get_status_display }}{% if reconciliation %} · Reconciled {{ reconciliation.posted_on }}{% elif refund.paid_on %} · Awaiting statement match{% endif %}</p>
+  {% if can_post and refund.paid_on and not reconciliation %}
+  <form method="post" class="stack-top">
+    {% csrf_token %}
+    {% include "partials/form_fields.html" with form=reconciliation_form %}
+    <button class="btn btn-primary" type="submit" name="action" value="reconcile">Reconcile recorded refund</button>
+  </form>
+  {% endif %}
+  {% endif %}
+</section>
+{% endif %}
+<section class="card table-wrap">
+  <h2>Trip journal</h2>
+  <table class="data">
+    <thead><tr><th>Date</th><th>Entry</th><th>Amount</th><th>Reference</th><th>Recorded by</th>{% if can_post %}<th>Actions</th>{% endif %}</tr></thead>
+    <tbody>{% for entry in history %}
+      <tr>
+        <td>{{ entry.posted_on }}</td>
+        <td>{{ entry.get_kind_display }} #{{ entry.pk }}{% if entry.void_entry %} · Voided{% endif %}{% if entry.original_id %} · Reverses #{{ entry.original_id }}{% endif %}{% if entry.description %}<br>{{ entry.description }}{% endif %}</td>
+        <td>{{ entry.amount|money }}</td>
+        <td>{% if entry.note_id %}<a href="{% url 'travel:credit_note' lead.pk entry.note_id %}">{{ entry.note.number }}</a>{% else %}{{ entry.reference|default:"—" }}{% endif %}</td>
+        <td>{{ entry.posted_by }}</td>
+        {% if can_post %}<td>{% if entry.kind in voidable and not entry.void_entry %}
+          <details>
+            <summary>Void entry</summary>
+            <form method="post">
+              {% csrf_token %}
+              <input type="hidden" name="entry_id" value="{{ entry.pk }}">
+              <label for="void-reason-{{ entry.pk }}">Correction reason</label>
+              <input id="void-reason-{{ entry.pk }}" name="reason" maxlength="200" required>
+              <button class="btn btn-danger" type="submit" name="action" value="void">Record void</button>
+            </form>
+          </details>
+        {% endif %}</td>{% endif %}
+      </tr>
+    {% empty %}<tr><td colspan="{% if can_post %}6{% else %}5{% endif %}">No finance entries.</td></tr>{% endfor %}</tbody>
+  </table>
+  {% include "partials/pagination.html" with page=history %}
+</section>
+{% endblock %}
