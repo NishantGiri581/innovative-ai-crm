@@ -4,6 +4,7 @@
 {% block content %}
 <div class="page-head">
   <div><h1>Fixed departures</h1><p>Manually maintained dates and seat counts. Availability is not supplier-confirmed.</p></div>
+  {% if code %}<a class="btn btn-secondary" href="{% url 'travel:departure_list' %}">Show all departures</a>{% endif %}
   {% if user.role == "owner" %}
   <a class="btn btn-primary" href="{% url 'travel:departure_create' %}">Add departure</a>
   <a class="btn btn-secondary" href="{% url 'travel:group_tour_create' %}">Create group tour</a>

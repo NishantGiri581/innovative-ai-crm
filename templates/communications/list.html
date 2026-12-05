@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% block title %}Communication inbox{% endblock %}
 {% block content %}
-<div class="page-head">
+<div class="page-head slate-page-head">
   <h1>Communication inbox</h1>
-  <div class="actions">
+  <div class="actions inbox-filters">
     <a class="btn btn-secondary" href="{% url 'communications:list' %}" {% if not unread_only %}aria-current="page"{% endif %}>All conversations</a>
     <a class="btn btn-secondary" href="?unread=1" {% if unread_only %}aria-current="page"{% endif %}>Unread</a>
   </div>
@@ -16,7 +16,7 @@
       <tr>
         <td>
           <a href="{% url 'communications:detail' thread.lead_id %}">{{ thread.lead.customer.name }}{% if thread.lead.requirement %} · {{ thread.lead.requirement }}{% endif %}</a>
-          {% if thread.unread %}<strong>Unread</strong>{% endif %}
+          {% if thread.unread %}<span class="badge badge-manager">Unread</span>{% endif %}
         </td>
         <td>{{ thread.lead.branch }}</td><td>{{ thread.assigned_to }}</td>
         <td>{{ thread.last_activity_at|date:"d M Y H:i" }}</td>

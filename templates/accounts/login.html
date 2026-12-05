@@ -1,7 +1,10 @@
 {% extends "base.html" %}{% load static %}
 {% block title %}Log in{% endblock %}
 {% block body %}
-<main class="auth-page">
+<main class="auth-page scenic-login">
+  <div class="login-scenery" aria-hidden="true">
+    <img src="{% static 'img/dashboard-travel-hero.jpg' %}" alt="" fetchpriority="high">
+  </div>
   <div class="auth-card">
     <img class="auth-logo" src="{% static 'img/logo-full.png' %}" alt="Innovative AI Solution">
     <p class="auth-tagline">Innovative Ai CRM · Staff login</p>

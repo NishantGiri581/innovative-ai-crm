@@ -1,0 +1,31 @@
+<div id="workspace-results">
+  {% if query %}
+  <div class="grid grid-3">
+    <section class="card search-results">
+      <h2>Customers</h2>
+      <ul class="plain">
+        {% for customer in customers %}<li><a href="{% url 'customers:detail' customer.pk %}">{{ customer.name }}</a></li>
+        {% empty %}<li class="muted">No customers found.</li>{% endfor %}
+      </ul>
+    </section>
+    <section class="card search-results">
+      <h2>Enquiries</h2>
+      <ul class="plain">
+        {% for enquiry in enquiries %}
+          <li><a href="{% url 'leads:detail' enquiry.pk %}">{{ enquiry.customer.name }}{% if enquiry.travel.destination %} · {{ enquiry.travel.destination }}{% elif enquiry.requirement %} · {{ enquiry.requirement }}{% endif %}</a><span class="small muted">{{ enquiry.stage.name }}</span></li>
+        {% empty %}<li class="muted">No enquiries found.</li>{% endfor %}
+      </ul>
+    </section>
+    {% if show_departures %}
+    <section class="card search-results">
+      <h2>Fixed departures</h2>
+      <ul class="plain">
+        {% for departure in departures %}
+          <li><a href="{% url 'travel:departure_list' %}?code={{ departure.code|urlencode }}">{{ departure.package.name }}</a><span class="small muted">{{ departure.code }} · {{ departure.departure_date|date:"d M Y" }}</span></li>
+        {% empty %}<li class="muted">No departures found.</li>{% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+  </div>
+  {% else %}<p class="muted">Enter a name, destination, phone number or departure code.</p>{% endif %}
+</div>

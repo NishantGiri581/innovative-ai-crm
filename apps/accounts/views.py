@@ -7,14 +7,16 @@ from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import Count, Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
+from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_POST
 
 from apps.audit.services import model_changes, record_event
 
 from . import throttle
+from .dashboard_metrics import dashboard_trends
 from .forms import CRMAuthenticationForm, StaffCreateForm, StaffUpdateForm
 from .models import User
 from .permissions import can_manage_staff, is_sales, owner_required, visible_branches, visible_staff
@@ -75,24 +77,83 @@ class CRMPasswordChangeView(auth_views.PasswordChangeView):
 
 @login_required
 def dashboard(request):
-    """Work-queue dashboard: today's and overdue follow-ups for the user's scope.
-
-    The owner analytics dashboard (filters, conversion, sales totals) arrives in phase 6.
-    """
+    """Show scoped work queues and the current enquiry pipeline."""
     from apps.followups.selectors import bucket_counts, bucket_filter, followups_for
+    from apps.leads.models import Lead
     from apps.leads.selectors import leads_for
+    from apps.travel.models import FixedDeparture, ManualTravelService
 
     user = request.user
+    branches = list(visible_branches(user).filter(is_active=True))
+    branch_id = request.GET.get("branch", "")
+    selected_branch = next((branch for branch in branches if str(branch.pk) == branch_id), None)
     scoped = followups_for(user)
+    visible_leads = leads_for(user)
+    if selected_branch:
+        scoped = scoped.filter(branch=selected_branch)
+        visible_leads = visible_leads.filter(branch=selected_branch)
+    leads = visible_leads.filter(status=Lead.Status.OPEN)
+    stages = list(
+        leads.values("pipeline_id", "stage_id", "pipeline__name", "stage__name")
+        .annotate(count=Count("pk"), value=Sum("expected_value"))
+        .order_by("pipeline__name", "pipeline_id", "stage__position", "stage_id")
+    )
+    max_stage_count = max((stage["count"] for stage in stages), default=1)
     related = ("lead__customer", "lead__stage", "lead__travel", "lead__pipeline", "assigned_to")
     context = {
-        "branches": visible_branches(user).filter(is_active=True),
+        "branches": branches,
+        "selected_branch": selected_branch,
         "counts": bucket_counts(scoped),
-        "open_leads": leads_for(user).filter(status="open").count(),
+        "trends": dashboard_trends(scoped, visible_leads),
+        "open_leads": sum(stage["count"] for stage in stages),
+        "pipeline_value": sum(stage["value"] or 0 for stage in stages),
+        "pipeline_stages": stages,
+        "max_stage_count": max_stage_count,
+        "multiple_pipelines": len({stage["pipeline_id"] for stage in stages}) > 1,
         "overdue": scoped.filter(bucket_filter("overdue")).select_related(*related).order_by("due_at")[:8],
         "today": scoped.filter(bucket_filter("today")).select_related(*related).order_by("due_at")[:8],
+        "transfers": ManualTravelService.objects.filter(
+            lead__in=visible_leads,
+            kind=ManualTravelService.Kind.TRANSPORT,
+            status__in=(ManualTravelService.Status.REQUESTED, ManualTravelService.Status.CONFIRMED),
+            starts_at__gte=timezone.now(),
+        )[:4],
     }
+    if not is_sales(user):
+        context["departures"] = FixedDeparture.objects.filter(
+            status=FixedDeparture.Status.OPEN, departure_date__gte=timezone.localdate()
+        ).select_related("package__destination")[:3]
     return render(request, "dashboard.html", context)
+
+
+@login_required
+def workspace_search(request):
+    from apps.customers.selectors import customers_for, search_customers
+    from apps.leads.selectors import leads_for, search_leads
+    from apps.travel.models import FixedDeparture
+
+    query = request.GET.get("q", "").strip()[:100]
+    context = {"query": query, "show_departures": not is_sales(request.user)}
+    if query:
+        user = request.user
+        context["customers"] = search_customers(customers_for(user), query).order_by("name", "pk")[:8]
+        scoped_leads = leads_for(user)
+        matching_leads = search_leads(scoped_leads, query).values("pk")
+        context["enquiries"] = (
+            scoped_leads.filter(Q(pk__in=matching_leads) | Q(travel__destination__icontains=query))
+            .select_related("customer", "stage", "travel")
+            .order_by("-updated_at", "-pk")[:8]
+        )
+        if context["show_departures"]:
+            context["departures"] = FixedDeparture.objects.filter(
+                Q(code__icontains=query)
+                | Q(package__name__icontains=query)
+                | Q(package__destination__name__icontains=query)
+            ).select_related("package")[:8]
+    template = (
+        "accounts/_workspace_results.html" if request.GET.get("fragment") == "1" else "accounts/workspace_search.html"
+    )
+    return render(request, template, context)
 
 
 @login_required

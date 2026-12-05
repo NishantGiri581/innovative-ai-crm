@@ -9,4 +9,5 @@ urlpatterns = [
     path("login/", views.CRMLoginView.as_view(), name="login"),
     path("logout/", auth_views.LogoutView.as_view(), name="logout"),
     path("password/change/", views.CRMPasswordChangeView.as_view(), name="password_change"),
+    path("search/", views.workspace_search, name="workspace_search"),
 ]

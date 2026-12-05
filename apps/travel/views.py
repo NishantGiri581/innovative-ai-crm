@@ -229,8 +229,11 @@ def departure_list(request):
     departures = FixedDeparture.objects.select_related("package", "package__destination", "group_tour").order_by(
         "departure_date", "code"
     )
+    code = request.GET.get("code", "").strip()[:30]
+    if code:
+        departures = departures.filter(code__iexact=code)
     page = Paginator(departures, 25).get_page(request.GET.get("page"))
-    return render(request, "travel/departure_list.html", {"departures": page.object_list, "page": page})
+    return render(request, "travel/departure_list.html", {"departures": page.object_list, "page": page, "code": code})
 
 
 @owner_required

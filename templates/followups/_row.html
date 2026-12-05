@@ -1,4 +1,19 @@
 {% load customers_tags followups_tags %}
+{% if compact %}
+<tr>
+  <td>
+    <a class="queue-customer" href="{% url 'leads:detail' f.lead_id %}">{{ f.lead.customer.name }}</a>
+    <div class="small">{% if f.lead.pipeline.is_travel and f.lead.travel %}{{ f.lead.travel.destination }} · {{ f.lead.travel.travellers }} pax{% else %}{{ f.lead.requirement|default:"—" }}{% endif %}</div>
+    <div class="muted small">{{ f.lead.stage.name }}</div>
+    <div class="muted small">{{ f.get_channel_display }}{% if f.purpose %} · {{ f.purpose }}{% endif %}{% if show_assignee %} · {{ f.assigned_to }}{% endif %}</div>
+    {% if f.lead.customer.phone %}<a class="muted small" href="tel:{{ f.lead.customer.phone }}">{{ f.lead.customer.phone|phone }}</a>{% endif %}
+  </td>
+  <td class="queue-action">
+    <span class="due {{ f.due_at|due_class }}">{{ f.due_at|due_label }}</span>
+    <a class="btn btn-secondary" href="{% url 'leads:detail' f.lead_id %}#followup">Open &amp; update</a>
+  </td>
+</tr>
+{% else %}
 <tr>
   <td class="nowrap"><span class="due {{ f.due_at|due_class }}">{% if f.status == 'pending' %}{{ f.due_at|due_label }}{% else %}{{ f.completed_at|date:"H:i" }} · {{ f.get_outcome_display|default:f.get_status_display }}{% endif %}</span></td>
   <td><a href="{% url 'leads:detail' f.lead_id %}">{{ f.lead.customer.name }}</a><br>
@@ -9,3 +24,4 @@
   {% if show_assignee %}<td>{{ f.assigned_to }}</td>{% endif %}
   <td>{% if f.status == 'pending' %}<a class="btn btn-secondary" href="{% url 'leads:detail' f.lead_id %}#followup">Open &amp; update</a>{% endif %}</td>
 </tr>
+{% endif %}

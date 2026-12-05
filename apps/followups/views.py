@@ -126,6 +126,20 @@ def record_contact(request, lead_pk):
 
 @login_required
 @require_POST
+def mark_done(request, lead_pk, followup_pk):
+    scoped = leads_for(request.user)
+    get_object_or_404(scoped, pk=lead_pk)
+    try:
+        services.mark_done(request, scoped, lead_pk, followup_pk, request.POST.get("lead_version", ""))
+    except LeadActionError as exc:
+        messages.error(request, str(exc))
+    else:
+        messages.success(request, "Follow-up marked done.", extra_tags="followup-toast")
+    return _back(request, lead_pk)
+
+
+@login_required
+@require_POST
 def cancel(request, lead_pk):
     get_object_or_404(leads_for(request.user), pk=lead_pk)
     try:

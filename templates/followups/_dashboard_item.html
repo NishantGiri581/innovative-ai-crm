@@ -1,0 +1,33 @@
+{% load followups_tags customers_tags %}
+<li class="dashboard-followup">
+  <span class="queue-avatar" aria-hidden="true">{{ f.lead.customer.name|slice:":1"|upper }}</span>
+  <div class="queue-details">
+    <a class="queue-customer" href="{% url 'leads:detail' f.lead_id %}">{{ f.lead.customer.name }}</a>
+    <div class="queue-tags">
+      {% if f.lead.travel.destination %}<span class="badge">{{ f.lead.travel.destination }}</span>{% elif f.lead.requirement %}<span class="badge">{{ f.lead.requirement }}</span>{% endif %}
+      <span class="badge badge-manager">{{ f.get_channel_display }}</span>
+    </div>
+    {% if f.purpose %}<div class="muted small">{{ f.purpose }}</div>{% endif %}
+  </div>
+  <span class="queue-due">{{ f.due_at|due_label }}</span>
+  {% if quick_done %}
+  <div class="queue-quick-actions">
+    {% if f.lead.customer.phone %}
+    <a class="btn btn-secondary" href="tel:{{ f.lead.customer.phone }}">Call</a>
+    {% with draft=f.lead.customer.phone|whatsapp_draft %}
+    {% if draft %}<a class="btn btn-secondary" href="{{ draft }}" target="_blank" rel="noopener noreferrer">WhatsApp draft</a>{% endif %}
+    {% endwith %}
+    {% endif %}
+    <form method="post" action="{% url 'followups:mark_done' f.lead_id f.pk %}">
+      {% csrf_token %}
+      <input type="hidden" name="lead_version" value="{{ f.lead.updated_at.isoformat }}">
+      <input type="hidden" name="next" value="{{ request.get_full_path }}">
+      <button class="btn btn-primary" type="submit">Mark done</button>
+    </form>
+  </div>
+  {% else %}
+  <a class="dashboard-icon-link" href="{% url 'leads:detail' f.lead_id %}#followup" aria-label="Open and update follow-up for {{ f.lead.customer.name }}">
+    <svg aria-hidden="true"><use href="#icon-check"/></svg>
+  </a>
+  {% endif %}
+</li>

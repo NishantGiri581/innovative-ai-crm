@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% load customers_tags %}
 {% block title %}Enquiries{% endblock %}
 {% block content %}
-<div class="page-head">
+<div class="page-head slate-page-head">
   <div><h1>Enquiries</h1><p>To add an enquiry, find or add the customer first.</p></div>
   <div class="actions">
     <a class="btn btn-secondary" href="{% url 'leads:board' %}{% if pipeline %}?pipeline={{ pipeline.pk }}{% endif %}">Pipeline board</a>

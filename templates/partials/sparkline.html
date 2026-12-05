@@ -1,0 +1,6 @@
+<span class="kpi-trend">
+  <span class="small muted">{{ trend.label }} · 7 days</span>
+  <svg viewBox="0 0 82 25" role="img" aria-label="{{ trend.label }} for the last seven days, oldest first: {{ trend.summary }}">
+    <polyline points="{{ trend.points }}"/>
+  </svg>
+</span>

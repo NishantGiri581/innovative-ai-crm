@@ -5,6 +5,7 @@ from __future__ import annotations
 from django.db import transaction
 from django.utils import timezone
 
+from apps.audit.services import record_event
 from apps.leads.models import Activity, Lead
 from apps.leads.services import LeadActionError, _lock_open_lead, _touch
 
@@ -156,6 +157,24 @@ def cancel_followup(request, scoped_leads, lead_id: int, reason: str = "", expec
         cancel_pending_in_transaction(request, lead, pending, reason)
         _touch(lead)
         lead.save(update_fields=["last_activity_at", "updated_at"])
+
+
+def mark_done(request, scoped_leads, lead_id: int, followup_id: int, expected_version: str) -> None:
+    """Complete exactly the displayed task without claiming that contact occurred."""
+    with transaction.atomic():
+        lead = _lock_lead(scoped_leads, lead_id)
+        pending = _pending(lead)
+        if not expected_version or pending is None or pending.pk != followup_id:
+            raise LeadActionError(STALE_MESSAGE)
+        check_version(lead, expected_version)
+        now = timezone.now()
+        pending.status = FollowUp.Status.DONE
+        pending.completed_at = now
+        pending.completed_by = request.user
+        pending.save(update_fields=["status", "completed_at", "completed_by"])
+        _touch(lead, now)
+        lead.save(update_fields=["last_activity_at", "updated_at"])
+        record_event(request, "followup.mark_done", target=pending, branch=lead.branch)
 
 
 def cancel_pending_in_transaction(request, lead, pending=None, reason: str = "") -> None:

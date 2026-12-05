@@ -1,32 +1,129 @@
 {% extends "base.html" %}
+{% load sales_tags static %}
 {% block title %}Dashboard{% endblock %}
 {% block content %}
-<div class="page-head">
-  <div>
-    <h1>Welcome, {{ user.first_name|default:user.username }}</h1>
-    <p>{% if user.role == 'owner' %}Whole business{% elif user.role == 'manager' %}Your branches: {% for b in branches %}{{ b.name }}{% if not forloop.last %}, {% endif %}{% endfor %}{% else %}Your enquiries{% endif %}</p>
+<div class="page-head dashboard-welcome scenic-welcome">
+  <img class="scenic-welcome-image" src="{% static 'img/dashboard-travel-hero.jpg' %}" alt="" fetchpriority="high">
+  <div class="scenic-welcome-content">
+    <h1>Welcome back, {{ user.first_name|default:user.username }}</h1>
+    <p>{% if selected_branch %}{{ selected_branch.name }}{% elif user.role == 'owner' %}Whole business{% elif user.role == 'manager' %}Your branches{% else %}Your enquiries{% endif %} · Today's tour operations</p>
+    <div class="actions">
+      <a class="btn btn-secondary dashboard-assistant" href="{% url 'assistant:home' %}"><svg class="btn-icon" aria-hidden="true"><use href="#icon-sparkles"/></svg>Ask AI Assistant</a>
+      <a class="btn btn-primary" href="{% url 'customers:list' %}"><svg class="btn-icon" aria-hidden="true"><use href="#icon-users"/></svg>Find or add customer</a>
+    </div>
   </div>
-  <div class="actions"><a class="btn btn-primary" href="{% url 'customers:list' %}">Find or add customer</a></div>
 </div>
-<div class="grid grid-4">
-  <a class="card stat stat-link {% if counts.overdue %}stat-alert{% endif %}" href="{% url 'followups:list' %}?tab=overdue"><div class="value">{{ counts.overdue }}</div><div class="label">Overdue follow-ups</div></a>
-  <a class="card stat stat-link" href="{% url 'followups:list' %}?tab=today"><div class="value">{{ counts.today }}</div><div class="label">Due today</div></a>
-  <a class="card stat stat-link" href="{% url 'followups:list' %}?tab=done"><div class="value">{{ counts.done }}</div><div class="label">Done today</div></a>
-  <a class="card stat stat-link" href="{% url 'leads:list' %}"><div class="value">{{ open_leads }}</div><div class="label">Open enquiries</div></a>
+<div class="grid dashboard-stats">
+  <a class="card stat stat-link {% if counts.overdue %}dashboard-stat-overdue{% endif %}" href="{% url 'followups:list' %}?tab=overdue{% if selected_branch %}&amp;branch={{ selected_branch.pk }}{% endif %}">
+    <span class="stat-heading"><span class="stat-icon"><svg aria-hidden="true"><use href="#icon-calendar"/></svg></span><span class="label">Overdue follow-ups</span></span>
+    <span class="stat-result"><span class="value">{{ counts.overdue }}</span>{% if not counts.overdue %}<span class="badge badge-stage-won">All caught up</span>{% endif %}</span>
+    {% include "partials/sparkline.html" with trend=trends.late %}
+  </a>
+  <a class="card stat stat-link dashboard-stat-today" href="{% url 'followups:list' %}?tab=today{% if selected_branch %}&amp;branch={{ selected_branch.pk }}{% endif %}">
+    <span class="stat-heading"><span class="stat-icon"><svg aria-hidden="true"><use href="#icon-clock"/></svg></span><span class="label">Due today</span></span>
+    <span class="value">{{ counts.today }}</span>
+    {% include "partials/sparkline.html" with trend=trends.scheduled %}
+  </a>
+  <a class="card stat stat-link dashboard-stat-done" href="{% url 'followups:list' %}?tab=done{% if selected_branch %}&amp;branch={{ selected_branch.pk }}{% endif %}">
+    <span class="stat-heading"><span class="stat-icon"><svg aria-hidden="true"><use href="#icon-check-circle"/></svg></span><span class="label">Done today</span></span>
+    <span class="value">{{ counts.done }}</span>
+    {% include "partials/sparkline.html" with trend=trends.done %}
+  </a>
+  <a class="card stat stat-link" href="{% url 'leads:list' %}{% if selected_branch %}?branch={{ selected_branch.pk }}{% endif %}">
+    <span class="stat-heading"><span class="stat-icon"><svg aria-hidden="true"><use href="#icon-briefcase"/></svg></span><span class="label">Open enquiries</span></span>
+    <span class="stat-result"><span class="value">{{ open_leads }}</span>{% if pipeline_value %}<span class="small muted">{{ pipeline_value|money }}</span>{% endif %}</span>
+    {% include "partials/sparkline.html" with trend=trends.new %}
+  </a>
 </div>
-<div class="grid grid-2 stack-top">
-  <section class="card table-wrap" aria-labelledby="h-overdue">
-    <div class="card-head"><h2 id="h-overdue">Overdue</h2><a href="{% url 'followups:list' %}?tab=overdue">View all</a></div>
-    <table class="data"><tbody>
-      {% for f in overdue %}{% include "followups/_row.html" %}{% empty %}<tr><td class="empty">Nothing overdue.</td></tr>{% endfor %}
-    </tbody></table>
+{% if user.role != 'sales' %}
+<section class="card dashboard-destinations" aria-labelledby="h-departures">
+  <div class="card-head">
+    <h2 id="h-departures">{% if departures %}Upcoming fixed departures{% else %}Featured places{% endif %}</h2>
+    <a href="{% url 'travel:departure_list' %}">View departures <span aria-hidden="true">→</span></a>
+  </div>
+  {% if not departures %}<p class="muted small">No upcoming open departures. Explore these destinations for trip ideas.</p>{% endif %}
+  <div class="destination-grid">
+    {% for departure in departures %}
+      <article class="destination-card">
+        <div class="destination-media">
+          {% with destination=departure.package.destination.name|lower %}
+            {% if destination == 'kashmir' %}<img src="{% static 'img/dashboard-kashmir.jpg' %}" alt="" loading="lazy">
+            {% elif destination == 'bali' %}<img src="{% static 'img/dashboard-bali.jpg' %}" alt="Aerial view of Nusa Dua coast, Bali" loading="lazy">
+            {% elif destination == 'dubai' %}<img src="{% static 'img/dashboard-dubai.jpg' %}" alt="" loading="lazy">
+            {% else %}<svg aria-hidden="true"><use href="#icon-calendar"/></svg>{% endif %}
+          {% endwith %}
+        </div>
+        <div class="destination-body">
+          <h3>{{ departure.package.name }}</h3>
+          {% if departure.package.destination.name|lower == 'bali' %}<a class="photo-credit" href="{% static 'img/dashboard-bali-credit.txt' %}">Photo: FBilula · CC BY 4.0</a>{% endif %}
+          <div class="meter-label"><span>{{ departure.departure_date|date:"d M Y" }}</span><span>{{ departure.selling_price|money:departure.currency }}</span></div>
+          <div class="departure-occupancy">
+            <progress aria-label="{{ departure.code }} seats booked" value="{{ departure.booked_seats }}" max="{{ departure.total_seats }}"></progress>
+            <span class="small">{{ departure.booked_seats }} / {{ departure.total_seats }} seats booked</span>
+          </div>
+        </div>
+      </article>
+    {% empty %}
+      <div class="destination-card"><div class="destination-media"><img src="{% static 'img/dashboard-kashmir.jpg' %}" alt="" loading="lazy"></div><div class="destination-body"><h3>Kashmir</h3></div></div>
+      <div class="destination-card"><div class="destination-media"><img src="{% static 'img/dashboard-bali.jpg' %}" alt="Aerial view of Nusa Dua coast, Bali" loading="lazy"></div><div class="destination-body"><h3>Bali</h3><a class="photo-credit" href="{% static 'img/dashboard-bali-credit.txt' %}">Photo: FBilula · CC BY 4.0</a></div></div>
+      <div class="destination-card"><div class="destination-media"><img src="{% static 'img/dashboard-dubai.jpg' %}" alt="" loading="lazy"></div><div class="destination-body"><h3>Dubai</h3></div></div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+<div class="grid dashboard-queue stack-top">
+  <section class="card" aria-labelledby="h-transfers">
+    <div class="card-head"><h2 id="h-transfers">Upcoming transfers</h2></div>
+    {% if transfers %}
+    <ul class="dashboard-followups">
+      {% for transfer in transfers %}
+      <li class="dashboard-transfer">
+        <span class="queue-avatar" aria-hidden="true"><svg><use href="#icon-transfer"/></svg></span>
+        <div class="queue-details">
+          <a class="queue-customer" href="{% url 'leads:detail' transfer.lead_id %}#travel-services">{{ transfer.origin }} → {{ transfer.destination }}</a>
+          <div class="small muted">{{ transfer.provider }} · {{ transfer.starts_at|date:"d M, H:i" }}</div>
+        </div>
+        <span class="badge {% if transfer.status == 'confirmed' %}badge-stage-won{% else %}badge-manager{% endif %}">{{ transfer.get_status_display }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+      <div class="queue-empty">
+        <span class="queue-empty-icon"><svg aria-hidden="true"><use href="#icon-transfer"/></svg></span>
+        <h3>No upcoming transfers</h3>
+        <p>Requested and confirmed transfers appear here.</p>
+      </div>
+    {% endif %}
   </section>
   <section class="card table-wrap" aria-labelledby="h-today">
-    <div class="card-head"><h2 id="h-today">Due today</h2><a href="{% url 'followups:list' %}?tab=today">View all</a></div>
-    <table class="data"><tbody>
-      {% for f in today %}{% include "followups/_row.html" %}{% empty %}<tr><td class="empty">No follow-ups due today.</td></tr>{% endfor %}
-    </tbody></table>
+    <div class="card-head"><h2 id="h-today">Due today <span class="badge today-count">{{ counts.today }}</span></h2><a href="{% url 'followups:list' %}?tab=today{% if selected_branch %}&amp;branch={{ selected_branch.pk }}{% endif %}" aria-label="View all follow-ups due today">View all <span aria-hidden="true">→</span></a></div>
+    {% if today %}
+      <ul class="dashboard-followups">{% for f in today %}{% include "followups/_dashboard_item.html" with quick_done=True %}{% endfor %}</ul>
+    {% else %}
+      <div class="queue-empty"><span class="queue-empty-icon queue-empty-today"><svg aria-hidden="true"><use href="#icon-clock"/></svg></span><h3>No follow-ups due today.</h3></div>
+    {% endif %}
   </section>
 </div>
-{% if user.role == 'owner' %}<p class="muted">Sales totals, conversion and branch reports arrive with the owner dashboard.</p>{% endif %}
+{% if overdue %}
+  <section class="card dashboard-overdue stack-top" aria-labelledby="h-overdue">
+    <div class="card-head"><h2 id="h-overdue">Overdue <span class="badge badge-off">{{ counts.overdue }}</span></h2><a href="{% url 'followups:list' %}?tab=overdue{% if selected_branch %}&amp;branch={{ selected_branch.pk }}{% endif %}" aria-label="View all overdue follow-ups">View all <span aria-hidden="true">→</span></a></div>
+    <ul class="dashboard-followups">{% for f in overdue %}{% include "followups/_dashboard_item.html" %}{% endfor %}</ul>
+  </section>
+{% endif %}
+<div class="grid dashboard-insights dashboard-insights-single stack-top">
+  <section class="card" aria-labelledby="h-pipeline">
+    <div class="card-head"><h2 id="h-pipeline">Enquiry pipeline</h2><a href="{% url 'leads:board' %}">View board <span aria-hidden="true">→</span></a></div>
+    {% for stage in pipeline_stages %}
+      <div class="pipeline-meter">
+        <div class="meter-label">
+          <a href="{% url 'leads:list' %}?pipeline={{ stage.pipeline_id }}&amp;stage={{ stage.stage_id }}{% if selected_branch %}&amp;branch={{ selected_branch.pk }}{% endif %}">{% if multiple_pipelines %}{{ stage.pipeline__name }} · {% endif %}{{ stage.stage__name }}</a>
+          <span>{{ stage.count }} enquir{{ stage.count|pluralize:"y,ies" }}{% if stage.value %} · {{ stage.value|money }}{% endif %}</span>
+        </div>
+        <progress aria-label="{{ stage.stage__name }} enquiry count relative to the busiest stage" value="{{ stage.count }}" max="{{ max_stage_count }}"></progress>
+      </div>
+    {% empty %}
+      <p class="empty">No open enquiries in this view.</p>
+    {% endfor %}
+  </section>
+</div>
 {% endblock %}
