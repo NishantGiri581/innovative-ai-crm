@@ -21,8 +21,8 @@ class CRMAuthenticationForm(AuthenticationForm):
 
 class _StaffFieldsMixin:
     def _setup_branches(self, include_ids=()):
-        self.fields["branches"].queryset = Branch.objects.filter(Q(is_active=True) | Q(pk__in=list(include_ids)))
         self.fields["branches"].widget = forms.CheckboxSelectMultiple()
+        self.fields["branches"].queryset = Branch.objects.filter(Q(is_active=True) | Q(pk__in=list(include_ids)))
         self.fields[
             "branches"
         ].help_text = "Managers see records in these branches. Sales staff work in these branches."
