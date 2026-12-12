@@ -17,7 +17,7 @@ Status: Phase 25 adds local trip finance, alongside the Phase 26 accounting expo
 | Component | Version | License |
 |---|---|---|
 | Python | 3.12–3.14 (dev: 3.13) | PSF |
-| Django | 5.2.19 (LTS) | BSD-3-Clause |
+| Django | 5.2.20 (LTS) | BSD-3-Clause |
 | psycopg (binary) | 3.3.9 | LGPL-3.0 (dynamic linking; notice required in release) |
 | asgiref | 3.13.0 | BSD-3-Clause |
 | sqlparse | 0.6.1 | BSD-3-Clause |
