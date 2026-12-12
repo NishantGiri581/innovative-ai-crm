@@ -1,0 +1,22 @@
+# Never upload local secrets or logins.
+.env
+.env.*
+.demo-credentials
+.demo-credentials-*
+
+# Not needed to run the hosted app.
+.venv
+.git
+.claude
+.github
+__pycache__
+.pytest_cache
+.ruff_cache
+staticfiles
+tests
+apps/*/tests
+loadtests
+ops
+docs
+Ai.md
+conftest.py
