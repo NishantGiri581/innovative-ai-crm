@@ -2,17 +2,22 @@
 {% load sales_tags static %}
 {% block title %}Dashboard{% endblock %}
 {% block content %}
-<div class="page-head dashboard-welcome scenic-welcome">
-  <img class="scenic-welcome-image" src="{% static 'img/dashboard-travel-hero.jpg' %}" alt="" fetchpriority="high">
+<section class="page-head dashboard-welcome scenic-welcome" aria-labelledby="dashboard-greeting">
   <div class="scenic-welcome-content">
-    <h1>Welcome back, {{ user.first_name|default:user.username }}</h1>
-    <p>{% if selected_branch %}{{ selected_branch.name }}{% elif user.role == 'owner' %}Whole business{% elif user.role == 'manager' %}Your branches{% else %}Your enquiries{% endif %} · Today's tour operations</p>
+    <p class="scenic-welcome-kicker">Today's tour operations</p>
+    <h1 id="dashboard-greeting">Welcome back, {{ user.first_name|default:user.username }}</h1>
+    <p>{% if selected_branch %}{{ selected_branch.name }}{% elif user.role == 'owner' %}Whole business{% elif user.role == 'manager' %}Your branches{% else %}Your enquiries{% endif %}</p>
     <div class="actions">
       <a class="btn btn-secondary dashboard-assistant" href="{% url 'assistant:home' %}"><svg class="btn-icon" aria-hidden="true"><use href="#icon-sparkles"/></svg>Ask AI Assistant</a>
       <a class="btn btn-primary" href="{% url 'customers:list' %}"><svg class="btn-icon" aria-hidden="true"><use href="#icon-users"/></svg>Find or add customer</a>
     </div>
   </div>
-</div>
+  <div class="scenic-postcards" aria-hidden="true">
+    <div class="scenic-postcard scenic-postcard-coast"></div>
+    <div class="scenic-postcard scenic-postcard-peaks"></div>
+    <div class="scenic-postcard scenic-postcard-road"></div>
+  </div>
+</section>
 <div class="grid dashboard-stats">
   <a class="card stat stat-link {% if counts.overdue %}dashboard-stat-overdue{% endif %}" href="{% url 'followups:list' %}?tab=overdue{% if selected_branch %}&amp;branch={{ selected_branch.pk }}{% endif %}">
     <span class="stat-heading"><span class="stat-icon"><svg aria-hidden="true"><use href="#icon-calendar"/></svg></span><span class="label">Overdue follow-ups</span></span>
