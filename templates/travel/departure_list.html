@@ -16,7 +16,7 @@
     <tbody>
     {% for departure in departures %}
       <tr>
-        <td>{{ departure.code }}</td>
+        <td><div class="travel-thumb-row">{% include "travel/_destination_image.html" with destination_name=departure.package.destination.name image_class="travel-thumb" %}<span>{{ departure.code }}</span></div></td>
         <td>{{ departure.package.name }}</td>
         <td>{{ departure.departure_date|date:"d M Y" }} – {{ departure.return_date|date:"d M Y" }}</td>
         <td>{{ departure.seats_remaining }} / {{ departure.total_seats }}</td>

@@ -1,0 +1,11 @@
+{% load static %}
+{% with place=destination_name|lower %}
+  {% if "kashmir" in place %}<img src="{% static 'img/destinations/kashmir.jpg' %}" alt="Kashmir travel destination" class="{{ image_class|default:'destination-photo' }}" loading="lazy">
+  {% elif "goa" in place %}<img src="{% static 'img/destinations/goa.jpg' %}" alt="Goa beach destination" class="{{ image_class|default:'destination-photo' }}" loading="lazy">
+  {% elif "kerala" in place %}<img src="{% static 'img/destinations/kerala.jpg' %}" alt="Kerala backwater destination" class="{{ image_class|default:'destination-photo' }}" loading="lazy">
+  {% elif "bali" in place %}<img src="{% static 'img/destinations/bali.jpg' %}" alt="Bali rice terrace destination" class="{{ image_class|default:'destination-photo' }}" loading="lazy">
+  {% elif "dubai" in place %}<img src="{% static 'img/destinations/dubai.jpg' %}" alt="Dubai skyline and desert destination" class="{{ image_class|default:'destination-photo' }}" loading="lazy">
+  {% elif "agra" in place or "taj" in place %}<img src="{% static 'img/destinations/agra.jpg' %}" alt="Taj Mahal in Agra" class="{{ image_class|default:'destination-photo' }}" loading="lazy">
+  {% else %}<img src="{% static 'img/dashboard-travel-hero.jpg' %}" alt="Scenic tour and travel destination" class="{{ image_class|default:'destination-photo' }}" loading="lazy">
+  {% endif %}
+{% endwith %}

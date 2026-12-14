@@ -65,6 +65,7 @@
       <a href="{% url 'organizations:branch_list' %}" {% if 'branch' in url_name %}aria-current="page"{% endif %}>Branches</a>
       {% if user.role != 'sales' %}
       <div class="nav-section">Travel</div>
+      <a href="{% url 'travel:operations' %}" {% if url_name == 'travel:operations' %}aria-current="page"{% endif %}>Trip operations</a>
       <a href="{% url 'travel:supplier_list' %}" {% if url_name|slice:':7' == 'travel:' and 'supplier' in url_name %}aria-current="page"{% endif %}>Suppliers</a>
       <a href="{% url 'travel:departure_list' %}" {% if url_name == 'travel:departure_list' or url_name == 'travel:departure_create' or 'travel:group_tour' in url_name %}aria-current="page"{% endif %}><svg class="nav-icon" aria-hidden="true"><use href="#icon-calendar"/></svg>Fixed departures</a>
       {% endif %}
@@ -111,7 +112,7 @@
         </form>
         {% endif %}
         <a class="dashboard-icon-link" href="{% url 'communications:list' %}" aria-label="Communication inbox"><svg aria-hidden="true"><use href="#icon-bell"/></svg></a>
-        <a class="btn btn-primary" href="{% url 'customers:create' %}"><svg class="btn-icon" aria-hidden="true"><use href="#icon-plus"/></svg>New customer</a>
+        <a class="btn btn-primary" href="{% url 'customers:create' %}" aria-label="New customer"><svg class="btn-icon" aria-hidden="true"><use href="#icon-plus"/></svg><span>New customer</span></a>
       </div>
     </header>
     <main id="main" class="content" tabindex="-1">

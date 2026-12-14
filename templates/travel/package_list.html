@@ -10,11 +10,12 @@
 </div>
 <section class="card table-wrap">
   <table class="data">
-    <thead><tr><th>Code</th><th>Package</th><th>Destination</th><th>Duration</th><th>Catalog price</th></tr></thead>
+    <thead><tr><th>Destination</th><th>Code</th><th>Package</th><th>Duration</th><th>Catalog price</th></tr></thead>
     <tbody>
     {% for package in packages %}
       <tr>
-        <td>{{ package.code }}</td><td>{{ package.name }}</td><td>{{ package.destination.name }}</td>
+        <td><div class="travel-thumb-row">{% include "travel/_destination_image.html" with destination_name=package.destination.name image_class="travel-thumb" %}<span>{{ package.destination.name }}</span></div></td>
+        <td>{{ package.code }}</td><td>{{ package.name }}</td>
         <td>{{ package.duration_nights }}N / {{ package.duration_days }}D</td>
         <td>{{ package.selling_price|money:package.currency }}</td>
       </tr>

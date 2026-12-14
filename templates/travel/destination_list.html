@@ -7,16 +7,17 @@
   <a class="btn btn-primary" href="{% url 'travel:destination_create' %}">Add destination</a>
   {% endif %}
 </div>
-<section class="card table-wrap">
-  <table class="data">
-    <thead><tr><th>Name</th><th>Country</th><th>State / region</th><th>Code</th></tr></thead>
-    <tbody>
-    {% for destination in destinations %}
-      <tr><td>{{ destination.name }}</td><td>{{ destination.country }}</td><td>{{ destination.state|default:"-" }}</td><td>{{ destination.code }}</td></tr>
-    {% empty %}
-      <tr><td colspan="4" class="empty">No active destinations.</td></tr>
-    {% endfor %}
-    </tbody>
-  </table>
+<section class="catalog-grid" aria-label="Travel destinations">
+  {% for destination in destinations %}
+    <article class="destination-card catalog-card">
+      <div class="destination-media">{% include "travel/_destination_image.html" with destination_name=destination.name %}</div>
+      <div class="destination-body">
+        <div class="catalog-card-heading"><h2>{{ destination.name }}</h2><span class="badge">{{ destination.code }}</span></div>
+        <p>{{ destination.state|default:destination.country }}{% if destination.state %}, {{ destination.country }}{% endif %}</p>
+      </div>
+    </article>
+  {% empty %}
+    <div class="card empty">No active destinations.</div>
+  {% endfor %}
 </section>
 {% endblock %}
