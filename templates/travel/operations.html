@@ -1,0 +1,43 @@
+{% extends "base.html" %}{% load sales_tags %}
+{% block title %}Trip operations{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Trip operations</h1><p>Confirmed trips from {{ start|date:"d M Y" }} to {{ end|date:"d M Y" }}</p></div>
+  <a class="btn btn-secondary" href="{% url 'reports:dashboard' %}">Business reports</a>
+</div>
+
+<div class="grid grid-2 operations-summary">
+  <div class="card stat"><div class="value">{{ trip_count }}</div><div class="label">Upcoming confirmed trips</div></div>
+  <div class="card stat"><div class="value money-due">{{ pending_total|money }}</div><div class="label">Outstanding across these trips</div></div>
+</div>
+
+<form class="card filters" method="get" role="search">
+  <div class="field grow"><label for="ops-q">Customer, destination or booking ref</label><input id="ops-q" type="search" name="q" value="{{ query }}" placeholder="e.g. Goa or BK-102"></div>
+  <div class="field"><label for="ops-days">Travel window</label><select id="ops-days" name="days">
+    <option value="7" {% if days == '7' %}selected{% endif %}>Next 7 days</option>
+    <option value="30" {% if days == '30' %}selected{% endif %}>Next 30 days</option>
+    <option value="90" {% if days == '90' %}selected{% endif %}>Next 90 days</option>
+  </select></div>
+  <button class="btn btn-primary" type="submit">Apply filters</button>
+</form>
+
+<section class="card table-wrap operations-board" aria-labelledby="ops-bookings-title">
+  <div class="card-head"><h2 id="ops-bookings-title">Bookings and service readiness</h2><span class="muted small">{{ page.paginator.count }} trip{{ page.paginator.count|pluralize }}</span></div>
+  <table class="data">
+    <thead><tr><th scope="col">Trip</th><th scope="col">Customer</th><th scope="col">Hotel</th><th scope="col">Transfers &amp; activities</th><th scope="col">Balance</th><th scope="col">Action</th></tr></thead>
+    <tbody>
+    {% for deal in page %}
+      <tr>
+        <td><strong>{{ deal.booking.trip_start|date:"d M Y" }}</strong><br><span class="muted">{{ deal.booking.destination }} · {{ deal.booking.travellers }} pax</span></td>
+        <td><a href="{% url 'leads:detail' deal.lead_id %}#hotel-itinerary">{{ deal.customer.name }}</a><br><span class="muted">{{ deal.booking.reference }} · {{ deal.assigned_to }}</span></td>
+        <td>{% if deal.hotel_attention %}<span class="badge badge-stage-open">{{ deal.hotel_summary }}</span>{% else %}{{ deal.hotel_summary }}{% endif %}</td>
+        <td>{% if deal.service_attention %}<span class="badge badge-stage-open">{{ deal.service_summary }}</span>{% else %}{{ deal.service_summary }}{% endif %}</td>
+        <td class="nowrap">{{ deal.pending|money }}</td>
+        <td><a class="btn btn-secondary" href="{% url 'leads:detail' deal.lead_id %}#hotel-itinerary">Open trip</a></td>
+      </tr>
+    {% empty %}<tr><td colspan="6" class="empty">No confirmed trips in this window. Try a wider date range.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  {% include "partials/pagination.html" with page=page %}
+</section>
+{% endblock %}

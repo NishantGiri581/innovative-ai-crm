@@ -68,6 +68,30 @@
   {% else %}<p class="muted">No enquiries yet.</p>{% endif %}
 </div>
 
+{% if customer_activity %}
+<section class="card customer-journey" aria-labelledby="customer-journey-title">
+  <div class="card-head"><h2 id="customer-journey-title">Customer journey</h2><span class="muted small">Recent updates across enquiries</span></div>
+  <ol class="timeline">
+    {% for a in customer_activity %}
+    <li class="tl-{{ a.kind }}">
+      <div class="tl-head">
+        <strong>{{ a.get_kind_display }}</strong>
+        <span class="muted">· <a href="{% url 'leads:detail' a.lead_id %}">{{ a.lead.pipeline.name }} enquiry</a> · {{ a.actor|default:"system" }} · {{ a.created_at|date:"d M Y H:i" }}</span>
+      </div>
+      {% if a.kind == 'stage' %}<div>{{ a.data.from }} → <strong>{{ a.data.to }}</strong></div>
+      {% elif a.kind == 'quote' %}<div>{{ a.data.currency }} {{ a.data.amount }} shared on {{ a.data.shared_on }}</div>
+      {% elif a.kind == 'contact' %}<div>{{ a.data.channel }} · {{ a.data.outcome }}</div>
+      {% elif a.kind == 'followup_set' %}<div>Follow-up: <strong>{{ a.data.due }}</strong> · {{ a.data.channel }}</div>
+      {% elif a.kind == 'payment' %}<div>₹{{ a.data.amount }} · {{ a.data.method }} · pending ₹{{ a.data.pending }}</div>
+      {% elif a.kind == 'booking' %}<div><strong>{{ a.data.status }}</strong></div>
+      {% elif a.kind == 'created' %}<div class="muted">Source: {{ a.data.source }} · Stage: {{ a.data.stage }}</div>{% endif %}
+      {% if a.body %}<div class="prewrap">{{ a.body }}</div>{% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+{% endif %}
+
 {% if merged_from %}
 <div class="card">
   <h2>Merged records</h2>

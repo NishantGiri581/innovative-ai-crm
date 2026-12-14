@@ -3,11 +3,14 @@ import uuid
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.postgres.expressions import ArraySubquery
+from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
-from django.db.models import Count, OuterRef
+from django.db import transaction
+from django.db.models import Count, Exists, OuterRef
 from django.db.models.functions import JSONObject
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.views.decorators.cache import never_cache
@@ -17,6 +20,7 @@ from apps.accounts.assignment import can_reassign
 from apps.accounts.permissions import assignable_staff, is_owner, is_sales, visible_branches
 from apps.customers.selectors import customers_for
 from apps.followups.forms import ContactForm, OptionalScheduleForm, ScheduleForm
+from apps.followups.models import FollowUp
 from apps.followups.selectors import pending_for_lead
 from apps.integrations import services as integration_services
 from apps.integrations.forms import RazorpayPaymentLinkForm
@@ -28,7 +32,7 @@ from apps.travel.forms import QuoteForm, TravelEnquiryForm
 from apps.travel.models import TravelEnquiry
 
 from . import services
-from .forms import LeadEditForm, LeadForm, NoteForm, ReassignForm, StageMoveForm
+from .forms import BulkReassignForm, LeadEditForm, LeadForm, NoteForm, ReassignForm, StageMoveForm
 from .models import Lead, Pipeline
 from .selectors import active_pipelines, default_pipeline, leads_for, open_stages, search_leads
 
@@ -51,6 +55,42 @@ def _pipeline_from_request(request) -> Pipeline:
 @login_required
 def lead_list(request):
     user = request.user
+    if request.method == "POST":
+        if not can_reassign(user):
+            raise PermissionDenied
+        raw_ids = request.POST.getlist("lead_ids")
+        ids = list(dict.fromkeys(value for value in raw_ids if value.isdigit()))
+        return_to = reverse("leads:list")
+        if request.GET:
+            return_to += "?" + request.GET.urlencode()
+        if not ids or len(ids) > 100 or len(ids) != len(raw_ids):
+            messages.error(request, "Select up to 100 enquiries for bulk reassignment.")
+            return redirect(return_to)
+        selected = list(leads_for(user).filter(pk__in=ids).select_related("branch", "assigned_to"))
+        if len(selected) != len(ids):
+            messages.error(request, "Some selected enquiries are no longer available in your branches.")
+            return redirect(return_to)
+        branch_ids = {lead.branch_id for lead in selected}
+        if len(branch_ids) != 1:
+            messages.error(request, "For bulk reassignment, select enquiries from one branch at a time.")
+            return redirect(return_to)
+        branch = selected[0].branch
+        form = BulkReassignForm(request.POST, user=user, branch=branch)
+        if not form.is_valid():
+            messages.error(request, "Choose a staff member who can work in this branch.")
+            return redirect(return_to)
+        with transaction.atomic():
+            for lead in selected:
+                services.reassign_lead(
+                    request,
+                    leads_for(user),
+                    lead.pk,
+                    branch=branch,
+                    assigned_to=form.cleaned_data["assigned_to"],
+                )
+        messages.success(request, f"{len(selected)} enquiries reassigned.")
+        return redirect(return_to)
+
     qs = leads_for(user).select_related("customer", "stage", "pipeline", "branch", "assigned_to", "travel")
     q = request.GET.get("q", "").strip()[:100]
     qs = search_leads(qs, q)
@@ -78,7 +118,19 @@ def lead_list(request):
     if staff is not None and assignee_id.isdigit() and staff.filter(pk=assignee_id).exists():
         qs = qs.filter(assigned_to_id=assignee_id)
 
+    quick = request.GET.get("quick", "")
+    if quick == "needs_followup":
+        pending = FollowUp.objects.filter(lead_id=OuterRef("pk"), status=FollowUp.Status.PENDING)
+        qs = qs.annotate(has_pending_followup=Exists(pending)).filter(
+            status=Lead.Status.OPEN, has_pending_followup=False
+        )
+    elif quick == "quotes_waiting":
+        qs = qs.filter(status=Lead.Status.OPEN, travel__quoted_amount__isnull=False)
+
     page = Paginator(qs, PAGE_SIZE).get_page(request.GET.get("page"))
+    selected_branch = branches.filter(pk=branch_id).first() if branch_id.isdigit() else None
+    show_travel = any(p.is_travel for p in pipelines)
+    bulk_form = BulkReassignForm(user=user, branch=selected_branch) if can_reassign(user) else None
     context = {
         "page": page,
         "q": q,
@@ -93,7 +145,10 @@ def lead_list(request):
         "branch_id": branch_id,
         "staff": staff,
         "assignee_id": assignee_id,
-        "show_travel": any(p.is_travel for p in pipelines),
+        "show_travel": show_travel,
+        "quick": quick,
+        "bulk_form": bulk_form,
+        "empty_colspan": 6 + bool(show_travel) + bool(bulk_form),
     }
     return render(request, "leads/lead_list.html", context)
 

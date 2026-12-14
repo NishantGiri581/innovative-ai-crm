@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% load customers_tags %}
+{% extends "base.html" %}{% load customers_tags static %}
 {% block title %}Enquiries{% endblock %}
 {% block content %}
 <div class="page-head slate-page-head">
@@ -8,6 +8,14 @@
     <a class="btn btn-primary" href="{% url 'customers:list' %}">New enquiry</a>
   </div>
 </div>
+
+<nav class="quick-filters" aria-label="Quick enquiry filters">
+  <a href="?status=open" {% if not quick and status == 'open' %}aria-current="page"{% endif %}>Open</a>
+  <a href="?quick=needs_followup" {% if quick == 'needs_followup' %}aria-current="page"{% endif %}>Needs follow-up</a>
+  {% if show_travel %}<a href="?quick=quotes_waiting" {% if quick == 'quotes_waiting' %}aria-current="page"{% endif %}>Quotes awaiting reply</a>{% endif %}
+  <a href="?status=won" {% if not quick and status == 'won' %}aria-current="page"{% endif %}>Won</a>
+  <a href="?status=lost" {% if not quick and status == 'lost' %}aria-current="page"{% endif %}>Lost</a>
+</nav>
 
 <form class="card lookup" method="get" role="search">
   <div class="filters">
@@ -50,8 +58,19 @@
 </form>
 
 <div class="card table-wrap">
+  {% if bulk_form %}
+  <form id="bulk-reassign" class="bulk-reassign-form" method="post">
+    {% csrf_token %}
+    <div class="bulk-toolbar">
+      <label for="id_assigned_to">{{ bulk_form.assigned_to.label }}</label>
+      {{ bulk_form.assigned_to }}
+      <button class="btn btn-secondary" type="submit">Reassign selected</button>
+      <span class="muted small">Select enquiries from one branch; up to 100 at a time.</span>
+    </div>
+  {% endif %}
   <table class="data">
     <thead><tr>
+      {% if bulk_form %}<th scope="col"><input id="select-all-leads" type="checkbox" aria-label="Select all enquiries on this page"></th>{% endif %}
       <th scope="col">Customer</th><th scope="col">Looking for</th><th scope="col">Stage</th>
       {% if show_travel %}<th scope="col">Trip</th>{% endif %}
       <th scope="col">Source</th><th scope="col">Assigned</th><th scope="col">Last activity</th>
@@ -59,6 +78,7 @@
     <tbody>
     {% for l in page %}
       <tr>
+        {% if bulk_form %}<td><input type="checkbox" name="lead_ids" value="{{ l.pk }}" aria-label="Select enquiry for {{ l.customer.name }}" form="bulk-reassign"></td>{% endif %}
         <td><a href="{% url 'leads:detail' l.pk %}">{{ l.customer.name }}</a><br><span class="muted nowrap">{{ l.customer.phone|phone }}</span></td>
         <td>{{ l.requirement|default:"—" }}</td>
         <td><span class="badge badge-stage-{{ l.status }}">{{ l.stage.name }}</span>{% if pipelines|length > 1 %}<br><span class="muted">{{ l.pipeline.name }}</span>{% endif %}</td>
@@ -68,11 +88,13 @@
         <td class="muted nowrap">{{ l.last_activity_at|date:"d M, H:i" }}</td>
       </tr>
     {% empty %}
-      <tr><td colspan="7" class="empty">No enquiries match these filters.</td></tr>
+      <tr><td colspan="{{ empty_colspan }}" class="empty">No enquiries match these filters.</td></tr>
     {% endfor %}
     </tbody>
   </table>
+  {% if bulk_form %}</form>{% endif %}
 </div>
 <p class="muted">{{ page.paginator.count }} enquir{{ page.paginator.count|pluralize:"y,ies" }}</p>
 {% include "partials/pagination.html" %}
+{% if bulk_form %}<script src="{% static 'js/lead-bulk.js' %}" defer></script>{% endif %}
 {% endblock %}

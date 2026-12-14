@@ -81,12 +81,20 @@ def customer_detail(request, pk):
     history = []
     if can_reassign(request.user) and can_edit:
         history = AuditEvent.objects.filter(target_type="customers.customer", target_id=str(customer.pk))[:20]
+    from apps.leads.models import Activity
     from apps.leads.selectors import active_pipelines
     from apps.leads.views import customer_leads
 
+    leads = list(customer_leads(request.user, customer)[:50])
+    activity = (
+        Activity.objects.filter(lead_id__in=[lead.pk for lead in leads])
+        .select_related("actor", "lead__pipeline")
+        .order_by("-created_at", "-pk")[:50]
+    )
     context = {
         "customer": customer,
-        "leads": customer_leads(request.user, customer)[:50],
+        "leads": leads,
+        "customer_activity": activity,
         "pipelines": active_pipelines(),
         "possible_duplicates": possible_duplicates,
         "hidden_duplicates": hidden_duplicates,

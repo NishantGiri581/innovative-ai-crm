@@ -1,10 +1,11 @@
 from django.urls import path
 
-from . import billing_views, cancellation, finance_views, manual_services, tracking, views, vouchers
+from . import billing_views, cancellation, finance_views, manual_services, operations, tracking, views, vouchers
 
 app_name = "travel"
 
 urlpatterns = [
+    path("operations/", operations.board, name="operations"),
     path("tracking/reminders/", tracking.reminders, name="tracking_reminders"),
     path("tracking/<int:pk>/", tracking.index, name="tracking_index"),
     path("tracking/<int:pk>/consent/", tracking.consent, name="tracking_consent"),

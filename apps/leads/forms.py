@@ -1,7 +1,9 @@
 from django import forms
+from django.contrib.auth import get_user_model
 from django.core.validators import MaxValueValidator, MinValueValidator
 
 from apps.accounts.assignment import AssignmentFieldsMixin, can_reassign
+from apps.accounts.permissions import assignable_staff
 
 from .models import Lead, Stage
 
@@ -106,3 +108,11 @@ class ReassignForm(AssignmentFieldsMixin, forms.ModelForm):
         if not cleaned.get("assigned_to"):
             self.add_error("assigned_to", "Choose a staff member.")
         return self.validate_assignment(cleaned)
+
+
+class BulkReassignForm(forms.Form):
+    assigned_to = forms.ModelChoiceField(queryset=get_user_model().objects.none(), label="Assign selected to")
+
+    def __init__(self, *args, user, branch, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["assigned_to"].queryset = assignable_staff(user, branch)

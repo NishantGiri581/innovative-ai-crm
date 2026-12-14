@@ -20,6 +20,11 @@ QUICK_REPLIES = {
     "acknowledge": "Thanks for reaching out. We’ve received your message and will follow up with you.",
     "details": "Could you share your preferred travel dates and the number of travellers?",
     "checking": "I’ll check the details and get back to you once they are confirmed.",
+    "quote": "I’ve shared your travel quote. Would you like me to walk you through the itinerary or pricing?",
+    "documents": "Your trip is coming up. Please let us know if you need help with any pending travel documents.",
+    "payment": (
+        "A quick reminder about the balance for your upcoming trip. Let us know if you need the payment details again."
+    ),
 }
 
 
