@@ -64,6 +64,10 @@ jobs:
               --header 'Content-Type: application/json' --data "{\"name\":\"$DOMAIN_NAME\"}" \
               "https://api.vercel.com/v10/projects/$VERCEL_PROJECT_ID/domains")"
           fi
+          if [[ "$DOMAIN_STATUS" == "409" ]] && jq -e '.error.code == "owned-on-other-team"' "$DOMAIN_RESPONSE" >/dev/null; then
+            echo "::warning title=Vercel hostname unavailable::$DOMAIN_NAME is already assigned to another Vercel project. The production build is live on the existing project URL; choose a free hostname to add the new alias."
+            exit 0
+          fi
           if [[ "$DOMAIN_STATUS" != "200" ]]; then
             cat "$DOMAIN_RESPONSE"
             echo "Could not attach $DOMAIN_NAME to the production project (HTTP $DOMAIN_STATUS)." >&2
