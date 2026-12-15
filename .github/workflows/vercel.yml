@@ -53,4 +53,25 @@ jobs:
           : "${VERCEL_ORG_ID:?Missing team ID}" "${VERCEL_PROJECT_ID:?Missing project ID}" "${VERCEL_TOKEN:?Missing token}"
           DEPLOYMENT_URL="$(vercel deploy --prod --yes)"
           printf 'Production deployment: %s\n' "$DEPLOYMENT_URL"
-          vercel alias set "$DEPLOYMENT_URL" bussiness-crm.vercel.app
+          DOMAIN_NAME="bussiness-crm.vercel.app"
+          DOMAIN_RESPONSE="$RUNNER_TEMP/vercel-domain.json"
+          DOMAIN_URL="https://api.vercel.com/v9/projects/$VERCEL_PROJECT_ID/domains/$DOMAIN_NAME"
+          DOMAIN_STATUS="$(curl --silent --show-error --output "$DOMAIN_RESPONSE" --write-out '%{http_code}' \
+            --header "Authorization: Bearer $VERCEL_TOKEN" "$DOMAIN_URL")"
+          if [[ "$DOMAIN_STATUS" == "404" ]]; then
+            DOMAIN_STATUS="$(curl --silent --show-error --output "$DOMAIN_RESPONSE" --write-out '%{http_code}' \
+              --request POST --header "Authorization: Bearer $VERCEL_TOKEN" \
+              --header 'Content-Type: application/json' --data "{\"name\":\"$DOMAIN_NAME\"}" \
+              "https://api.vercel.com/v10/projects/$VERCEL_PROJECT_ID/domains")"
+          fi
+          if [[ "$DOMAIN_STATUS" != "200" ]]; then
+            cat "$DOMAIN_RESPONSE"
+            echo "Could not attach $DOMAIN_NAME to the production project (HTTP $DOMAIN_STATUS)." >&2
+            exit 1
+          fi
+          if ! jq -e --arg project "$VERCEL_PROJECT_ID" '.projectId == $project and .verified == true' "$DOMAIN_RESPONSE" >/dev/null; then
+            cat "$DOMAIN_RESPONSE"
+            echo "$DOMAIN_NAME is not verified for the production project." >&2
+            exit 1
+          fi
+          printf 'Production domain attached: https://%s\n' "$DOMAIN_NAME"
