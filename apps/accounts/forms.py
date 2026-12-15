@@ -27,7 +27,11 @@ class ForgotPasswordForm(forms.Form):
 
 
 class ResetWithCodeForm(forms.Form):
-    code = forms.CharField(label="OTP code", max_length=6, widget=forms.TextInput(attrs={"inputmode": "numeric", "autocomplete": "one-time-code"}))
+    code = forms.CharField(
+        label="OTP code",
+        max_length=6,
+        widget=forms.TextInput(attrs={"inputmode": "numeric", "autocomplete": "one-time-code"}),
+    )
     new_password1 = forms.CharField(
         label="New password", strip=False, widget=forms.PasswordInput(attrs={"autocomplete": "new-password"})
     )
