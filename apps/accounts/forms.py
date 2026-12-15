@@ -60,9 +60,12 @@ class ResetWithCodeForm(forms.Form):
 
 
 class _StaffFieldsMixin:
-    def _setup_branches(self, include_ids=()):
+    def _setup_branches(self, include_ids=(), allowed_ids=None):
         self.fields["branches"].widget = forms.CheckboxSelectMultiple()
-        self.fields["branches"].queryset = Branch.objects.filter(Q(is_active=True) | Q(pk__in=list(include_ids)))
+        branches = Branch.objects.filter(Q(is_active=True) | Q(pk__in=list(include_ids)))
+        if allowed_ids is not None:
+            branches = branches.filter(pk__in=allowed_ids)
+        self.fields["branches"].queryset = branches
         self.fields[
             "branches"
         ].help_text = "Managers see records in these branches. Sales staff work in these branches."
@@ -96,10 +99,22 @@ class StaffCreateForm(_StaffFieldsMixin, forms.ModelForm):
         model = User
         fields = ["username", "first_name", "last_name", "phone", "email", "role", "branches"]
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, acting_user, **kwargs):
         super().__init__(*args, **kwargs)
+        self.acting_user = acting_user
         self.fields["first_name"].required = True
-        self._setup_branches()
+        if acting_user.is_owner:
+            self.fields["role"].choices = [
+                ("", "Select a role"),
+                (User.Role.MANAGER, User.Role.MANAGER.label),
+                (User.Role.SALES, User.Role.SALES.label),
+            ]
+            self._setup_branches()
+        else:
+            branch_ids = acting_user.branches.values_list("pk", flat=True)
+            self.fields["role"].choices = [(User.Role.SALES, User.Role.SALES.label)]
+            self.fields["role"].initial = User.Role.SALES
+            self._setup_branches(allowed_ids=branch_ids)
 
     def clean_username(self):
         username = self.cleaned_data["username"].strip().lower()

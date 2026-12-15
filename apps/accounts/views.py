@@ -6,6 +6,7 @@ from django.contrib import messages
 from django.contrib.auth import update_session_auth_hash
 from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
 from django.db.models import Count, F, Q, Sum
@@ -19,8 +20,18 @@ from apps.audit.services import model_changes, record_event
 from . import throttle
 from .dashboard_metrics import dashboard_trends
 from .forms import CRMAuthenticationForm, ForgotPasswordForm, ResetWithCodeForm, StaffCreateForm, StaffUpdateForm
-from .models import PasswordResetCode, User
-from .permissions import can_manage_staff, is_sales, owner_required, visible_branches, visible_staff
+from .models import PasswordResetCode, StaffRemovalRequest, User
+from .permissions import (
+    can_create_staff,
+    can_manage_staff,
+    is_manager,
+    is_owner,
+    is_sales,
+    manager_or_owner_required,
+    owner_required,
+    visible_branches,
+    visible_staff,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -236,10 +247,23 @@ def staff_list(request):
     if role in User.Role.values:
         qs = qs.filter(role=role)
     page = Paginator(qs, 50).get_page(request.GET.get("page"))
+    role_choices = User.Role.choices if is_owner(request.user) else [(User.Role.SALES, User.Role.SALES.label)]
+    context = {
+        "page": page,
+        "q": q,
+        "role": role,
+        "roles": role_choices,
+        "can_manage": can_manage_staff(request.user),
+        "can_create": can_create_staff(request.user),
+    }
+    if is_owner(request.user):
+        context["pending_removals"] = StaffRemovalRequest.objects.filter(
+            status=StaffRemovalRequest.Status.PENDING
+        ).select_related("target", "requested_by")
     return render(
         request,
         "accounts/staff_list.html",
-        {"page": page, "q": q, "role": role, "roles": User.Role.choices, "can_manage": can_manage_staff(request.user)},
+        context,
     )
 
 
@@ -247,15 +271,24 @@ def staff_list(request):
 def staff_detail(request, pk):
     # 404 rather than 403 so users cannot probe which staff IDs exist.
     member = get_object_or_404(visible_staff(request.user).prefetch_related("branches"), pk=pk)
+    can_request_remove = is_manager(request.user) and member.role == User.Role.SALES and member.is_active
     return render(
-        request, "accounts/staff_detail.html", {"member": member, "can_manage": can_manage_staff(request.user)}
+        request,
+        "accounts/staff_detail.html",
+        {
+            "member": member,
+            "can_manage": can_manage_staff(request.user),
+            "can_request_remove": can_request_remove,
+            "can_remove": is_owner(request.user) and member.pk != request.user.pk and member.is_active,
+            "removal_requested": member.removal_requests.filter(status=StaffRemovalRequest.Status.PENDING).exists(),
+        },
     )
 
 
-@owner_required
+@manager_or_owner_required
 @require_http_methods(["GET", "POST"])
 def staff_create(request):
-    form = StaffCreateForm(request.POST or None)
+    form = StaffCreateForm(request.POST or None, acting_user=request.user)
     if request.method == "POST" and form.is_valid():
         try:
             with transaction.atomic():
@@ -271,10 +304,18 @@ def staff_create(request):
                 )
         except IntegrityError:
             form.add_error("username", "This username was just taken. Choose another.")
-            return render(request, "accounts/staff_form.html", {"form": form, "is_new": True})
+            return render(
+                request,
+                "accounts/staff_form.html",
+                {"form": form, "is_new": True, "can_create_manager": is_owner(request.user)},
+            )
         messages.success(request, f"Account for {member} created. Share the temporary password in person.")
         return redirect("staff:detail", pk=member.pk)
-    return render(request, "accounts/staff_form.html", {"form": form, "is_new": True})
+    return render(
+        request,
+        "accounts/staff_form.html",
+        {"form": form, "is_new": True, "can_create_manager": is_owner(request.user)},
+    )
 
 
 @owner_required
@@ -295,6 +336,9 @@ def staff_update(request, pk):
         form = StaffUpdateForm(request.POST, instance=member, acting_user=request.user)
         if form.is_valid():
             form.save()
+            if before["is_active"] and not member.is_active:
+                member.set_unusable_password()
+                member.save(update_fields=["password"])
             changes = model_changes(before, member, STAFF_FIELDS)
             after_branches = sorted(b.code for b in member.branches.all())
             if after_branches != before_branches:
@@ -311,6 +355,87 @@ def _temporary_password() -> str:
     # Avoids look-alike characters so it can be read out at a desk.
     alphabet = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789"
     return "-".join("".join(secrets.choice(alphabet) for _ in range(4)) for _ in range(3))
+
+
+def _deactivate_staff_member(member):
+    """Disable access while preserving the user's CRM history and relationships."""
+    member.is_active = False
+    member.set_unusable_password()
+    member.save(update_fields=["is_active", "password"])
+
+
+@owner_required
+@require_POST
+def staff_remove(request, pk):
+    with transaction.atomic():
+        list(User.objects.select_for_update().filter(role=User.Role.OWNER, is_active=True).order_by("pk"))
+        member = get_object_or_404(User.objects.select_for_update(), pk=pk)
+        if member.pk == request.user.pk:
+            messages.error(request, "You cannot remove your own Owner account.")
+        elif member.role == User.Role.OWNER and User.objects.filter(role=User.Role.OWNER, is_active=True).count() <= 1:
+            messages.error(request, "The business must keep at least one active Owner.")
+        elif not member.is_active:
+            messages.info(request, "This account is already inactive.")
+        else:
+            _deactivate_staff_member(member)
+            record_event(
+                request,
+                "staff.removed",
+                target=member,
+                changes={"is_active": [True, False]},
+            )
+            messages.success(request, f"{member} has been removed from active staff. Their CRM history is preserved.")
+    return redirect("staff:detail", pk=pk)
+
+
+@manager_or_owner_required
+@require_POST
+def staff_removal_request(request, pk):
+    if not is_manager(request.user):
+        raise PermissionDenied
+    member = get_object_or_404(visible_staff(request.user), pk=pk, role=User.Role.SALES, is_active=True)
+    try:
+        with transaction.atomic():
+            StaffRemovalRequest.objects.create(target=member, requested_by=request.user)
+            record_event(request, "staff.removal_requested", target=member)
+    except IntegrityError:
+        messages.info(request, f"A removal request for {member} is already waiting for the Owner.")
+    else:
+        messages.success(request, f"Removal request for {member} was sent to the Owner.")
+    return redirect("staff:detail", pk=member.pk)
+
+
+@owner_required
+@require_POST
+def staff_removal_decide(request, pk):
+    decision = request.POST.get("decision")
+    if decision not in {"approve", "deny"}:
+        messages.error(request, "Choose whether to approve or deny the request.")
+        return redirect("staff:list")
+    with transaction.atomic():
+        removal = get_object_or_404(
+            StaffRemovalRequest.objects.select_for_update().select_related("target", "requested_by"),
+            pk=pk,
+            status=StaffRemovalRequest.Status.PENDING,
+        )
+        member = User.objects.select_for_update().get(pk=removal.target_id)
+        if decision == "approve":
+            if member.role != User.Role.SALES or not member.is_active:
+                messages.error(request, "This staff account has already changed; the request was not approved.")
+                return redirect("staff:list")
+            _deactivate_staff_member(member)
+            removal.status = StaffRemovalRequest.Status.APPROVED
+            action = "staff.removal_approved"
+            messages.success(request, f"Removal approved. {member} can no longer sign in; CRM history is preserved.")
+        else:
+            removal.status = StaffRemovalRequest.Status.DENIED
+            action = "staff.removal_denied"
+            messages.success(request, f"Removal request for {member} was denied.")
+        removal.decided_by = request.user
+        removal.decided_at = timezone.now()
+        removal.save(update_fields=["status", "decided_by", "decided_at"])
+        record_event(request, action, target=member, changes={"removal_request": ["pending", removal.status]})
+    return redirect("staff:list")
 
 
 @owner_required

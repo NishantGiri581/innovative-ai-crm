@@ -14,6 +14,15 @@
     {% endif %}
   </div>
   {% endif %}
+  {% if can_remove %}
+  <form method="post" action="{% url 'staff:remove' member.pk %}">
+    {% csrf_token %}
+    <button type="submit" class="btn btn-danger">Remove account</button>
+  </form>
+  {% elif can_request_remove %}
+    {% if removal_requested %}<span class="badge">Waiting for Owner approval</span>
+    {% else %}<form method="post" action="{% url 'staff:request_removal' member.pk %}">{% csrf_token %}<button type="submit" class="btn btn-secondary">Request removal</button></form>{% endif %}
+  {% endif %}
 </div>
 <div class="card">
   <dl class="details">

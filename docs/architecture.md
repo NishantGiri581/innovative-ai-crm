@@ -55,9 +55,12 @@ All rules live in `apps/accounts/permissions.py`. Views never filter by role by 
 | Business settings | edit | – (403) | – (403) |
 | Branch list | all branches | assigned branches | assigned branches |
 | Create / edit branches | yes | – (403) | – (403) |
-| Staff list | everyone | staff in own branches (read-only) | redirected to own profile |
+| Staff list | everyone | Sales Staff in own branches (read-only) | redirected to own profile |
 | Staff profile | anyone | own-branch staff; others 404 | self only; others 404 |
-| Create / edit staff, change roles | yes | – (403) | – (403) |
+| Create staff | Manager or Sales Staff; no new Owner accounts | Sales Staff in own branches | – (403) |
+| Edit staff / change roles | yes | – (403) | – (403) |
+| Remove staff | yes (deactivates account, preserves CRM history) | request Owner approval for own-branch Sales Staff | – (403) |
+| Approve staff removal requests | yes | – (403) | – (403) |
 | Reset a staff password | yes (not self) | – (403) | – (403) |
 | CRM records (customers, leads, follow-ups — later phases) | all | records in assigned branches | assigned records in assigned branches |
 | Customers: list, search, profile, edit | all | customers in assigned branches | customers assigned to them in assigned branches |
@@ -354,7 +357,8 @@ Sensitive keys (`password`, `token`, `secret`, …) are stripped from `changes`.
 
 Phase 1 actions: `setup.completed`, `auth.login`, `auth.password_changed`,
 `auth.owner_password_reset_console`, `staff.created`, `staff.updated`, `staff.role_changed`,
-`staff.password_reset`, `branch.created`, `branch.updated`, `business.updated`.
+`staff.password_reset`, `staff.removed`, `staff.removal_requested`, `staff.removal_approved`,
+`staff.removal_denied`, `branch.created`, `branch.updated`, `business.updated`.
 Phase 2: `customer.created`, `customer.updated`, `customer.reassigned`, `customer.merged`, `customer.merged_away`
 (long text fields such as notes are recorded as “changed”, not copied).
 Phase 3: `lead.created`, `lead.updated`, `lead.reassigned`, `travel.quote_recorded`, `pipeline.enabled`,

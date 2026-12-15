@@ -103,7 +103,7 @@ def visible_staff(user) -> QuerySet:
         return User.objects.all()
     if role == "manager":
         branch_ids = Branch.objects.filter(staff=user).values("pk")
-        in_branches = User.objects.filter(branches__in=branch_ids).exclude(role="owner").values("pk")
+        in_branches = User.objects.filter(branches__in=branch_ids, role="sales").values("pk")
         return User.objects.filter(Q(pk__in=in_branches) | Q(pk=user.pk))
     if role == "sales":
         return User.objects.filter(pk=user.pk)
@@ -112,6 +112,10 @@ def visible_staff(user) -> QuerySet:
 
 def can_manage_staff(user) -> bool:
     return is_owner(user)
+
+
+def can_create_staff(user) -> bool:
+    return is_owner(user) or is_manager(user)
 
 
 def assignable_staff(user, branch: Branch | None = None) -> QuerySet:

@@ -2,14 +2,33 @@
 {% block title %}Staff{% endblock %}
 {% block content %}
 <div class="page-head">
-  <div><h1>Staff</h1><p>{% if can_manage %}Add staff, set roles and branches, and reset passwords.{% else %}Staff in your branches.{% endif %}</p></div>
-  {% if can_manage %}
+  <div><h1>Staff</h1><p>{% if user.role == 'owner' %}Manage managers and staff across the business.{% elif user.role == 'manager' %}View staff in your branches and request account removal from the Owner.{% else %}Staff in your branches.{% endif %}</p></div>
+  {% if can_create %}
   <div style="display:flex;gap:.6rem">
-    <a class="btn btn-secondary" href="{% url 'accounts:password_reset_pending' %}">Pending reset codes</a>
+    {% if can_manage %}<a class="btn btn-secondary" href="{% url 'accounts:password_reset_pending' %}">Pending reset codes</a>{% endif %}
     <a class="btn btn-primary" href="{% url 'staff:create' %}">Add staff</a>
   </div>
   {% endif %}
 </div>
+{% if pending_removals %}
+<section class="card stack-top" aria-labelledby="pending-removal-heading">
+  <div class="card-head"><h2 id="pending-removal-heading">Staff removal requests</h2><span class="badge">{{ pending_removals|length }} pending</span></div>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th scope="col">Staff member</th><th scope="col">Requested by</th><th scope="col">Requested</th><th scope="col">Decision</th></tr></thead>
+    <tbody>{% for removal in pending_removals %}
+      <tr>
+        <td><a href="{% url 'staff:detail' removal.target_id %}">{{ removal.target }}</a></td>
+        <td>{{ removal.requested_by }}</td>
+        <td>{{ removal.created_at|date:"d M Y, H:i" }}</td>
+        <td><div class="actions">
+          <form method="post" action="{% url 'staff:removal_decide' removal.pk %}">{% csrf_token %}<input type="hidden" name="decision" value="approve"><button class="btn btn-danger" type="submit">Approve removal</button></form>
+          <form method="post" action="{% url 'staff:removal_decide' removal.pk %}">{% csrf_token %}<input type="hidden" name="decision" value="deny"><button class="btn btn-secondary" type="submit">Deny</button></form>
+        </div></td>
+      </tr>
+    {% endfor %}</tbody>
+  </table></div>
+</section>
+{% endif %}
 <form class="filters" method="get" role="search">
   <div class="field"><label for="q">Search</label><input id="q" type="search" name="q" value="{{ q }}" placeholder="Name, username or phone"></div>
   <div class="field"><label for="role">Role</label>

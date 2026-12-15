@@ -3,7 +3,11 @@
 {% block content %}
 <div class="page-head"><div>
   <h1>{% if is_new %}Add staff{% else %}Edit {{ member }}{% endif %}</h1>
+  {% if is_new %}
+  <p>{% if can_create_manager %}Create a Manager or Sales Staff account and assign its branch access.{% else %}Create a Sales Staff account in one of your branches.{% endif %} Set a temporary password; the new user must change it at first login.</p>
+  {% else %}
   <p>Owner: whole business. Manager: assigned branches. Sales Staff: their own enquiries.</p>
+  {% endif %}
 </div></div>
 <div class="card form">
   <form method="post" novalidate>

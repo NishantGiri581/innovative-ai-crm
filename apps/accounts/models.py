@@ -112,3 +112,32 @@ class PasswordResetCode(models.Model):
         cls.objects.filter(user=user, used_at__isnull=True).update(expires_at=timezone.now())
         code = f"{secrets.randbelow(1_000_000):06d}"
         return cls.objects.create(user=user, code=code, expires_at=timezone.now() + cls.CODE_LIFETIME)
+
+
+class StaffRemovalRequest(models.Model):
+    """Manager requests for an Owner to disable a Sales Staff account."""
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        APPROVED = "approved", "Approved"
+        DENIED = "denied", "Denied"
+
+    target = models.ForeignKey(User, on_delete=models.PROTECT, related_name="removal_requests")
+    requested_by = models.ForeignKey(User, on_delete=models.PROTECT, related_name="staff_removal_requests")
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    decided_by = models.ForeignKey(
+        User, on_delete=models.PROTECT, related_name="decided_staff_removal_requests", null=True, blank=True
+    )
+    decided_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["target"], condition=models.Q(status="pending"), name="staff_one_pending_removal"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"Remove {self.target} requested by {self.requested_by} ({self.status})"
