@@ -2045,6 +2045,83 @@ input[type=number], input[type=date], input[type=datetime-local], select, textar
   color: var(--text-muted);
   font-size: .78rem;
 }
+
+/* Keep dashboard work rows compact and aligned, with local horizontal scrolling on small screens. */
+.dashboard-work-card .dashboard-followups {
+  display: grid;
+  gap: .55rem;
+  min-width: 0;
+  overflow-x: auto;
+  padding: .1rem .05rem .45rem;
+  scrollbar-width: thin;
+  scrollbar-color: #6a7d82 transparent;
+}
+.dashboard-work-card .dashboard-followup,
+.dashboard-work-card .dashboard-transfer {
+  display: flex;
+  width: 100%;
+  min-width: max-content;
+  align-items: center;
+  gap: .85rem;
+  padding: .65rem .8rem;
+}
+.dashboard-work-card .queue-avatar {
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+}
+.dashboard-work-card .queue-details {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: .75rem;
+  white-space: nowrap;
+}
+.dashboard-work-card .queue-customer,
+.dashboard-work-card .dashboard-transfer .small {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.dashboard-work-card .queue-tags {
+  flex: 0 0 auto;
+  align-items: center;
+  gap: .4rem;
+  margin: 0;
+  white-space: nowrap;
+}
+.dashboard-work-card .queue-details > .muted {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.dashboard-work-card .queue-due,
+.dashboard-work-card .dashboard-transfer > .badge {
+  flex: 0 0 auto;
+  margin-left: auto;
+  white-space: nowrap;
+}
+.dashboard-work-card .queue-quick-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: .5rem;
+  margin-left: .25rem;
+  white-space: nowrap;
+}
+.dashboard-work-card .queue-quick-actions form { margin: 0; }
+.dashboard-work-card .queue-quick-actions .btn { white-space: nowrap; }
+.dashboard-work-card .dashboard-icon-link { flex: 0 0 auto; margin-left: .2rem; }
+@media (max-width: 640px) {
+  .dashboard-work-card .dashboard-followup,
+  .dashboard-work-card .dashboard-transfer {
+    grid-template-columns: none;
+    gap: .65rem;
+    padding: .6rem .7rem;
+  }
+  .dashboard-work-card .queue-avatar { flex-basis: 36px; width: 36px; height: 36px; }
+  .dashboard-work-card .queue-details { gap: .55rem; }
+  .dashboard-work-card .queue-quick-actions { gap: .4rem; }
+  .dashboard-work-card .queue-quick-actions .btn { padding: .5rem .65rem; }
+}
 .workspace-footer img { width: 24px; height: 24px; object-fit: contain; }
 .brand-mark { width: 68px; height: 68px; object-fit: contain; border-radius: 0; background: transparent; }
 .auth-logo { width: min(100%, 280px); max-height: 100px; object-fit: contain; }
