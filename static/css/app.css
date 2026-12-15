@@ -1769,15 +1769,15 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   position: relative;
   isolation: isolate;
   display: flex;
-  align-items: center;
-  min-height: 176px;
+  align-items: flex-end;
+  min-height: 204px;
   padding: clamp(1.25rem, 3vw, 2rem);
   overflow: hidden;
   border: 1px solid rgb(255 255 255 / .22);
   border-radius: 16px;
   background-color: #314554;
   background-image:
-    linear-gradient(90deg, rgb(14 29 38 / .82) 0%, rgb(14 29 38 / .64) 46%, rgb(14 29 38 / .24) 100%),
+    linear-gradient(0deg, rgb(14 29 38 / .86) 0%, rgb(14 29 38 / .48) 48%, rgb(14 29 38 / .04) 100%),
     var(--page-banner-image, url("../img/dashboard-travel-film-v2.jpg"));
   background-position: center, center 48%;
   background-size: cover;
@@ -1890,7 +1890,7 @@ body[data-view="sales:close_won"] { --page-banner-image: url("../img/dashboard-m
 
 @media (max-width: 640px) {
   .content > .page-head:not(.dashboard-welcome) {
-    min-height: 158px;
+    min-height: 176px;
     padding: 1.1rem;
     background-position: center, 56% center;
   }
