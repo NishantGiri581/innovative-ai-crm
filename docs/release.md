@@ -5,6 +5,7 @@
 | Workflow | Trigger | What it does | Deploys? |
 |---|---|---|---|
 | `ci.yml` | push to `main`, pull requests, manual | Lint, Django checks, `check --deploy` (prod settings), migration consistency, migrations on PostgreSQL 16, full test suite | No |
+| `vercel.yml` | successful CI run on `main`, manual | Applies production migrations when the `PRODUCTION_DATABASE_URL` Actions secret is set, then deploys the existing Vercel project | Yes |
 | `release.yml` | push of tag `vX.Y.Z` (or manual dry run) | Four jobs, each depending on the last: `test` (re-runs CI) → `build` (builds the bundle once, licence gate included, read-only token) → `acceptance` (**offline install acceptance test** of that exact bundle: Ubuntu 24.04, no network — install, HTTPS, backup/restore, upgrade, failed-upgrade rollback) → `publish` (tags only: creates a **draft** GitHub Release from the same bundle bytes that passed acceptance) | **No** |
 
 Only the `publish` job can write to the repo (`contents: write`, to create the draft release); every other job

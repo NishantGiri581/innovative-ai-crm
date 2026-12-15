@@ -8,7 +8,7 @@ from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
-from django.db import IntegrityError, transaction
+from django.db import DatabaseError, IntegrityError, connection, transaction
 from django.db.models import Count, F, Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
@@ -203,6 +203,14 @@ def dashboard(request):
     return render(request, "dashboard.html", context)
 
 
+def _staff_removal_workflow_available() -> bool:
+    """Keep staff pages usable while a release's additive approval migration is pending."""
+    try:
+        return StaffRemovalRequest._meta.db_table in connection.introspection.table_names()
+    except DatabaseError:
+        return False
+
+
 @login_required
 def workspace_search(request):
     from apps.customers.selectors import customers_for, search_customers
@@ -256,10 +264,13 @@ def staff_list(request):
         "can_manage": can_manage_staff(request.user),
         "can_create": can_create_staff(request.user),
     }
-    if is_owner(request.user):
+    removal_workflow_available = _staff_removal_workflow_available()
+    if is_owner(request.user) and removal_workflow_available:
         context["pending_removals"] = StaffRemovalRequest.objects.filter(
             status=StaffRemovalRequest.Status.PENDING
         ).select_related("target", "requested_by")
+    else:
+        context["pending_removals"] = []
     return render(
         request,
         "accounts/staff_list.html",
@@ -271,7 +282,10 @@ def staff_list(request):
 def staff_detail(request, pk):
     # 404 rather than 403 so users cannot probe which staff IDs exist.
     member = get_object_or_404(visible_staff(request.user).prefetch_related("branches"), pk=pk)
-    can_request_remove = is_manager(request.user) and member.role == User.Role.SALES and member.is_active
+    removal_workflow_available = _staff_removal_workflow_available()
+    can_request_remove = (
+        removal_workflow_available and is_manager(request.user) and member.role == User.Role.SALES and member.is_active
+    )
     return render(
         request,
         "accounts/staff_detail.html",
@@ -280,7 +294,10 @@ def staff_detail(request, pk):
             "can_manage": can_manage_staff(request.user),
             "can_request_remove": can_request_remove,
             "can_remove": is_owner(request.user) and member.pk != request.user.pk and member.is_active,
-            "removal_requested": member.removal_requests.filter(status=StaffRemovalRequest.Status.PENDING).exists(),
+            "removal_requested": (
+                removal_workflow_available
+                and member.removal_requests.filter(status=StaffRemovalRequest.Status.PENDING).exists()
+            ),
         },
     )
 
@@ -393,6 +410,9 @@ def staff_remove(request, pk):
 def staff_removal_request(request, pk):
     if not is_manager(request.user):
         raise PermissionDenied
+    if not _staff_removal_workflow_available():
+        messages.error(request, "Owner-approved removals are not set up yet. Please contact the CRM Owner.")
+        return redirect("staff:list")
     member = get_object_or_404(visible_staff(request.user), pk=pk, role=User.Role.SALES, is_active=True)
     try:
         with transaction.atomic():
@@ -408,6 +428,9 @@ def staff_removal_request(request, pk):
 @owner_required
 @require_POST
 def staff_removal_decide(request, pk):
+    if not _staff_removal_workflow_available():
+        messages.error(request, "Owner-approved removals are not set up yet. Please contact the CRM Owner.")
+        return redirect("staff:list")
     decision = request.POST.get("decision")
     if decision not in {"approve", "deny"}:
         messages.error(request, "Choose whether to approve or deny the request.")
