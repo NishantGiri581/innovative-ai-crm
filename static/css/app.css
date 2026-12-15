@@ -1763,3 +1763,135 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   .sidebar .nav a, .sidebar .nav a .nav-icon { transition: none; }
   .sidebar .nav a:hover, .sidebar .nav a:hover .nav-icon { transform: none; }
 }
+
+/* Scenic headers for inner pages. Images stay local so the CRM works offline. */
+.content > .page-head:not(.dashboard-welcome) {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  min-height: 176px;
+  padding: clamp(1.25rem, 3vw, 2rem);
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / .22);
+  border-radius: 16px;
+  background-color: #314554;
+  background-image:
+    linear-gradient(90deg, rgb(14 29 38 / .82) 0%, rgb(14 29 38 / .64) 46%, rgb(14 29 38 / .24) 100%),
+    var(--page-banner-image, url("../img/dashboard-travel-film-v2.jpg"));
+  background-position: center, center 48%;
+  background-size: cover;
+  box-shadow: 0 8px 22px rgb(29 45 43 / .12);
+  color: #fff;
+}
+.content > .page-head:not(.dashboard-welcome) h1 {
+  margin-bottom: .35rem;
+  color: #fff;
+  font-size: clamp(1.5rem, 2.8vw, 2.15rem);
+  font-weight: 700;
+  letter-spacing: -.025em;
+  text-shadow: 0 1px 10px rgb(0 0 0 / .16);
+}
+.content > .page-head:not(.dashboard-welcome) p { color: rgb(255 255 255 / .9); }
+.content > .page-head:not(.dashboard-welcome) a:not(.btn) { color: #fff; text-decoration-color: rgb(255 255 255 / .55); }
+.content > .page-head:not(.dashboard-welcome) a:not(.btn):hover { color: #fff; text-decoration-color: #fff; }
+.content > .page-head:not(.dashboard-welcome) .badge { border-color: rgb(255 255 255 / .3); }
+
+/* Customer pages: coast, gardens, and highland scenery */
+body[data-view="customers:list"] { --page-banner-image: url("../img/destinations/goa.jpg"); }
+body[data-view="customers:create"] { --page-banner-image: url("../img/destinations/agra.jpg"); }
+body[data-view="customers:detail"] { --page-banner-image: url("../img/destinations/kerala.jpg"); }
+body[data-view="customers:update"] { --page-banner-image: url("../img/destinations/bali.jpg"); }
+body[data-view="customers:duplicates"] { --page-banner-image: url("../img/dashboard-dubai.jpg"); }
+
+/* Enquiries and follow-ups */
+body[data-view="leads:list"] { --page-banner-image: url("../img/dashboard-dubai.jpg"); }
+body[data-view="leads:board"] { --page-banner-image: url("../img/dashboard-travel-film-v2.jpg"); }
+body[data-view="leads:create"] { --page-banner-image: url("../img/destinations/agra.jpg"); }
+body[data-view="leads:detail"] { --page-banner-image: url("../img/dashboard-mountain-v1.jpg"); }
+body[data-view="leads:update"] { --page-banner-image: url("../img/destinations/kerala.jpg"); }
+body[data-view="leads:pipelines"] { --page-banner-image: url("../img/destinations/bali.jpg"); }
+body[data-view="leads:pipeline_detail"] { --page-banner-image: url("../img/dashboard-bali.jpg"); }
+body[data-view="followups:list"] { --page-banner-image: url("../img/dashboard-mountain-v1.jpg"); }
+body[data-view="communications:list"] { --page-banner-image: url("../img/dashboard-bali.jpg"); }
+body[data-view="communications:detail"] { --page-banner-image: url("../img/destinations/dubai.jpg"); }
+
+/* Reports, campaigns, and imports */
+body[data-view="reports:dashboard"] { --page-banner-image: url("../img/dashboard-travel-film-v2.jpg"); }
+body[data-view="marketing:index"] { --page-banner-image: url("../img/destinations/bali.jpg"); }
+body[data-view="marketing:campaign"] { --page-banner-image: url("../img/dashboard-dubai.jpg"); }
+body[data-view="marketing:lead"] { --page-banner-image: url("../img/destinations/agra.jpg"); }
+body[data-view="marketing:consent"] { --page-banner-image: url("../img/destinations/goa.jpg"); }
+body[data-view="marketing:campaign_create"],
+body[data-view="marketing:campaign_edit"] { --page-banner-image: url("../img/destinations/kerala.jpg"); }
+body[data-view="marketing:draft"] { --page-banner-image: url("../img/destinations/agra.jpg"); }
+body[data-view="marketing:policy"] { --page-banner-image: url("../img/dashboard-mountain-v1.jpg"); }
+body[data-view="imports:upload"] { --page-banner-image: url("../img/dashboard-bali.jpg"); }
+body[data-view="imports:preview"] { --page-banner-image: url("../img/destinations/dubai.jpg"); }
+
+/* Team, branches, and workspace tools */
+body[data-view="staff:list"] { --page-banner-image: url("../img/destinations/kashmir.jpg"); }
+body[data-view="staff:detail"] { --page-banner-image: url("../img/destinations/kerala.jpg"); }
+body[data-view="staff:create"],
+body[data-view="staff:update"] { --page-banner-image: url("../img/destinations/agra.jpg"); }
+body[data-view="staff:reset_password"] { --page-banner-image: url("../img/dashboard-bali.jpg"); }
+body[data-view="accounts:password_change"] { --page-banner-image: url("../img/dashboard-mountain-v1.jpg"); }
+body[data-view="accounts:workspace_search"] { --page-banner-image: url("../img/dashboard-dubai.jpg"); }
+body[data-view="organizations:branch_list"] { --page-banner-image: url("../img/destinations/goa.jpg"); }
+body[data-view="organizations:branch_create"] { --page-banner-image: url("../img/destinations/bali.jpg"); }
+body[data-view="organizations:branch_update"] { --page-banner-image: url("../img/destinations/agra.jpg"); }
+body[data-view="organizations:business"] { --page-banner-image: url("../img/dashboard-dubai.jpg"); }
+body[data-view="audit:list"] { --page-banner-image: url("../img/dashboard-mountain-v1.jpg"); }
+body[data-view="assistant:home"] { --page-banner-image: url("../img/dashboard-bali.jpg"); }
+body[data-view="assistant:local_draft"] { --page-banner-image: url("../img/destinations/kashmir.jpg"); }
+
+/* Travel operations use a different landscape for each workflow */
+body[data-view="travel:operations"] { --page-banner-image: url("../img/dashboard-travel-film-v2.jpg"); }
+body[data-view="travel:tracking_reminders"] { --page-banner-image: url("../img/dashboard-mountain-v1.jpg"); }
+body[data-view="travel:tracking_index"] { --page-banner-image: url("../img/destinations/kashmir.jpg"); }
+body[data-view="travel:tracking_consent"] { --page-banner-image: url("../img/destinations/kerala.jpg"); }
+body[data-view^="travel:tracking_visa"] { --page-banner-image: url("../img/destinations/agra.jpg"); }
+body[data-view^="travel:tracking_insurance"] { --page-banner-image: url("../img/destinations/dubai.jpg"); }
+body[data-view^="travel:tracking_document"] { --page-banner-image: url("../img/dashboard-bali.jpg"); }
+body[data-view="travel:destination_list"] { --page-banner-image: url("../img/destinations/bali.jpg"); }
+body[data-view="travel:destination_create"] { --page-banner-image: url("../img/destinations/agra.jpg"); }
+body[data-view="travel:package_list"] { --page-banner-image: url("../img/destinations/kerala.jpg"); }
+body[data-view="travel:package_create"] { --page-banner-image: url("../img/destinations/dubai.jpg"); }
+body[data-view="travel:supplier_list"] { --page-banner-image: url("../img/destinations/goa.jpg"); }
+body[data-view="travel:supplier_detail"] { --page-banner-image: url("../img/dashboard-bali.jpg"); }
+body[data-view="travel:supplier_create"],
+body[data-view="travel:supplier_edit"] { --page-banner-image: url("../img/destinations/agra.jpg"); }
+body[data-view="travel:departure_list"] { --page-banner-image: url("../img/dashboard-dubai.jpg"); }
+body[data-view="travel:departure_create"] { --page-banner-image: url("../img/dashboard-bali.jpg"); }
+body[data-view="travel:group_tour_create"] { --page-banner-image: url("../img/destinations/goa.jpg"); }
+body[data-view="travel:itinerary_create"],
+body[data-view="travel:itinerary_new_revision"] { --page-banner-image: url("../img/dashboard-travel-film-v2.jpg"); }
+body[data-view="travel:quotation_create"],
+body[data-view="travel:quotation_edit"] { --page-banner-image: url("../img/destinations/kerala.jpg"); }
+body[data-view="travel:quotation_costing"] { --page-banner-image: url("../img/dashboard-dubai.jpg"); }
+body[data-view="travel:confirm_booking"] { --page-banner-image: url("../img/destinations/goa.jpg"); }
+body[data-view="travel:cancel_booking"],
+body[data-view="travel:cancellation_detail"] { --page-banner-image: url("../img/dashboard-mountain-v1.jpg"); }
+body[data-view="travel:finance"] { --page-banner-image: url("../img/destinations/dubai.jpg"); }
+body[data-view="travel:credit_note"] { --page-banner-image: url("../img/destinations/agra.jpg"); }
+body[data-view="travel:invoice_issue"] { --page-banner-image: url("../img/dashboard-bali.jpg"); }
+body[data-view="travel:hotel_add"],
+body[data-view="travel:hotel_edit"] { --page-banner-image: url("../img/destinations/kerala.jpg"); }
+body[data-view="travel:service_add"],
+body[data-view="travel:service_edit"] { --page-banner-image: url("../img/destinations/bali.jpg"); }
+body[data-view="travel:voucher_reservation"] { --page-banner-image: url("../img/dashboard-travel-film-v2.jpg"); }
+
+/* Integrations */
+body[data-view="integrations:dashboard"] { --page-banner-image: url("../img/dashboard-dubai.jpg"); }
+body[data-view="integrations:queue_health"] { --page-banner-image: url("../img/destinations/agra.jpg"); }
+body[data-view="integrations:accounting"] { --page-banner-image: url("../img/destinations/goa.jpg"); }
+body[data-view="integrations:accounting_settings"] { --page-banner-image: url("../img/destinations/kerala.jpg"); }
+body[data-view="sales:close_won"] { --page-banner-image: url("../img/dashboard-mountain-v1.jpg"); }
+
+@media (max-width: 640px) {
+  .content > .page-head:not(.dashboard-welcome) {
+    min-height: 158px;
+    padding: 1.1rem;
+    background-position: center, 56% center;
+  }
+}

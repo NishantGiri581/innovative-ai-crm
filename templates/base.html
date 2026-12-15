@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
   <link rel="icon" href="{% static 'img/favicon.png' %}" type="image/png">
 </head>
-<body>
+<body data-view="{{ request.resolver_match.view_name|default:'' }}">
 {% block body %}
 <a class="skip-link" href="#main">Skip to content</a>
 <svg class="icon-sprite" aria-hidden="true">
