@@ -2041,7 +2041,17 @@ input[type=number], input[type=date], input[type=datetime-local], select, textar
 .business-document-brand img { width: 48px; height: 48px; object-fit: contain; }
 .public-brand-logo { display: block; width: min(100%, 280px); height: auto; margin: 0 auto 1rem; object-fit: contain; }
 @media (max-width: 860px) {
-  .topbar { grid-template-columns: 36px auto minmax(0, 1fr) auto; grid-template-areas: "menu brand search actions"; }
+  .topbar {
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    grid-template-areas: "menu brand actions" "search search search";
+    gap: .45rem .65rem;
+    padding-block: .6rem;
+  }
+  .topbar-has-branch { grid-template-areas: "menu brand actions" "search search branch"; }
+  .topbar .workspace-search { grid-area: search; min-width: 0; width: 100%; }
+  .topbar .workspace-branch { grid-area: branch; min-width: 0; flex-wrap: nowrap; gap: .35rem; }
+  .topbar .workspace-branch select { flex: 1 1 auto; min-width: 0; }
+  .topbar .workspace-actions { grid-area: actions; }
   .sidebar { border-right: 0; }
   .sidebar-account { border: 0; border-top: 1px solid var(--border); border-radius: 0; }
   .mobile-brand-mark { display: flex; }
@@ -2049,7 +2059,11 @@ input[type=number], input[type=date], input[type=datetime-local], select, textar
   .workspace-footer { padding-inline: .75rem; }
 }
 @media (max-width: 380px) {
-  .topbar { grid-template-columns: 34px auto minmax(0, 1fr) auto; }
+  .topbar { grid-template-columns: 36px minmax(0, 1fr) auto; gap: .35rem .45rem; padding-inline: .6rem; }
+  .nav-toggle { width: 36px; height: 36px; }
+  .topbar .workspace-branch { gap: .25rem; }
+  .topbar .workspace-branch select { width: clamp(5.25rem, 23vw, 7rem); flex: 0 1 auto; padding-left: .45rem; padding-right: 1.55rem; font-size: .78rem; }
+  .topbar .workspace-branch .btn { min-height: 38px; padding: .4rem .5rem; font-size: .78rem; white-space: nowrap; }
   .mobile-brand-mark img { flex-basis: 36px; width: 36px; height: 36px; }
   .mobile-brand-copy strong { font-size: .68rem; }
   .mobile-brand-copy small { font-size: .57rem; }

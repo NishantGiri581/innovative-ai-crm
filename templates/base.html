@@ -118,7 +118,7 @@
     </div>
   </aside>
   <div class="main">
-    <header class="topbar">
+    <header class="topbar{% if request.resolver_match.view_name == 'dashboard' and branches %} topbar-has-branch{% endif %}">
       <button class="nav-toggle" id="nav-toggle" type="button" aria-controls="main-navigation" aria-expanded="false" aria-label="Open navigation">
         <svg aria-hidden="true"><use href="#icon-menu"/></svg>
       </button>
@@ -131,17 +131,17 @@
         <input id="workspace-search" type="search" name="q" aria-label="Search workspace" maxlength="100" placeholder="Search customers, enquiries, departures…" value="{{ query|default:'' }}">
         <kbd class="search-shortcut">Ctrl K</kbd>
       </form>
+      {% if request.resolver_match.view_name == 'dashboard' and branches %}
+      <form class="workspace-branch" action="{% url 'dashboard' %}" method="get">
+        <label class="sr-only" for="workspace-branch">Dashboard branch</label>
+        <select id="workspace-branch" name="branch">
+          <option value="">All branches</option>
+          {% for branch in branches %}<option value="{{ branch.pk }}" {% if branch.pk == selected_branch.pk %}selected{% endif %}>{{ branch.name }}</option>{% endfor %}
+        </select>
+        <button class="btn btn-secondary" type="submit">Apply</button>
+      </form>
+      {% endif %}
       <div class="workspace-actions">
-        {% if request.resolver_match.view_name == 'dashboard' and branches %}
-        <form class="workspace-branch" action="{% url 'dashboard' %}" method="get">
-          <label class="sr-only" for="workspace-branch">Dashboard branch</label>
-          <select id="workspace-branch" name="branch">
-            <option value="">All branches</option>
-            {% for branch in branches %}<option value="{{ branch.pk }}" {% if selected_branch.pk == branch.pk %}selected{% endif %}>{{ branch.name }}</option>{% endfor %}
-          </select>
-          <button class="btn btn-secondary" type="submit">Apply</button>
-        </form>
-        {% endif %}
         <a class="dashboard-icon-link" href="{% url 'communications:list' %}" aria-label="Communication inbox"><svg aria-hidden="true"><use href="#icon-bell"/></svg></a>
         <a class="btn btn-primary" href="{% url 'customers:create' %}" aria-label="New customer"><svg class="btn-icon" aria-hidden="true"><use href="#icon-plus"/></svg><span>New customer</span></a>
       </div>
