@@ -188,6 +188,15 @@
       backdrop.hidden = false;
       toggle.setAttribute("aria-expanded", "true");
       document.body.classList.add("nav-open");
+      requestAnimationFrame(revealCurrentLink);
+    }
+    function revealCurrentLink() {
+      if (!window.matchMedia("(max-width: 860px)").matches) return;
+      var activeLink = sidebar.querySelector(".nav a[aria-current='page']");
+      if (!activeLink) return;
+      var sidebarRect = sidebar.getBoundingClientRect();
+      var linkRect = activeLink.getBoundingClientRect();
+      sidebar.scrollTop += linkRect.top - sidebarRect.top - (sidebar.clientHeight - activeLink.offsetHeight) / 2;
     }
     function closeNav() {
       sidebar.classList.remove("is-open");
@@ -195,6 +204,9 @@
       toggle.setAttribute("aria-expanded", "false");
       document.body.classList.remove("nav-open");
     }
+    sidebar.querySelectorAll(".brand, .nav a").forEach(function (link) {
+      link.addEventListener("click", closeNav);
+    });
     toggle.addEventListener("click", openNav);
     bottomMenu.addEventListener("click", openNav);
     close.addEventListener("click", closeNav);
