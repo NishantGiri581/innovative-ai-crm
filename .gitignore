@@ -32,3 +32,4 @@ backups/
 # Load test output (summaries are recorded in docs/performance.md)
 loadtests/results/
 .vercel
+.env*

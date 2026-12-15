@@ -2752,9 +2752,9 @@ progress::-webkit-progress-bar, .dashboard-insights progress::-webkit-progress-b
 .auth-page { background: radial-gradient(ellipse at 10% 5%, #244237, transparent 38%), linear-gradient(145deg, #071119, #102630 65%, #19362e); }
 .auth-card { border: 1px solid #3a4e58; border-top: 3px solid #d9b967; background: #132630; color: #f4f7f8; box-shadow: var(--shadow-lg); }
 .scenic-login .auth-card {
-  background: rgba(16, 36, 46, .42);
-  backdrop-filter: blur(14px) saturate(140%);
-  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  background: rgba(16, 36, 46, .22);
+  backdrop-filter: blur(6px) saturate(140%);
+  -webkit-backdrop-filter: blur(6px) saturate(140%);
 }
 .auth-card h1, .auth-card h2 { color: #fff; }
 .auth-tagline { color: #c2cdd2; background-image: linear-gradient(to right, #3a4e58 60%, transparent 0%); }
