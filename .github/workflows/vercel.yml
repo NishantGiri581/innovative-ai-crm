@@ -51,4 +51,6 @@ jobs:
         run: |
           set -eu
           : "${VERCEL_ORG_ID:?Missing team ID}" "${VERCEL_PROJECT_ID:?Missing project ID}" "${VERCEL_TOKEN:?Missing token}"
-          vercel deploy --prod --yes --token="$VERCEL_TOKEN"
+          DEPLOYMENT_URL="$(vercel deploy --prod --yes --scope "$VERCEL_ORG_ID")"
+          printf 'Production deployment: %s\n' "$DEPLOYMENT_URL"
+          vercel alias set "$DEPLOYMENT_URL" bussiness-crm.vercel.app --scope "$VERCEL_ORG_ID"

@@ -4,6 +4,7 @@ BRAND_NAME = "Business CRM"
 BRAND_TITLE = "Business CRM"
 BRAND_DESCRIPTION = "Business CRM helps teams manage customers, enquiries, and day-to-day work."
 BRAND_FULL_LOGO = "img/business-crm-logo.png"
+BRAND_LIGHT_LOGO = "img/business-crm-logo-light.png"
 BRAND_ICON_LOGO = "img/business-crm-symbol.png"
 BRAND_FAVICON_ICO = "img/favicon.ico"
 BRAND_FAVICON_16 = "img/favicon-16x16.png"
@@ -23,6 +24,7 @@ BRAND = {
     "title": BRAND_TITLE,
     "description": BRAND_DESCRIPTION,
     "full_logo": BRAND_FULL_LOGO,
+    "light_logo": BRAND_LIGHT_LOGO,
     "icon_logo": BRAND_ICON_LOGO,
     "favicon_ico": BRAND_FAVICON_ICO,
     "favicon_16": BRAND_FAVICON_16,

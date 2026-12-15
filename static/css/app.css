@@ -2030,18 +2030,30 @@ input[type=number], input[type=date], input[type=datetime-local], select, textar
   font-size: .78rem;
 }
 .workspace-footer img { width: 24px; height: 24px; object-fit: contain; }
-.brand-mark { width: 72px; height: 72px; padding: 3px; object-fit: contain; border-radius: 10px; background: #fff; }
+.brand-mark { width: 68px; height: 68px; object-fit: contain; border-radius: 0; background: transparent; }
 .auth-logo { width: min(100%, 280px); max-height: 100px; object-fit: contain; }
-.mobile-brand-mark { display: none; flex: 0 0 36px; width: 36px; height: 36px; }
-.mobile-brand-mark img { display: block; width: 36px; height: 36px; object-fit: contain; }
+.mobile-brand-mark { display: none; grid-area: brand; min-width: 0; align-items: center; gap: .3rem; color: #fff; text-decoration: none; white-space: nowrap; }
+.mobile-brand-mark img { display: block; flex: 0 0 42px; width: 42px; height: 42px; object-fit: contain; }
+.mobile-brand-copy { display: grid; min-width: 0; line-height: 1.06; }
+.mobile-brand-copy strong { font-size: .72rem; font-weight: 800; letter-spacing: -.025em; }
+.mobile-brand-copy small { margin-top: .18rem; color: #ced9de; font-size: .6rem; font-weight: 600; }
 .business-document-brand { display: flex; align-items: center; gap: .65rem; margin-bottom: 1rem; color: var(--text); font-weight: 700; }
 .business-document-brand img { width: 48px; height: 48px; object-fit: contain; }
 .public-brand-logo { display: block; width: min(100%, 280px); height: auto; margin: 0 auto 1rem; object-fit: contain; }
 @media (max-width: 860px) {
+  .topbar { grid-template-columns: 36px auto minmax(0, 1fr) auto; grid-template-areas: "menu brand search actions"; }
   .sidebar { border-right: 0; }
   .sidebar-account { border: 0; border-top: 1px solid var(--border); border-radius: 0; }
-  .mobile-brand-mark { display: block; }
+  .mobile-brand-mark { display: flex; }
+  .sidebar .brand-mark { width: 64px; height: 64px; }
   .workspace-footer { padding-inline: .75rem; }
+}
+@media (max-width: 380px) {
+  .topbar { grid-template-columns: 34px auto minmax(0, 1fr) auto; }
+  .mobile-brand-mark img { flex-basis: 36px; width: 36px; height: 36px; }
+  .mobile-brand-copy strong { font-size: .68rem; }
+  .mobile-brand-copy small { font-size: .57rem; }
+  .sidebar .brand-mark { width: 58px; height: 58px; }
 }
 
 /* Customer workspace: a warmer, more personal guest directory. */

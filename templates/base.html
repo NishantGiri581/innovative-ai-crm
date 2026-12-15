@@ -61,7 +61,7 @@
   <aside class="sidebar" id="main-navigation" aria-label="Main navigation">
     <button class="nav-close" id="nav-close" type="button" aria-label="Close navigation">×</button>
     <a class="brand" href="{% url 'dashboard' %}">
-      <img class="brand-mark" src="{% static brand.full_logo %}" alt="" aria-hidden="true">
+      <img class="brand-mark" src="{% static brand.light_logo %}" alt="" aria-hidden="true">
       <span class="brand-name">{{ brand.name }}<small>Tour &amp; Travel</small></span>
     </a>
     {% with url_name=request.resolver_match.view_name|default:'' %}
@@ -123,7 +123,8 @@
         <svg aria-hidden="true"><use href="#icon-menu"/></svg>
       </button>
       <a class="mobile-brand-mark" href="{% url 'dashboard' %}" aria-label="{{ brand.name }} home">
-        <img src="{% static brand.icon_logo %}" alt="" aria-hidden="true">
+        <img src="{% static brand.light_logo %}" alt="" aria-hidden="true">
+        <span class="mobile-brand-copy"><strong>{{ brand.name }}</strong><small>Tour &amp; Travel</small></span>
       </a>
       <form class="workspace-search" action="{% url 'accounts:workspace_search' %}" method="get" role="search">
         <button type="submit" aria-label="Search workspace"><svg aria-hidden="true"><use href="#icon-search"/></svg></button>
