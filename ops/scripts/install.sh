@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# First installation of Innovative Ai CRM on Ubuntu 24.04 LTS from an offline release bundle.
+# First installation of Business CRM on Ubuntu 24.04 LTS from an offline release bundle.
 #
 #   sudo ./install.sh /path/to/innovative-ai-crm-X.Y.Z.tar.gz --hostname crm.office.lan [--ip 192.168.1.20]
 #
@@ -88,7 +88,7 @@ MANAGE_RELEASE="$RELEASE" manage check --deploy --fail-level ERROR
 
 log "Web server (Caddy, local HTTPS)"
 SITES_CADDY=$(echo "$HOSTNAME_LIST${IPS:+,$IPS}" | tr ',' '\n' | sed 's/^ *//;s/ *$//' | paste -sd, - | sed 's/,/, /g')
-if [[ -f /etc/caddy/Caddyfile ]] && ! grep -q "Innovative Ai CRM" /etc/caddy/Caddyfile; then
+if [[ -f /etc/caddy/Caddyfile ]] && ! grep -q "Business CRM" /etc/caddy/Caddyfile; then
   cp -p /etc/caddy/Caddyfile "/etc/caddy/Caddyfile.before-crm-$(date +%Y%m%d-%H%M%S)"
   log "Existing /etc/caddy/Caddyfile saved as /etc/caddy/Caddyfile.before-crm-*"
 fi

@@ -3,8 +3,27 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Enquire · Innovative Ai CRM</title>
+  <title>{{ brand.name }} | Enquire</title>
+  <meta name="description" content="{{ brand.description }}">
+  <meta name="application-name" content="{{ brand.name }}">
+  <meta name="theme-color" content="{{ brand.primary_color }}">
+  <meta name="apple-mobile-web-app-title" content="{{ brand.name }}">
+  <meta property="og:site_name" content="{{ brand.name }}">
+  <meta property="og:title" content="{{ brand.name }} | Enquire">
+  <meta property="og:description" content="{{ brand.description }}">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="{{ request.scheme }}://{{ request.get_host }}{% static brand.full_logo %}">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="{{ brand.name }} | Enquire">
+  <meta name="twitter:description" content="{{ brand.description }}">
+  <meta name="twitter:image" content="{{ request.scheme }}://{{ request.get_host }}{% static brand.full_logo %}">
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  <link rel="icon" href="{% static brand.favicon_ico %}" sizes="any">
+  <link rel="icon" href="{% static brand.favicon_16 %}" sizes="16x16" type="image/png">
+  <link rel="icon" href="{% static brand.favicon_32 %}" sizes="32x32" type="image/png">
+  <link rel="icon" href="{% static brand.favicon_48 %}" sizes="48x48" type="image/png">
+  <link rel="apple-touch-icon" href="{% static brand.apple_icon %}" sizes="180x180">
+  <link rel="manifest" href="{% static brand.manifest %}">
   <style>
     body { background: var(--surface); padding: 2rem 1rem; }
     .enquiry-card { max-width: 480px; margin: 0 auto; background: #fff; border-radius: 12px; padding: 2rem;
@@ -17,6 +36,7 @@
 </head>
 <body>
   <main class="enquiry-card">
+    <img class="public-brand-logo" src="{% static brand.full_logo %}" alt="{{ brand.name }}">
     <h1>Plan your trip</h1>
     <p class="lead">Tell us where you'd like to go and we'll get back to you.</p>
     <form method="post" novalidate>

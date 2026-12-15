@@ -1,4 +1,4 @@
-# Release process — Innovative Ai CRM
+# Release process — Business CRM
 
 ## Pipelines
 

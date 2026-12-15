@@ -61,7 +61,7 @@ uvx --quiet --python 3.12 --from pip==26.3 pip download --quiet --no-deps --requ
 python3 ops/scripts/third_party_notices.py "$STAGE/$NAME/wheels" "$STAGE/$NAME/THIRD_PARTY_NOTICES.md"
 PREV_TAG="$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || true)"
 {
-  echo "# Innovative Ai CRM $VERSION"
+  echo "# Business CRM $VERSION"
   echo
   echo "Commit: $(git rev-parse --short HEAD)  ·  Built: $(date -u +%Y-%m-%dT%H:%MZ)  ·  Wheels: linux $ARCH"
   echo

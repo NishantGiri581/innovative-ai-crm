@@ -1,5 +1,5 @@
 [Unit]
-Description=Deliver Innovative Ai CRM's queued integration work every 5 minutes
+Description=Deliver Business CRM's queued integration work every 5 minutes
 
 [Timer]
 OnBootSec=2min

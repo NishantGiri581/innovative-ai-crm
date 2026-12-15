@@ -1,5 +1,6 @@
-{% load sales_tags %}
+{% load sales_tags static %}
 <section class="card">
+  <div class="business-document-brand"><img src="{% static brand.full_logo %}" alt="{{ brand.name }}"><span>{{ brand.name }}</span></div>
   <div class="card-head"><h1>{% if invoice.seller_gstin %}GST tax invoice{% else %}Invoice{% endif %} {{ invoice.number }}</h1><span class="badge">{{ status }}</span></div>
   <p>Issued {{ invoice.issued_on|date:"d M Y" }} · Due {{ invoice.due_on|date:"d M Y" }}</p>
   <div class="grid grid-2">

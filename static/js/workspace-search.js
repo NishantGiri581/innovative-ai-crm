@@ -41,7 +41,7 @@
     if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "k") return;
     event.preventDefault();
     if (typeof palette.showModal !== "function") {
-      topSearch.focus();
+      topSearch.focus({preventScroll: true});
       return;
     }
     if (!palette.open) {
@@ -49,6 +49,6 @@
       palette.showModal();
       updateResults();
     }
-    input.focus();
+    input.focus({preventScroll: true});
   });
 }());

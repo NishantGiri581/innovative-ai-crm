@@ -1,4 +1,4 @@
-# Performance — Innovative Ai CRM
+# Performance — Business CRM
 
 The 1,000+ concurrent user target is an **acceptance test on a documented reference server**
 (phase 8). Nothing in this file claims that target yet. Results from the development laptop are

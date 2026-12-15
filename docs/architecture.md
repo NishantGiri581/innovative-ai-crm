@@ -1,4 +1,4 @@
-# Architecture — Innovative Ai CRM
+# Architecture — Business CRM
 
 Status: Phase 25 adds local trip finance, alongside the Phase 26 accounting exports.
 
@@ -476,23 +476,19 @@ same-origin referrer. `manage.py check --deploy` passes with one intentional war
 
 ## Brand palette
 
-Verified on 2026-11-25 by downloading `https://innovativeais.com/` and its first-party
-stylesheets (approved by the user) and reading the `:root` custom properties in `/css/style.css`.
+The Business CRM uses its existing midnight workspace palette and green primary action colour.
+The palette stays centralized in `static/css/app.css`; user-facing brand strings, logo paths,
+favicon names, metadata, and copyright text are centralized in `config/branding.py`.
 
-| CSS variable (CRM) | Value | Source |
+| CSS variable | Value | Use |
 |---|---|---|
-| `--brand-primary` | `#085e9d` | `style.css` `--colorPrimary`, `--primary` (also most-used colour on site, 54×) |
-| `--brand-primary-dark` | `#064a7a` | `style.css` `--primary-dark` |
-| `--brand-primary-light` | `#e6f7ff` | `style.css` `--primary-light` |
-| `--brand-ink` | `#090919` | `style.css` `--colorBlack` |
-| `--brand-navy` | `#12334d` | most-used dark colour across site CSS (47×) |
-| `--brand-gold` | `#dcac1c` | site accent (25×); decorative only — fails text contrast on white |
-| `--text` / `--text-muted` / `--surface` / `--border` | `#1e293b` / `#64748b` / `#f8fafc` / `#e2e8f0` | `style.css` `--text-dark`, `--text-muted`, `--surface`, `--border-light` |
+| `--brand-primary` | `#4f9a70` | Primary action and focus states |
+| `--brand-primary-dark` | `#3f805c` | Hover and emphasis |
+| `--brand-gold` | `#d9b967` | Secondary travel accent |
+| `--text` / `--text-muted` | `#f4f7f8` / `#c2cdd2` | Main and secondary text on dark surfaces |
+| `--surface` / `--surface-raised` | `#0b1720` / `#132630` | Workspace and raised panels |
 
-Contrast: `#085e9d` on white ≈ 6.8:1 (passes WCAG AA for normal text). The site uses
-*Plus Jakarta Sans* and *Poppins* from Google Fonts; the CRM uses the system font stack until
-bundling a font locally (OFL licence) is approved. No logo was copied; the CRM uses an original
-“iAi” mark.
+Poppins is served from local font files, and all visual assets remain local for offline use.
 ## Phase 21 travel tracking
 
 Customers have separate visa applications, insurance policies, document records and a consent

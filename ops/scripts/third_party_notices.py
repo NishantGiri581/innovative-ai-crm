@@ -135,7 +135,7 @@ def build(wheels_dir: str) -> tuple[str, list[str]]:
     packages.sort(key=lambda p: p[0].lower())
 
     out = [
-        "# Third-party notices — Innovative Ai CRM",
+        "# Third-party notices — Business CRM",
         "",
         "This release bundles the components below. Their licences are reproduced in full at the end of this file.",
         "",

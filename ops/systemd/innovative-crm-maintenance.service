@@ -1,5 +1,5 @@
 [Unit]
-Description=Innovative Ai CRM daily maintenance (old login attempts, stale import previews, expired sessions)
+Description=Business CRM daily maintenance (old login attempts, stale import previews, expired sessions)
 After=postgresql.service postgresql@16-main.service
 
 [Service]

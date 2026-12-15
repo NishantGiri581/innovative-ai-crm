@@ -30,6 +30,7 @@ from apps.leads.forms import LeadForm
 from apps.leads.models import Lead
 from apps.leads.selectors import active_pipelines, default_pipeline
 from apps.travel.forms import TravelEnquiryForm
+from config.branding import BRAND_NAME
 
 from .models import InboundEvent, IntegrationSettings, OutboundTask, PublicIntakeAttempt
 
@@ -300,7 +301,9 @@ def enqueue_quotation_email(lead, quotation_id: int) -> OutboundTask:
     customer = lead.customer
     destination = getattr(getattr(lead, "travel", None), "destination", None)
     subject = f"Your quotation{f' — {destination}' if destination else ''}"
-    body = f"Dear {customer.name},\n\nPlease find your quotation attached.\n\nRegards,\n{lead.assigned_to}"
+    body = (
+        f"Dear {customer.name},\n\nPlease find your quotation attached.\n\nRegards,\n{lead.assigned_to}\n\n{BRAND_NAME}"
+    )
     from apps.travel.models import Quotation
 
     with transaction.atomic():

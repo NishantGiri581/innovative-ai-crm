@@ -1,4 +1,4 @@
-# Innovative Ai CRM
+# Business CRM
 
 A lightweight, self-hosted CRM for Tour & Travel businesses.
 Runs fully offline on an office LAN: Django 5.2 LTS, PostgreSQL, server-rendered pages,

@@ -3,9 +3,27 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}Innovative Ai CRM{% endblock %} · Innovative Ai CRM</title>
+  <title>{{ brand.name }} | {% block title %}Dashboard{% endblock %}</title>
+  <meta name="description" content="{{ brand.description }}">
+  <meta name="application-name" content="{{ brand.name }}">
+  <meta name="theme-color" content="{{ brand.primary_color }}">
+  <meta name="apple-mobile-web-app-title" content="{{ brand.name }}">
+  <meta property="og:site_name" content="{{ brand.name }}">
+  <meta property="og:title" content="{{ brand.name }}">
+  <meta property="og:description" content="{{ brand.description }}">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="{{ request.scheme }}://{{ request.get_host }}{% static brand.full_logo %}">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="{{ brand.name }}">
+  <meta name="twitter:description" content="{{ brand.description }}">
+  <meta name="twitter:image" content="{{ request.scheme }}://{{ request.get_host }}{% static brand.full_logo %}">
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
-  <link rel="icon" href="{% static 'img/favicon.png' %}" type="image/png">
+  <link rel="icon" href="{% static brand.favicon_ico %}" sizes="any">
+  <link rel="icon" href="{% static brand.favicon_16 %}" sizes="16x16" type="image/png">
+  <link rel="icon" href="{% static brand.favicon_32 %}" sizes="32x32" type="image/png">
+  <link rel="icon" href="{% static brand.favicon_48 %}" sizes="48x48" type="image/png">
+  <link rel="apple-touch-icon" href="{% static brand.apple_icon %}" sizes="180x180">
+  <link rel="manifest" href="{% static brand.manifest %}">
 </head>
 <body data-view="{{ request.resolver_match.view_name|default:'' }}">
 {% block body %}
@@ -43,8 +61,8 @@
   <aside class="sidebar" id="main-navigation" aria-label="Main navigation">
     <button class="nav-close" id="nav-close" type="button" aria-label="Close navigation">×</button>
     <a class="brand" href="{% url 'dashboard' %}">
-      <img class="brand-mark" src="{% static 'img/logo-mark.png' %}" alt="" aria-hidden="true">
-      <span class="brand-name">Innovative Ai CRM<small>Tour &amp; Travel</small></span>
+      <img class="brand-mark" src="{% static brand.icon_logo %}" alt="" aria-hidden="true">
+      <span class="brand-name">{{ brand.name }}<small>Customer workspace</small></span>
     </a>
     {% with url_name=request.resolver_match.view_name|default:'' %}
     <nav class="nav">
@@ -104,6 +122,9 @@
       <button class="nav-toggle" id="nav-toggle" type="button" aria-controls="main-navigation" aria-expanded="false" aria-label="Open navigation">
         <svg aria-hidden="true"><use href="#icon-menu"/></svg>
       </button>
+      <a class="mobile-brand-mark" href="{% url 'dashboard' %}" aria-label="{{ brand.name }} home">
+        <img src="{% static brand.icon_logo %}" alt="" aria-hidden="true">
+      </a>
       <form class="workspace-search" action="{% url 'accounts:workspace_search' %}" method="get" role="search">
         <button type="submit" aria-label="Search workspace"><svg aria-hidden="true"><use href="#icon-search"/></svg></button>
         <input id="workspace-search" type="search" name="q" aria-label="Search workspace" maxlength="100" placeholder="Search customers, enquiries, departures…" value="{{ query|default:'' }}">
@@ -130,6 +151,10 @@
     </main>
   </div>
 </div>
+<footer class="workspace-footer">
+  <img src="{% static brand.icon_logo %}" alt="" aria-hidden="true">
+  <span>{{ brand.copyright }}</span>
+</footer>
 <nav class="bottom-nav" aria-label="Quick navigation">
   <a href="{% url 'dashboard' %}" class="{% if request.resolver_match.view_name == 'dashboard' %}active{% endif %}"><svg><use href="#icon-home"/></svg><span>Home</span></a>
   <a href="{% url 'leads:list' %}" class="{% if request.resolver_match.view_name|slice:':6' == 'leads:' %}active{% endif %}"><svg><use href="#icon-briefcase"/></svg><span>Enquiries</span></a>
@@ -143,7 +168,7 @@
     <form method="dialog"><button class="btn btn-secondary" type="submit">Close</button></form>
   </div>
   <form class="inline-form" action="{% url 'accounts:workspace_search' %}" method="get">
-    <input autofocus type="search" name="q" maxlength="100" aria-label="Search workspace" placeholder="Type to search…">
+    <input type="search" name="q" maxlength="100" aria-label="Search workspace" placeholder="Type to search…">
     <button class="btn btn-primary" type="submit">Search</button>
   </form>
   <div class="palette-results stack-top" aria-live="polite"></div>

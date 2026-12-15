@@ -1,5 +1,5 @@
 [Unit]
-Description=Innovative Ai CRM encrypted backup
+Description=Business CRM encrypted backup
 After=postgresql.service postgresql@16-main.service
 
 [Service]

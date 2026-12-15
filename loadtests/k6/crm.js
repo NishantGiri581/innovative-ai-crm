@@ -1,4 +1,4 @@
-// Innovative Ai CRM — k6 load test: logged-in staff working through a normal day.
+// Business CRM — k6 load test: logged-in staff working through a normal day.
 //
 // Run through loadtests/run_local.sh (sets everything up), or directly:
 //   docker run --rm -i grafana/k6 run -e BASE=https://crm.office.lan -e PASSWORD=... -e VUS=100 - < crm.js

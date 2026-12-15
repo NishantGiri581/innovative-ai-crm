@@ -1,4 +1,4 @@
-# Innovative Ai CRM — Caddy site for the office LAN.
+# Business CRM — Caddy site for the office LAN.
 # install.sh writes this to /etc/caddy/Caddyfile, replacing __CRM_SITES__ with the configured
 # host name(s) / LAN IP, e.g. "crm.office.lan, 192.168.1.20", and __CRM_STATIC__ with the static folder.
 #

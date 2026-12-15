@@ -1,21 +1,38 @@
-"""A minimal, dependency-free PDF writer for the quotation document.
+"""A minimal single-page PDF writer for quotation documents.
 
-No PDF library is installed in this project (adding one needs the user's separate approval — see
-Ai.md). This writes a valid single-page PDF by hand, using only the standard library (``zlib`` to
-compress the content stream): one standard built-in font (Helvetica, needs no embedding, present
-in every PDF reader), left-aligned label/value lines with simple word-wrap. It is plain and not
-richly formatted — enough to hand a customer a readable quotation offline, not a design piece.
+The document structure and text stream are written directly, with Pillow used to embed the
+Business CRM logo. It uses the standard Helvetica font and wraps long lines for offline reading.
 """
 
 from __future__ import annotations
 
 import zlib
+from functools import lru_cache
+from io import BytesIO
+from pathlib import Path
+
+from PIL import Image
+
+from config.branding import BRAND_NAME
 
 PAGE_WIDTH, PAGE_HEIGHT = 595, 842  # A4 in PDF points (72 dpi)
 MARGIN = 50
 FONT_SIZE = 11
 LINE_HEIGHT = 16
 WRAP_CHARS = 92
+
+
+@lru_cache(maxsize=1)
+def _logo_jpeg() -> bytes:
+    """Return the full brand logo flattened for the quotation PDF image object."""
+    logo_path = Path(__file__).resolve().parents[2] / "static" / "img" / "business-crm-logo.png"
+    with Image.open(logo_path) as source:
+        logo = source.convert("RGBA")
+        white = Image.new("RGBA", logo.size, "white")
+        white.alpha_composite(logo)
+        output = BytesIO()
+        white.convert("RGB").save(output, format="JPEG", quality=90, optimize=True)
+    return output.getvalue()
 
 
 # Common "smart" punctuation that falls outside Latin-1 but has a real WinAnsiEncoding byte —
@@ -61,8 +78,11 @@ def render_lines_to_pdf(title: str, lines: list[str]) -> bytes:
     for line in lines:
         wrapped.extend(_wrap(line) if line else [""])
 
-    y = PAGE_HEIGHT - MARGIN
-    stream_parts = [f"BT /F1 14 Tf {MARGIN} {y} Td ({_escape(title)}) Tj ET"]
+    y = PAGE_HEIGHT - MARGIN - 120
+    stream_parts = [
+        "q 120 0 0 120 50 682 cm /Im1 Do Q",
+        f"BT /F1 14 Tf {MARGIN} {y} Td ({_escape(BRAND_NAME + ' — ' + title)}) Tj ET",
+    ]
     y -= LINE_HEIGHT * 2
     stream_parts.append(f"BT /F1 {FONT_SIZE} Tf {MARGIN} {y} Td 0 Tc ({_escape(wrapped[0])}) Tj ET" if wrapped else "")
     body = []
@@ -71,18 +91,26 @@ def render_lines_to_pdf(title: str, lines: list[str]) -> bytes:
         y -= LINE_HEIGHT
         if y < MARGIN:
             break  # Single page for v1; a quotation this long should be trimmed anyway.
-    content = ("\n".join([stream_parts[0], *body])).encode("latin-1", "replace")
+    content = ("\n".join([*stream_parts[:2], *body])).encode("latin-1", "replace")
     compressed = zlib.compress(content)
 
     objects: list[bytes] = [
         b"<< /Type /Catalog /Pages 2 0 R >>",
         b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
         (
-            b"<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 4 0 R >> >> "
+            b"<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 4 0 R >> "
+            b"/XObject << /Im1 6 0 R >> >> "
             b"/MediaBox [0 0 %d %d] /Contents 5 0 R >>" % (PAGE_WIDTH, PAGE_HEIGHT)
         ),
         b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
         b"<< /Length %d /Filter /FlateDecode >>\nstream\n" % len(compressed) + compressed + b"\nendstream",
+        (
+            b"<< /Type /XObject /Subtype /Image /Width 1254 /Height 1254 "
+            b"/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length %d >>\nstream\n"
+            % len(_logo_jpeg())
+            + _logo_jpeg()
+            + b"\nendstream"
+        ),
     ]
 
     out = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")

@@ -1,5 +1,5 @@
 [Unit]
-Description=Innovative Ai CRM (Gunicorn)
+Description=Business CRM (Gunicorn)
 # postgresql.service is Ubuntu's wrapper; postgresql@16-main is the cluster that actually serves the DB.
 After=network.target postgresql.service postgresql@16-main.service
 Requires=postgresql.service

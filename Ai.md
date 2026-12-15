@@ -1,4 +1,4 @@
-# Ai.md — Innovative Ai CRM project journal
+# Ai.md — Business CRM project journal
 
 Rolling log, one entry per phase. No secrets or client records here.
 

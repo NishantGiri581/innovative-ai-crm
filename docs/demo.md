@@ -1,4 +1,4 @@
-# Demo walkthrough — Innovative Ai CRM
+# Demo walkthrough — Business CRM
 
 Audience: jo bhi is CRM ko kisi client/travel agency owner ko dikha raha hai, ya khud explore kar raha
 hai. Yeh ek **live demo script** hai — har step mein exact kya type karna hai, kahan click karna hai, aur kya

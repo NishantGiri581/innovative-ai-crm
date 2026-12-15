@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Shared helpers for the Innovative Ai CRM ops scripts. Sourced, not executed.
+# Shared helpers for the Business CRM ops scripts. Sourced, not executed.
 set -euo pipefail
 # Make `set -e` apply inside $(...) too — otherwise a failing step in a function whose output is
 # captured (e.g. stage_release) would be ignored and the install would carry on.

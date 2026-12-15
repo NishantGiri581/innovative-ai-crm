@@ -1,4 +1,4 @@
-# Installation and operations — Innovative Ai CRM
+# Installation and operations — Business CRM
 
 Audience: the person who installs and maintains the CRM server at a customer's office.
 

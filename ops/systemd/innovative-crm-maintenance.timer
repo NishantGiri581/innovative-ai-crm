@@ -1,5 +1,5 @@
 [Unit]
-Description=Daily maintenance for Innovative Ai CRM
+Description=Daily maintenance for Business CRM
 
 [Timer]
 OnCalendar=*-*-* 03:15:00

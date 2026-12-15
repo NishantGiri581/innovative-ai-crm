@@ -1,7 +1,6 @@
-/* Innovative Ai CRM — local stylesheet. No external fonts, icons or CDNs.
+/* Business CRM — local stylesheet. No external fonts, icons or CDNs.
  *
- * Brand colours verified on 2026-11-25 from https://innovativeais.com/css/style.css
- * (:root custom properties) and the site's most-used colours. See docs/architecture.md.
+ * Business CRM midnight green palette. See docs/architecture.md.
  */
 @font-face { font-family: Poppins; src: url("../fonts/poppins-400.ttf") format("truetype"); font-style: normal; font-weight: 400; font-display: swap; }
 @font-face { font-family: Poppins; src: url("../fonts/poppins-500.ttf") format("truetype"); font-style: normal; font-weight: 500; font-display: swap; }
@@ -2012,12 +2011,37 @@ input[type=number], input[type=date], input[type=datetime-local], select, textar
 .btn-secondary:hover { border-color: #c9b77f; background: #f7f2e4; }
 .badge { color: #514a3c; }
 .content > .page-head:not(.dashboard-welcome) {
-  border-radius: 14px;
+  border-radius: 0;
   box-shadow: 0 5px 16px rgb(29 45 43 / .1);
 }
+
+/* Image banners use square corners; the Upcoming fixed departures section stays untouched. */
+.content > .page-head:not(.dashboard-welcome),
+.dashboard-hero-shell { border-radius: 0 !important; }
+
+.workspace-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .5rem;
+  padding: .75rem 1.5rem;
+  border-top: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: .78rem;
+}
+.workspace-footer img { width: 24px; height: 24px; object-fit: contain; }
+.brand-mark { object-fit: contain; border-radius: 0; background: transparent; }
+.auth-logo { width: min(100%, 280px); max-height: 100px; object-fit: contain; }
+.mobile-brand-mark { display: none; flex: 0 0 36px; width: 36px; height: 36px; }
+.mobile-brand-mark img { display: block; width: 36px; height: 36px; object-fit: contain; }
+.business-document-brand { display: flex; align-items: center; gap: .65rem; margin-bottom: 1rem; color: var(--text); font-weight: 700; }
+.business-document-brand img { width: 48px; height: 48px; object-fit: contain; }
+.public-brand-logo { display: block; width: min(100%, 280px); height: auto; margin: 0 auto 1rem; object-fit: contain; }
 @media (max-width: 860px) {
   .sidebar { border-right: 0; }
   .sidebar-account { border: 0; border-top: 1px solid var(--border); border-radius: 0; }
+  .mobile-brand-mark { display: block; }
+  .workspace-footer { padding-inline: .75rem; }
 }
 
 /* Customer workspace: a warmer, more personal guest directory. */
@@ -2692,6 +2716,37 @@ progress::-webkit-progress-bar, .dashboard-insights progress::-webkit-progress-b
 .bottom-nav a.active svg { border-color: #74633b; background: #293326; color: #f0d58c; }
 .customer-table tbody tr:hover { background: #1a2d36; }
 .customer-table-wrap { border-color: #334750; }
+
+/* Keep dashboard queues in the document scroll flow and prevent narrow badges. */
+.dashboard-work-card { overflow: visible; }
+.dashboard-work-card .dashboard-followups { overflow: visible; }
+.dashboard-work-card.dashboard-insights { overflow: visible; }
+.dashboard-work-card > .empty { overflow: visible; }
+.dashboard-work-card .dashboard-transfer { grid-template-columns: 36px minmax(0, 1fr); }
+.dashboard-work-card .dashboard-transfer > .badge {
+  grid-column: 2;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  width: max-content;
+  max-width: 100%;
+  white-space: nowrap;
+  word-break: normal;
+  overflow-wrap: normal;
+}
+
+/* Dialogs scroll inside the viewport without shifting the page behind them. */
+.command-palette {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  max-height: min(78dvh, 720px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+@media (max-width: 640px) {
+  .command-palette { max-height: calc(100dvh - 2rem); }
+}
 
 /* Stronger section titles and intentional link affordance across the workspace. */
 .content h2:not(.customer-search-heading h2) {

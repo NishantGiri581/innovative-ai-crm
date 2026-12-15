@@ -1,5 +1,5 @@
 [Unit]
-Description=Innovative Ai CRM integrations outbox (deliver queued WhatsApp/email/calendar/accounting work)
+Description=Business CRM integrations outbox (deliver queued WhatsApp/email/calendar/accounting work)
 After=postgresql.service postgresql@16-main.service
 
 [Service]

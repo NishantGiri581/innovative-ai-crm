@@ -13,7 +13,9 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFError, TTFont
-from reportlab.platypus import Paragraph, SimpleDocTemplate
+from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer
+
+from config.branding import BRAND_FULL_LOGO, BRAND_NAME
 
 INK = colors.HexColor("#122832")
 ACCENT = colors.HexColor("#155B65")
@@ -69,6 +71,10 @@ def render_voucher(number, version, issued, snapshot):
     if sum(len(line) for _, lines in sections for line in lines) > 100_000:
         raise VoucherPDFError("The voucher is too long. Select a shorter itinerary or use the reservation schedule.")
     story = [
+        Image(str(settings.BASE_DIR / "static" / BRAND_FULL_LOGO), width=180, height=62, kind="proportional"),
+        Spacer(1, 8),
+        Paragraph(BRAND_NAME, ParagraphStyle("brand", fontName="Helvetica-Bold", fontSize=11, textColor=ACCENT)),
+        Spacer(1, 10),
         Paragraph("Travel voucher", styles["title"]),
         Paragraph(f"{number}  /  Version {version}  /  Issued {issued}", styles["meta"]),
     ]
