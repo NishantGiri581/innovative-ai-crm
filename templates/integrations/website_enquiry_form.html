@@ -12,11 +12,11 @@
   <meta property="og:title" content="{{ brand.name }} | Enquire">
   <meta property="og:description" content="{{ brand.description }}">
   <meta property="og:type" content="website">
-  <meta property="og:image" content="{{ request.scheme }}://{{ request.get_host }}{% static brand.full_logo %}">
+  <meta property="og:image" content="{% if request.is_secure %}{{ request.scheme }}://{{ request.get_host }}{% endif %}{% static brand.full_logo %}">
   <meta name="twitter:card" content="summary">
   <meta name="twitter:title" content="{{ brand.name }} | Enquire">
   <meta name="twitter:description" content="{{ brand.description }}">
-  <meta name="twitter:image" content="{{ request.scheme }}://{{ request.get_host }}{% static brand.full_logo %}">
+  <meta name="twitter:image" content="{% if request.is_secure %}{{ request.scheme }}://{{ request.get_host }}{% endif %}{% static brand.full_logo %}">
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
   <link rel="icon" href="{% static brand.favicon_ico %}" sizes="any">
   <link rel="icon" href="{% static brand.favicon_16 %}" sizes="16x16" type="image/png">
