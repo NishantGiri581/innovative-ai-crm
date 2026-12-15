@@ -42,6 +42,21 @@ jobs:
       - name: Install Vercel CLI
         if: steps.revision.outputs.current == 'true'
         run: npm install --global vercel@58.4.4 --no-audit --no-fund
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6.8.0 (pinned 2026-11-26)
+        if: steps.revision.outputs.current == 'true'
+        with:
+          version: "0.11.29"
+      - name: Install CRM runtime dependencies
+        if: steps.revision.outputs.current == 'true'
+        run: uv sync --locked --no-dev --python 3.12
+      - name: Apply production database migrations
+        if: steps.revision.outputs.current == 'true'
+        env:
+          DJANGO_SETTINGS_MODULE: config.settings.vercel
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: vercel env run -e production -- uv run --no-sync python manage.py migrate --noinput
       - name: Deploy to the existing CRM project
         if: steps.revision.outputs.current == 'true'
         env:
