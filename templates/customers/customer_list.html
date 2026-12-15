@@ -2,18 +2,26 @@
 {% block title %}Customers{% endblock %}
 {% block content %}
 <div class="page-head">
-  <div><h1>Customers</h1><p>Search by phone number first to avoid duplicates.</p></div>
+  <div class="customer-page-intro">
+    <p class="customer-page-kicker"><svg aria-hidden="true"><use href="#icon-users"/></svg> Guest relationships</p>
+    <h1>Customers <span class="customer-count-pill">{{ page.paginator.count }} total</span></h1>
+    <p>Keep every guest, trip, and conversation in one place.</p>
+  </div>
   <div class="actions">
-    <a class="btn" href="{% url 'travel:tracking_reminders' %}">Travel reminders</a>
-    <a class="btn btn-primary" href="{% url 'customers:create' %}">Add customer</a>
+    <a class="btn btn-secondary" href="{% url 'travel:tracking_reminders' %}">Travel reminders</a>
+    <a class="btn btn-primary" href="{% url 'customers:create' %}"><svg class="btn-icon" aria-hidden="true"><use href="#icon-plus"/></svg>Add customer</a>
   </div>
 </div>
 
-<form class="card lookup" method="get" role="search">
+<form class="card lookup customer-search" method="get" role="search">
+  <div class="customer-search-heading">
+    <span class="customer-search-icon"><svg aria-hidden="true"><use href="#icon-search"/></svg></span>
+    <div><h2>Find a customer</h2><p>Search by phone number first to avoid duplicate records.</p></div>
+  </div>
   <div class="filters">
     <div class="field grow">
       <label for="q">Phone number or name</label>
-      <input id="q" type="search" name="q" value="{{ q }}" placeholder="e.g. 98765 43210 or Rahul" autofocus>
+      <input id="q" type="search" name="q" value="{{ q }}" placeholder="Try a phone number or guest name" autofocus>
     </div>
     {% if branches|length > 1 %}
     <div class="field"><label for="branch">Branch</label>
@@ -47,16 +55,16 @@
     {% endif %}
   </div>
 {% else %}
-<div class="card table-wrap">
-  <table class="data">
+<div class="card table-wrap customer-table-wrap">
+  <table class="data customer-table">
     <thead><tr><th scope="col">Name</th><th scope="col">Phone</th><th scope="col">City</th><th scope="col">Branch</th><th scope="col">Assigned to</th><th scope="col">Updated</th></tr></thead>
     <tbody>
     {% for c in page %}
       <tr>
-        <td><a href="{% url 'customers:detail' c.pk %}">{{ c.name }}</a></td>
-        <td class="nowrap">{{ c.phone|phone }}{% if c.alt_phone %}<br><span class="muted">{{ c.alt_phone|phone }}</span>{% endif %}</td>
-        <td>{{ c.city|default:"—" }}</td>
-        <td>{{ c.branch.name }}</td>
+        <td><div class="customer-name-cell"><span class="customer-avatar" aria-hidden="true">{{ c.name|first|upper }}</span><div><a class="customer-name-link" href="{% url 'customers:detail' c.pk %}">{{ c.name }}</a><span class="customer-cell-hint">Customer profile</span></div></div></td>
+        <td class="nowrap"><a class="customer-phone" href="tel:{{ c.phone }}">{{ c.phone|phone }}</a>{% if c.alt_phone %}<br><span class="muted customer-alt-phone">Alt. {{ c.alt_phone|phone }}</span>{% endif %}</td>
+        <td><span class="customer-city">{{ c.city|default:"—" }}</span></td>
+        <td><span class="customer-branch">{{ c.branch.name }}</span></td>
         <td>{{ c.assigned_to }}</td>
         <td class="muted nowrap">{{ c.updated_at|date:"d M Y" }}</td>
       </tr>
@@ -66,7 +74,7 @@
     </tbody>
   </table>
 </div>
-<p class="muted">{{ page.paginator.count }} customer{{ page.paginator.count|pluralize }}</p>
+<p class="muted customer-result-count">Showing {{ page.start_index }}–{{ page.end_index }} of {{ page.paginator.count }} customer{{ page.paginator.count|pluralize }}</p>
 {% include "partials/pagination.html" %}
 {% endif %}
 {% endblock %}

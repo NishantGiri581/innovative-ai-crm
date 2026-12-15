@@ -3,7 +3,7 @@
 {% block title %}Dashboard{% endblock %}
 {% block content %}
 <section class="dashboard-hero-shell" aria-label="Dashboard overview">
-  <img class="scenic-welcome-image" src="{% static 'img/dashboard-travel-film-v2.jpg' %}" alt="" fetchpriority="high">
+  <img class="scenic-welcome-image" src="{% static 'img/dashboard-vande-bharat-4k.jpg' %}" alt="" fetchpriority="high">
 <div class="page-head dashboard-welcome scenic-welcome">
   <div class="scenic-welcome-content">
     <p class="dashboard-eyebrow">Tour &amp; travel · Overview</p>
@@ -73,7 +73,7 @@
 {% endif %}
 <div class="dashboard-work-grid stack-top">
   <section class="card dashboard-work-card" aria-labelledby="h-transfers">
-    <div class="card-head"><h2 id="h-transfers">Upcoming transfers</h2></div>
+    <div class="card-head"><h2 id="h-transfers"><span class="dashboard-section-icon dashboard-icon-transfers" aria-hidden="true"><svg><use href="#icon-transfer"/></svg></span><span>Upcoming transfers</span></h2></div>
     {% if transfers %}
     <ul class="dashboard-followups">
       {% for transfer in transfers %}
@@ -96,7 +96,7 @@
     {% endif %}
   </section>
   <section class="card dashboard-work-card table-wrap" aria-labelledby="h-today">
-    <div class="card-head"><h2 id="h-today">Due today <span class="badge today-count">{{ counts.today }}</span></h2><a href="{% url 'followups:list' %}?tab=today{% if selected_branch %}&amp;branch={{ selected_branch.pk }}{% endif %}" aria-label="View all follow-ups due today">View all <span aria-hidden="true">→</span></a></div>
+    <div class="card-head"><h2 id="h-today"><span class="dashboard-section-icon dashboard-icon-due" aria-hidden="true"><svg><use href="#icon-calendar"/></svg></span><span>Due today <span class="badge today-count">{{ counts.today }}</span></span></h2><a href="{% url 'followups:list' %}?tab=today{% if selected_branch %}&amp;branch={{ selected_branch.pk }}{% endif %}" aria-label="View all follow-ups due today">View all <span aria-hidden="true">→</span></a></div>
     {% if today %}
       <ul class="dashboard-followups">{% for f in today %}{% include "followups/_dashboard_item.html" with quick_done=True %}{% endfor %}</ul>
     {% else %}
@@ -105,12 +105,12 @@
   </section>
 {% if overdue %}
   <section class="card dashboard-work-card dashboard-overdue" aria-labelledby="h-overdue">
-    <div class="card-head"><h2 id="h-overdue">Overdue <span class="badge badge-off">{{ counts.overdue }}</span></h2><a href="{% url 'followups:list' %}?tab=overdue{% if selected_branch %}&amp;branch={{ selected_branch.pk }}{% endif %}" aria-label="View all overdue follow-ups">View all <span aria-hidden="true">→</span></a></div>
+    <div class="card-head"><h2 id="h-overdue"><span class="dashboard-section-icon dashboard-icon-overdue" aria-hidden="true"><svg><use href="#icon-clock"/></svg></span><span>Overdue <span class="badge badge-off">{{ counts.overdue }}</span></span></h2><a href="{% url 'followups:list' %}?tab=overdue{% if selected_branch %}&amp;branch={{ selected_branch.pk }}{% endif %}" aria-label="View all overdue follow-ups">View all <span aria-hidden="true">→</span></a></div>
     <ul class="dashboard-followups">{% for f in overdue %}{% include "followups/_dashboard_item.html" %}{% endfor %}</ul>
   </section>
 {% endif %}
   <section class="card dashboard-work-card dashboard-insights" aria-labelledby="h-pipeline">
-    <div class="card-head"><h2 id="h-pipeline">Enquiry pipeline</h2><a href="{% url 'leads:board' %}">View board <span aria-hidden="true">→</span></a></div>
+    <div class="card-head"><h2 id="h-pipeline"><span class="dashboard-section-icon dashboard-icon-pipeline" aria-hidden="true"><svg><use href="#icon-chart"/></svg></span><span>Enquiry pipeline</span></h2><a href="{% url 'leads:board' %}">View board <span aria-hidden="true">→</span></a></div>
     {% for stage in pipeline_stages %}
       <div class="pipeline-meter">
         <div class="meter-label">

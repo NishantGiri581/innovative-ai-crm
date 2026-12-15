@@ -987,8 +987,8 @@ body {
 @media (max-width: 860px) {
   .topbar {
     display: grid;
-    grid-template-columns: 40px minmax(0, 1fr);
-    grid-template-areas: "menu search" "actions actions";
+    grid-template-columns: 40px minmax(0, 1fr) auto;
+    grid-template-areas: "menu search actions";
     align-items: center;
     gap: .45rem .65rem;
     padding: .55rem .75rem;
@@ -998,28 +998,36 @@ body {
   .workspace-search button { padding: .25rem; }
   .workspace-actions {
     grid-area: actions;
-    width: 100%;
+    width: auto;
+    min-width: 0;
     justify-content: flex-end;
     flex-wrap: nowrap;
     gap: .45rem;
   }
-  .workspace-branch { flex: 1 1 180px; min-width: 0; margin-right: auto; flex-wrap: nowrap; gap: .4rem; }
-  .workspace-branch select { flex: 1 1 120px; width: auto; min-width: 0; max-width: 220px; }
+  .workspace-branch { flex: 0 1 auto; min-width: 0; margin-right: 0; flex-wrap: nowrap; gap: .4rem; }
+  .workspace-branch select { flex: 0 1 220px; width: auto; min-width: 0; max-width: 220px; }
   .workspace-branch .btn { min-height: 40px; padding: .45rem .75rem; }
   .dashboard-icon-link { width: 40px; height: 40px; }
   .workspace-actions > .btn-primary { min-height: 40px; padding: .5rem .8rem; white-space: nowrap; }
 }
+@media (max-width: 640px) {
+  .topbar { grid-template-columns: 36px minmax(0, 1fr) auto; gap: .4rem; padding-inline: .6rem; }
+  .nav-toggle { width: 36px; height: 36px; }
+  .workspace-search { min-height: 38px; padding-inline: .3rem; }
+  .workspace-search input { font-size: .82rem; }
+  .search-shortcut { display: none; }
+  .workspace-actions { gap: .3rem; }
+  .workspace-actions > .btn { flex: 0 0 auto; }
+  .workspace-branch { gap: .25rem; }
+  .workspace-branch select { width: clamp(5.25rem, 23vw, 8rem); flex: 0 1 auto; padding-left: .45rem; padding-right: 1.65rem; background-position: right .4rem center; background-size: 15px 15px; font-size: .78rem; }
+  .workspace-branch .btn { min-height: 38px; padding: .4rem .5rem; font-size: .78rem; }
+  .dashboard-icon-link { width: 36px; height: 36px; }
+  .workspace-actions > .btn-primary { width: 36px; height: 36px; min-height: 36px; padding: 0; justify-content: center; }
+  .workspace-actions > .btn-primary span { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+}
 @media (max-width: 480px) {
-  .topbar { gap: .4rem .55rem; padding: .5rem .65rem; }
-  .workspace-search input { font-size: .88rem; }
-  .workspace-actions { gap: .35rem; }
-  .workspace-branch { flex-basis: 0; }
-  .workspace-branch .btn { padding-inline: .55rem; }
-  .workspace-actions > .btn-primary { width: 40px; padding: 0; justify-content: center; }
-  .workspace-actions > .btn-primary span {
-    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
-    overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
-  }
+  .topbar { gap: .3rem; padding-inline: .45rem; }
+  .workspace-search input { font-size: .76rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   .nav-toggle, .dashboard-icon-link, .workspace-actions > .btn, .workspace-search { transition: none; }
@@ -1612,19 +1620,14 @@ body {
   .dashboard-work-card:hover { transform: none; }
 }
 .dashboard-work-grid {
-  grid-template-columns: repeat(4, minmax(280px, 1fr));
-  column-gap: clamp(.75rem, 1.2vw, 1.4rem);
-  row-gap: 1.25rem;
-  overflow-x: auto;
-  overflow-y: hidden;
-  overscroll-behavior-x: contain;
-  scroll-snap-type: x proximity;
-  scrollbar-width: thin;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: 0;
+  row-gap: clamp(1.25rem, 2vw, 2rem);
+  overflow: visible;
 }
 .dashboard-work-card {
-  min-height: clamp(360px, 22vw, 500px);
+  min-height: clamp(320px, 28vw, 460px);
   aspect-ratio: auto;
-  scroll-snap-align: start;
 }
 .dashboard-work-card.dashboard-insights { overflow-y: auto; }
 tr.row-flag td { background: #fffbeb; }
@@ -1794,11 +1797,17 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   background-color: #314554;
   background-image:
     linear-gradient(0deg, rgb(14 29 38 / .86) 0%, rgb(14 29 38 / .48) 48%, rgb(14 29 38 / .04) 100%),
-    var(--page-banner-image, url("../img/dashboard-travel-film-v2.jpg"));
+    var(--page-banner-image, url("../img/banners/coastal-journey-4k.jpg"));
   background-position: center, center 48%;
   background-size: cover;
   box-shadow: 0 8px 22px rgb(29 45 43 / .12);
   color: #fff;
+}
+.content:has(> .page-head:not(.dashboard-welcome)) { padding-top: 0; }
+.content > .page-head:not(.dashboard-welcome) {
+  min-height: clamp(320px, 24vw, 400px);
+  margin: 0 calc(1px - clamp(.85rem, 2.2vw, 1.5rem)) 1.5rem calc(-1 * clamp(.85rem, 2.2vw, 1.5rem));
+  border-radius: 0 14px 24px 24px;
 }
 .content > .page-head:not(.dashboard-welcome) h1 {
   margin-bottom: .35rem;
@@ -1814,100 +1823,972 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 .content > .page-head:not(.dashboard-welcome) .badge { border-color: rgb(255 255 255 / .3); }
 
 /* Customer pages: coast, gardens, and highland scenery */
-body[data-view="customers:list"] { --page-banner-image: url("../img/destinations/goa.jpg"); }
-body[data-view="customers:create"] { --page-banner-image: url("../img/destinations/agra.jpg"); }
-body[data-view="customers:detail"] { --page-banner-image: url("../img/destinations/kerala.jpg"); }
-body[data-view="customers:update"] { --page-banner-image: url("../img/destinations/bali.jpg"); }
-body[data-view="customers:duplicates"] { --page-banner-image: url("../img/dashboard-dubai.jpg"); }
+body[data-view="customers:list"] { --page-banner-image: url("../img/banners/customers-goa-4k.jpg"); }
+body[data-view="customers:create"] { --page-banner-image: url("../img/banners/agra-4k.jpg"); }
+body[data-view="customers:detail"] { --page-banner-image: url("../img/banners/kerala-4k.jpg"); }
+body[data-view="customers:update"] { --page-banner-image: url("../img/banners/bali-coast-4k.jpg"); }
+body[data-view="customers:duplicates"] { --page-banner-image: url("../img/banners/dubai-skyline-4k.jpg"); }
 
 /* Enquiries and follow-ups */
-body[data-view="leads:list"] { --page-banner-image: url("../img/dashboard-dubai.jpg"); }
-body[data-view="leads:board"] { --page-banner-image: url("../img/dashboard-travel-film-v2.jpg"); }
-body[data-view="leads:create"] { --page-banner-image: url("../img/destinations/agra.jpg"); }
-body[data-view="leads:detail"] { --page-banner-image: url("../img/dashboard-mountain-v1.jpg"); }
-body[data-view="leads:update"] { --page-banner-image: url("../img/destinations/kerala.jpg"); }
-body[data-view="leads:pipelines"] { --page-banner-image: url("../img/destinations/bali.jpg"); }
-body[data-view="leads:pipeline_detail"] { --page-banner-image: url("../img/dashboard-bali.jpg"); }
-body[data-view="followups:list"] { --page-banner-image: url("../img/dashboard-mountain-v1.jpg"); }
-body[data-view="communications:list"] { --page-banner-image: url("../img/dashboard-bali.jpg"); }
-body[data-view="communications:detail"] { --page-banner-image: url("../img/destinations/dubai.jpg"); }
+body[data-view="leads:list"] { --page-banner-image: url("../img/banners/dubai-skyline-4k.jpg"); }
+body[data-view="leads:board"] { --page-banner-image: url("../img/banners/coastal-journey-4k.jpg"); }
+body[data-view="leads:create"] { --page-banner-image: url("../img/banners/agra-4k.jpg"); }
+body[data-view="leads:detail"] { --page-banner-image: url("../img/banners/himalaya-4k.jpg"); }
+body[data-view="leads:update"] { --page-banner-image: url("../img/banners/kerala-4k.jpg"); }
+body[data-view="leads:pipelines"] { --page-banner-image: url("../img/banners/bali-coast-4k.jpg"); }
+body[data-view="leads:pipeline_detail"] { --page-banner-image: url("../img/banners/bali-terraces-4k.jpg"); }
+body[data-view="followups:list"] { --page-banner-image: url("../img/banners/himalaya-4k.jpg"); }
+body[data-view="communications:list"] { --page-banner-image: url("../img/banners/bali-terraces-4k.jpg"); }
+body[data-view="communications:detail"] { --page-banner-image: url("../img/banners/dubai-desert-4k.jpg"); }
 
 /* Reports, campaigns, and imports */
-body[data-view="reports:dashboard"] { --page-banner-image: url("../img/dashboard-travel-film-v2.jpg"); }
-body[data-view="marketing:index"] { --page-banner-image: url("../img/destinations/bali.jpg"); }
-body[data-view="marketing:campaign"] { --page-banner-image: url("../img/dashboard-dubai.jpg"); }
-body[data-view="marketing:lead"] { --page-banner-image: url("../img/destinations/agra.jpg"); }
-body[data-view="marketing:consent"] { --page-banner-image: url("../img/destinations/goa.jpg"); }
+body[data-view="reports:dashboard"] { --page-banner-image: url("../img/banners/coastal-journey-4k.jpg"); }
+body[data-view="marketing:index"] { --page-banner-image: url("../img/banners/bali-coast-4k.jpg"); }
+body[data-view="marketing:campaign"] { --page-banner-image: url("../img/banners/dubai-skyline-4k.jpg"); }
+body[data-view="marketing:lead"] { --page-banner-image: url("../img/banners/agra-4k.jpg"); }
+body[data-view="marketing:consent"] { --page-banner-image: url("../img/banners/customers-goa-4k.jpg"); }
 body[data-view="marketing:campaign_create"],
-body[data-view="marketing:campaign_edit"] { --page-banner-image: url("../img/destinations/kerala.jpg"); }
-body[data-view="marketing:draft"] { --page-banner-image: url("../img/destinations/agra.jpg"); }
-body[data-view="marketing:policy"] { --page-banner-image: url("../img/dashboard-mountain-v1.jpg"); }
-body[data-view="imports:upload"] { --page-banner-image: url("../img/dashboard-bali.jpg"); }
-body[data-view="imports:preview"] { --page-banner-image: url("../img/destinations/dubai.jpg"); }
+body[data-view="marketing:campaign_edit"] { --page-banner-image: url("../img/banners/kerala-4k.jpg"); }
+body[data-view="marketing:draft"] { --page-banner-image: url("../img/banners/agra-4k.jpg"); }
+body[data-view="marketing:policy"] { --page-banner-image: url("../img/banners/himalaya-4k.jpg"); }
+body[data-view="imports:upload"] { --page-banner-image: url("../img/banners/bali-terraces-4k.jpg"); }
+body[data-view="imports:preview"] { --page-banner-image: url("../img/banners/dubai-desert-4k.jpg"); }
 
 /* Team, branches, and workspace tools */
-body[data-view="staff:list"] { --page-banner-image: url("../img/destinations/kashmir.jpg"); }
-body[data-view="staff:detail"] { --page-banner-image: url("../img/destinations/kerala.jpg"); }
+body[data-view="staff:list"] { --page-banner-image: url("../img/banners/kashmir-4k.jpg"); }
+body[data-view="staff:detail"] { --page-banner-image: url("../img/banners/kerala-4k.jpg"); }
 body[data-view="staff:create"],
-body[data-view="staff:update"] { --page-banner-image: url("../img/destinations/agra.jpg"); }
-body[data-view="staff:reset_password"] { --page-banner-image: url("../img/dashboard-bali.jpg"); }
-body[data-view="accounts:password_change"] { --page-banner-image: url("../img/dashboard-mountain-v1.jpg"); }
-body[data-view="accounts:workspace_search"] { --page-banner-image: url("../img/dashboard-dubai.jpg"); }
-body[data-view="organizations:branch_list"] { --page-banner-image: url("../img/destinations/goa.jpg"); }
-body[data-view="organizations:branch_create"] { --page-banner-image: url("../img/destinations/bali.jpg"); }
-body[data-view="organizations:branch_update"] { --page-banner-image: url("../img/destinations/agra.jpg"); }
-body[data-view="organizations:business"] { --page-banner-image: url("../img/dashboard-dubai.jpg"); }
-body[data-view="audit:list"] { --page-banner-image: url("../img/dashboard-mountain-v1.jpg"); }
-body[data-view="assistant:home"] { --page-banner-image: url("../img/dashboard-bali.jpg"); }
-body[data-view="assistant:local_draft"] { --page-banner-image: url("../img/destinations/kashmir.jpg"); }
+body[data-view="staff:update"] { --page-banner-image: url("../img/banners/agra-4k.jpg"); }
+body[data-view="staff:reset_password"] { --page-banner-image: url("../img/banners/bali-terraces-4k.jpg"); }
+body[data-view="accounts:password_change"] { --page-banner-image: url("../img/banners/himalaya-4k.jpg"); }
+body[data-view="accounts:workspace_search"] { --page-banner-image: url("../img/banners/dubai-skyline-4k.jpg"); }
+body[data-view="organizations:branch_list"] { --page-banner-image: url("../img/banners/customers-goa-4k.jpg"); }
+body[data-view="organizations:branch_create"] { --page-banner-image: url("../img/banners/bali-coast-4k.jpg"); }
+body[data-view="organizations:branch_update"] { --page-banner-image: url("../img/banners/agra-4k.jpg"); }
+body[data-view="organizations:business"] { --page-banner-image: url("../img/banners/dubai-skyline-4k.jpg"); }
+body[data-view="audit:list"] { --page-banner-image: url("../img/banners/himalaya-4k.jpg"); }
+body[data-view="assistant:home"] { --page-banner-image: url("../img/banners/bali-terraces-4k.jpg"); }
+body[data-view="assistant:local_draft"] { --page-banner-image: url("../img/banners/kashmir-4k.jpg"); }
 
 /* Travel operations use a different landscape for each workflow */
-body[data-view="travel:operations"] { --page-banner-image: url("../img/dashboard-travel-film-v2.jpg"); }
-body[data-view="travel:tracking_reminders"] { --page-banner-image: url("../img/dashboard-mountain-v1.jpg"); }
-body[data-view="travel:tracking_index"] { --page-banner-image: url("../img/destinations/kashmir.jpg"); }
-body[data-view="travel:tracking_consent"] { --page-banner-image: url("../img/destinations/kerala.jpg"); }
-body[data-view^="travel:tracking_visa"] { --page-banner-image: url("../img/destinations/agra.jpg"); }
-body[data-view^="travel:tracking_insurance"] { --page-banner-image: url("../img/destinations/dubai.jpg"); }
-body[data-view^="travel:tracking_document"] { --page-banner-image: url("../img/dashboard-bali.jpg"); }
-body[data-view="travel:destination_list"] { --page-banner-image: url("../img/destinations/bali.jpg"); }
-body[data-view="travel:destination_create"] { --page-banner-image: url("../img/destinations/agra.jpg"); }
-body[data-view="travel:package_list"] { --page-banner-image: url("../img/destinations/kerala.jpg"); }
-body[data-view="travel:package_create"] { --page-banner-image: url("../img/destinations/dubai.jpg"); }
-body[data-view="travel:supplier_list"] { --page-banner-image: url("../img/destinations/goa.jpg"); }
-body[data-view="travel:supplier_detail"] { --page-banner-image: url("../img/dashboard-bali.jpg"); }
+body[data-view="travel:operations"] { --page-banner-image: url("../img/banners/coastal-journey-4k.jpg"); }
+body[data-view="travel:tracking_reminders"] { --page-banner-image: url("../img/banners/himalaya-4k.jpg"); }
+body[data-view="travel:tracking_index"] { --page-banner-image: url("../img/banners/kashmir-4k.jpg"); }
+body[data-view="travel:tracking_consent"] { --page-banner-image: url("../img/banners/kerala-4k.jpg"); }
+body[data-view^="travel:tracking_visa"] { --page-banner-image: url("../img/banners/agra-4k.jpg"); }
+body[data-view^="travel:tracking_insurance"] { --page-banner-image: url("../img/banners/dubai-desert-4k.jpg"); }
+body[data-view^="travel:tracking_document"] { --page-banner-image: url("../img/banners/bali-terraces-4k.jpg"); }
+body[data-view="travel:destination_list"] { --page-banner-image: url("../img/banners/bali-coast-4k.jpg"); }
+body[data-view="travel:destination_create"] { --page-banner-image: url("../img/banners/agra-4k.jpg"); }
+body[data-view="travel:package_list"] { --page-banner-image: url("../img/banners/kerala-4k.jpg"); }
+body[data-view="travel:package_create"] { --page-banner-image: url("../img/banners/dubai-desert-4k.jpg"); }
+body[data-view="travel:supplier_list"] { --page-banner-image: url("../img/banners/customers-goa-4k.jpg"); }
+body[data-view="travel:supplier_detail"] { --page-banner-image: url("../img/banners/bali-terraces-4k.jpg"); }
 body[data-view="travel:supplier_create"],
-body[data-view="travel:supplier_edit"] { --page-banner-image: url("../img/destinations/agra.jpg"); }
-body[data-view="travel:departure_list"] { --page-banner-image: url("../img/dashboard-dubai.jpg"); }
-body[data-view="travel:departure_create"] { --page-banner-image: url("../img/dashboard-bali.jpg"); }
-body[data-view="travel:group_tour_create"] { --page-banner-image: url("../img/destinations/goa.jpg"); }
+body[data-view="travel:supplier_edit"] { --page-banner-image: url("../img/banners/agra-4k.jpg"); }
+body[data-view="travel:departure_list"] { --page-banner-image: url("../img/banners/dubai-skyline-4k.jpg"); }
+body[data-view="travel:departure_create"] { --page-banner-image: url("../img/banners/bali-terraces-4k.jpg"); }
+body[data-view="travel:group_tour_create"] { --page-banner-image: url("../img/banners/customers-goa-4k.jpg"); }
 body[data-view="travel:itinerary_create"],
-body[data-view="travel:itinerary_new_revision"] { --page-banner-image: url("../img/dashboard-travel-film-v2.jpg"); }
+body[data-view="travel:itinerary_new_revision"] { --page-banner-image: url("../img/banners/coastal-journey-4k.jpg"); }
 body[data-view="travel:quotation_create"],
-body[data-view="travel:quotation_edit"] { --page-banner-image: url("../img/destinations/kerala.jpg"); }
-body[data-view="travel:quotation_costing"] { --page-banner-image: url("../img/dashboard-dubai.jpg"); }
-body[data-view="travel:confirm_booking"] { --page-banner-image: url("../img/destinations/goa.jpg"); }
+body[data-view="travel:quotation_edit"] { --page-banner-image: url("../img/banners/kerala-4k.jpg"); }
+body[data-view="travel:quotation_costing"] { --page-banner-image: url("../img/banners/dubai-skyline-4k.jpg"); }
+body[data-view="travel:confirm_booking"] { --page-banner-image: url("../img/banners/customers-goa-4k.jpg"); }
 body[data-view="travel:cancel_booking"],
-body[data-view="travel:cancellation_detail"] { --page-banner-image: url("../img/dashboard-mountain-v1.jpg"); }
-body[data-view="travel:finance"] { --page-banner-image: url("../img/destinations/dubai.jpg"); }
-body[data-view="travel:credit_note"] { --page-banner-image: url("../img/destinations/agra.jpg"); }
-body[data-view="travel:invoice_issue"] { --page-banner-image: url("../img/dashboard-bali.jpg"); }
+body[data-view="travel:cancellation_detail"] { --page-banner-image: url("../img/banners/himalaya-4k.jpg"); }
+body[data-view="travel:finance"] { --page-banner-image: url("../img/banners/dubai-desert-4k.jpg"); }
+body[data-view="travel:credit_note"] { --page-banner-image: url("../img/banners/agra-4k.jpg"); }
+body[data-view="travel:invoice_issue"] { --page-banner-image: url("../img/banners/bali-terraces-4k.jpg"); }
 body[data-view="travel:hotel_add"],
-body[data-view="travel:hotel_edit"] { --page-banner-image: url("../img/destinations/kerala.jpg"); }
+body[data-view="travel:hotel_edit"] { --page-banner-image: url("../img/banners/kerala-4k.jpg"); }
 body[data-view="travel:service_add"],
-body[data-view="travel:service_edit"] { --page-banner-image: url("../img/destinations/bali.jpg"); }
-body[data-view="travel:voucher_reservation"] { --page-banner-image: url("../img/dashboard-travel-film-v2.jpg"); }
+body[data-view="travel:service_edit"] { --page-banner-image: url("../img/banners/bali-coast-4k.jpg"); }
+body[data-view="travel:voucher_reservation"] { --page-banner-image: url("../img/banners/coastal-journey-4k.jpg"); }
 
 /* Integrations */
-body[data-view="integrations:dashboard"] { --page-banner-image: url("../img/dashboard-dubai.jpg"); }
-body[data-view="integrations:queue_health"] { --page-banner-image: url("../img/destinations/agra.jpg"); }
-body[data-view="integrations:accounting"] { --page-banner-image: url("../img/destinations/goa.jpg"); }
-body[data-view="integrations:accounting_settings"] { --page-banner-image: url("../img/destinations/kerala.jpg"); }
-body[data-view="sales:close_won"] { --page-banner-image: url("../img/dashboard-mountain-v1.jpg"); }
+body[data-view="integrations:dashboard"] { --page-banner-image: url("../img/banners/dubai-skyline-4k.jpg"); }
+body[data-view="integrations:queue_health"] { --page-banner-image: url("../img/banners/agra-4k.jpg"); }
+body[data-view="integrations:accounting"] { --page-banner-image: url("../img/banners/customers-goa-4k.jpg"); }
+body[data-view="integrations:accounting_settings"] { --page-banner-image: url("../img/banners/kerala-4k.jpg"); }
+body[data-view="sales:close_won"] { --page-banner-image: url("../img/banners/himalaya-4k.jpg"); }
 
 @media (max-width: 640px) {
   .content > .page-head:not(.dashboard-welcome) {
-    min-height: 176px;
+    min-height: 252px;
+    margin: 0 calc(1px - .75rem) 1.5rem -.75rem;
     padding: 1.1rem;
+    border-radius: 0 12px 18px 18px;
     background-position: center, 56% center;
   }
+}
+
+/* Classic paper-and-ink finish shared across the CRM. */
+:root {
+  --text: #28251f;
+  --text-muted: #716859;
+  --surface: #fff;
+  --surface-raised: #fff;
+  --border: #e5dece;
+  --shadow: 0 2px 8px rgb(45 38 25 / .045);
+  --shadow-lg: 0 14px 32px rgb(45 38 25 / .12);
+}
+body { background: var(--surface); }
+.main { background: var(--surface); }
+.sidebar {
+  background: #fff;
+  border-right: 1px solid var(--border);
+  box-shadow: 2px 0 12px rgb(45 38 25 / .025);
+}
+.brand-name { color: var(--brand-navy); }
+.brand-name small { color: var(--text-muted); }
+.nav-section { color: #887144; }
+.sidebar .nav a {
+  border-radius: 8px;
+  color: #514c41;
+}
+.sidebar .nav a:hover {
+  background: #f4f0e5;
+  color: var(--brand-navy);
+}
+.sidebar .nav a[aria-current="page"] {
+  border-color: #eadfbe;
+  background: #f5efdf;
+  box-shadow: inset 3px 0 var(--brand-gold);
+  color: var(--brand-navy);
+}
+.sidebar .nav a[aria-current="page"] .nav-icon { color: var(--brand-gold-dark); }
+.sidebar .nav .nav-assistant,
+.sidebar .nav .nav-assistant[aria-current="page"] {
+  border-color: #e7dfcb;
+  background: #f7f4eb;
+  box-shadow: none;
+  color: var(--brand-navy);
+}
+.sidebar .nav .nav-assistant .nav-icon { color: var(--brand-gold-dark); }
+.sidebar-account { border: 1px solid var(--border); border-radius: 10px; background: #fff; }
+.topbar {
+  background: #fff;
+  border-bottom-color: var(--border);
+  box-shadow: 0 2px 8px rgb(45 38 25 / .025);
+}
+.content { padding-block: clamp(1rem, 2.2vw, 1.75rem); }
+.card {
+  border-color: var(--border);
+  border-radius: 14px;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow);
+}
+.dashboard-work-card,
+.dashboard-work-card .card-head,
+.dashboard-work-card .queue-empty,
+.dashboard-work-card .dashboard-followup,
+.dashboard-work-card .pipeline-meter,
+.dashboard-destinations .destination-card,
+.workspace-search,
+.bulk-toolbar,
+.quick-filters a,
+table.data th { background-color: #fff; }
+.card-head h2, .page-head h1 { letter-spacing: -.02em; }
+.table-wrap {
+  border-radius: 10px;
+  scrollbar-color: #c7b987 #f3f0e8;
+}
+table.data th {
+  border-bottom: 1px solid #d8c99d;
+  background: #fff;
+  color: #615741;
+}
+table.data tbody tr:hover { background: #f7f3e8; }
+input[type=text], input[type=password], input[type=email], input[type=tel], input[type=search],
+input[type=number], input[type=date], input[type=datetime-local], select, textarea {
+  border-color: #d7cfbd;
+  border-radius: 8px;
+  background: #fff;
+}
+.btn { border-radius: 8px; }
+.btn-primary { box-shadow: 0 1px 2px rgb(6 74 122 / .16); }
+.btn-secondary { border-color: #ddd5c4; background: #fff; }
+.btn-secondary:hover { border-color: #c9b77f; background: #f7f2e4; }
+.badge { color: #514a3c; }
+.content > .page-head:not(.dashboard-welcome) {
+  border-radius: 14px;
+  box-shadow: 0 5px 16px rgb(29 45 43 / .1);
+}
+@media (max-width: 860px) {
+  .sidebar { border-right: 0; }
+  .sidebar-account { border: 0; border-top: 1px solid var(--border); border-radius: 0; }
+}
+
+/* Customer workspace: a warmer, more personal guest directory. */
+body[data-view^="customers:"] .content { --customer-accent: #92712c; }
+body[data-view="customers:list"] .customer-page-intro h1 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .8rem;
+}
+.customer-page-kicker {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  margin: 0 0 .45rem !important;
+  color: #f2d991 !important;
+  font-size: .78rem;
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.customer-page-kicker svg { width: 17px; height: 17px; }
+.customer-count-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  padding: .25rem .7rem;
+  border: 1px solid rgb(255 255 255 / .35);
+  border-radius: 999px;
+  background: rgb(255 255 255 / .14);
+  color: #fff;
+  font-size: .78rem;
+  font-weight: 600;
+  letter-spacing: .02em;
+  vertical-align: middle;
+}
+.customer-search {
+  display: grid;
+  gap: 1rem;
+  border-color: #e4ddce;
+  background: #fff;
+}
+.customer-search-heading {
+  display: flex;
+  align-items: center;
+  gap: .8rem;
+}
+.customer-search-heading h2 { margin: 0; font-size: 1.05rem; }
+.customer-search-heading p { margin: .15rem 0 0; color: var(--text-muted); font-size: .88rem; }
+.customer-search-icon {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  place-items: center;
+  border: 1px solid #eadfbe;
+  border-radius: 12px;
+  background: #f8f3e7;
+  color: #876a2f;
+}
+.customer-search-icon svg { width: 20px; height: 20px; }
+.customer-search .filters { align-items: flex-end; gap: .75rem; margin: 0; }
+.customer-search .field { margin: 0; }
+.customer-search .field.grow { flex: 1 1 360px; min-width: min(100%, 280px); }
+.customer-search .field:not(.grow) { flex: 0 1 220px; min-width: 180px; max-width: 260px; }
+.customer-search .field > label { color: #454033; font-size: .86rem; }
+.customer-search input[type=search],
+.customer-search select { width: 100%; min-width: 0; min-height: 48px; border-color: #d8d0bf; background: #fff; }
+.customer-search select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 2.75rem;
+  background-color: #fff;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%23615a4d' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
+  background-position: right .9rem center;
+  background-repeat: no-repeat;
+  background-size: 18px 18px;
+  cursor: pointer;
+}
+.customer-search .filters > .btn { flex: 0 0 auto; min-width: 112px; min-height: 48px; white-space: nowrap; }
+.customer-table-wrap { padding: .5rem 1.25rem; border-color: #e4ddce; background: #fff; }
+.customer-table { border-collapse: separate !important; border-spacing: 0; }
+.customer-table th { padding-block: .8rem !important; color: #77705f !important; font-size: .72rem !important; letter-spacing: .1em !important; }
+.customer-table td { padding-block: .9rem !important; vertical-align: middle !important; }
+.customer-name-cell { display: flex; min-width: 180px; align-items: center; gap: .7rem; }
+.customer-avatar {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  place-items: center;
+  border: 1px solid #e8dab3;
+  border-radius: 50%;
+  background: #f8f2e3;
+  color: #705a2c;
+  font-size: .95rem;
+  font-weight: 700;
+}
+.customer-name-link { color: var(--brand-navy); font-weight: 700; text-decoration: none; }
+.customer-name-link:hover { color: var(--brand-primary); text-decoration: underline; text-underline-offset: 3px; }
+.customer-cell-hint { display: block; margin-top: .1rem; color: #8a8272; font-size: .72rem; }
+.customer-phone { color: #3e4f59; font-weight: 600; text-decoration: none; }
+.customer-phone:hover { color: var(--brand-primary); text-decoration: underline; text-underline-offset: 3px; }
+.customer-alt-phone { font-size: .76rem; }
+.customer-city { color: #4c6257; font-weight: 600; }
+.customer-branch { display: inline-block; padding: .22rem .55rem; border: 1px solid #e8e2d5; border-radius: 999px; background: #faf9f5; color: #665f52; font-size: .78rem; font-weight: 600; }
+.customer-result-count { margin: .7rem 0 0; font-size: .85rem; }
+.customer-table tbody tr { transition: background-color .16s ease; }
+.customer-table tbody tr:hover { background: #fcfaf5; }
+body[data-view^="customers:"] .card { border-color: #e4ddce; }
+body[data-view^="customers:"] .form input,
+body[data-view^="customers:"] .form select,
+body[data-view^="customers:"] .form textarea { background: #fff; }
+@media (max-width: 640px) {
+  .customer-search { gap: .8rem; padding: .9rem; }
+  .customer-search-heading { align-items: flex-start; }
+  .customer-search .filters { align-items: flex-end; }
+  .customer-search .field.grow,
+  .customer-search .field,
+  .customer-search .field:not(.grow) { width: 100%; max-width: none; }
+  .customer-search .filters > .btn { width: auto; min-width: 128px; }
+  .customer-table-wrap { padding-inline: .75rem; }
+  .customer-table td { padding-block: .7rem !important; }
+}
+
+/* Dashboard hero copy stays crisp over the scenic train photo. */
+.dashboard-hero-shell::before {
+  background:
+    linear-gradient(90deg, rgb(7 18 27 / .38) 0%, rgb(7 18 27 / .2) 42%, rgb(7 18 27 / 0) 78%),
+    linear-gradient(180deg, rgb(8 18 26 / .04), rgb(8 18 26 / .14) 58%, rgb(8 18 26 / .32));
+}
+.dashboard-hero-shell,
+.dashboard-hero-shell * { font-family: var(--font); }
+.dashboard-welcome .scenic-welcome-content {
+  width: min(60%, 740px);
+  max-width: 740px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.dashboard-welcome .dashboard-eyebrow {
+  display: block;
+  margin-bottom: .7rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #f6d990 !important;
+  font-size: .75rem;
+  font-weight: 700;
+  letter-spacing: .11em;
+  text-transform: uppercase;
+}
+.dashboard-welcome .dashboard-eyebrow::before {
+  display: inline-block;
+  width: 1.6rem;
+  height: 2px;
+  margin: 0 .5rem .2rem 0;
+  background: #f6d990;
+  content: "";
+}
+.dashboard-welcome h1 {
+  margin-bottom: .65rem;
+  color: #fff;
+  font-size: clamp(2.1rem, 3.6vw, 3.25rem);
+  line-height: 1.12;
+  letter-spacing: -.035em;
+  text-shadow: 0 2px 12px rgb(0 0 0 / .42);
+}
+.dashboard-welcome .scenic-welcome-content > p:not(.dashboard-eyebrow) {
+  max-width: 38rem;
+  margin-bottom: 0;
+  color: rgb(255 255 255 / .96);
+  font-size: clamp(1rem, 1.2vw, 1.2rem);
+  font-weight: 500;
+  line-height: 1.6;
+  text-shadow: 0 1px 8px rgb(0 0 0 / .42);
+}
+.dashboard-welcome .scenic-welcome-content .actions { margin-top: 1.15rem; }
+.dashboard-welcome .dashboard-assistant {
+  border-color: rgb(255 255 255 / .72);
+  background: rgb(255 255 255 / .16);
+  color: #fff;
+  font-weight: 700;
+  box-shadow: 0 4px 14px rgb(0 0 0 / .14);
+}
+.dashboard-welcome .dashboard-assistant:hover { background: rgb(255 255 255 / .25); }
+.dashboard-hero-shell .dashboard-stats .stat-link {
+  border-color: rgb(255 255 255 / .52);
+  background: rgb(8 25 36 / .68);
+  box-shadow: 0 10px 26px rgb(0 0 0 / .2);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+.dashboard-hero-shell .dashboard-stats .stat-link:hover { background: rgb(8 25 36 / .78); }
+.dashboard-hero-shell .dashboard-stats .label,
+.dashboard-hero-shell .dashboard-stats .small,
+.dashboard-hero-shell .dashboard-stats .muted { color: rgb(255 255 255 / .94); }
+.dashboard-hero-shell .dashboard-stats .label { font-size: .84rem; letter-spacing: .015em; }
+.dashboard-hero-shell .dashboard-stats .value {
+  color: #fff;
+  font-size: clamp(1.55rem, 2vw, 1.9rem);
+  font-weight: 700;
+  text-shadow: 0 1px 6px rgb(0 0 0 / .26);
+}
+@media (max-width: 640px) {
+  .dashboard-hero-shell::before {
+    background:
+      linear-gradient(90deg, rgb(7 18 27 / .32), rgb(7 18 27 / .06) 100%),
+      linear-gradient(180deg, rgb(8 18 26 / .08), rgb(8 18 26 / .22) 55%, rgb(8 18 26 / .42));
+  }
+  .dashboard-welcome .scenic-welcome-content { width: 100%; max-width: 100%; padding: 0; }
+  .dashboard-welcome h1 { font-size: clamp(1.85rem, 8vw, 2.4rem); }
+}
+@media (max-width: 1024px) {
+  .dashboard-hero-shell { background-color: #102431; }
+  .dashboard-hero-shell > .scenic-welcome-image {
+    inset: 0 0 auto;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    object-fit: contain;
+    object-position: center top;
+    opacity: 1;
+  }
+}
+
+/* Keep the complete train photo visible while scaling dashboard copy by device. */
+@media (min-width: 641px) and (max-width: 1024px) {
+  .dashboard-hero-shell { min-height: 620px; }
+  .dashboard-welcome .dashboard-eyebrow { font-size: .85rem; }
+  .dashboard-welcome h1 { font-size: clamp(2.3rem, 5vw, 3.35rem); }
+  .dashboard-welcome .scenic-welcome-content > p:not(.dashboard-eyebrow) { font-size: 1.2rem; }
+  .dashboard-welcome .dashboard-assistant { min-height: 48px; font-size: 1.05rem; }
+  .dashboard-hero-shell .dashboard-stats .label { font-size: .95rem; }
+  .dashboard-hero-shell .dashboard-stats .value { font-size: 2rem; }
+  .dashboard-hero-shell .dashboard-stats .small { font-size: .9rem; }
+  .dashboard-hero-shell .dashboard-stats .stat-link { min-height: 138px; }
+}
+@media (max-width: 640px) {
+  .dashboard-hero-shell { gap: 1.4rem; padding-top: 1.6rem; }
+  .dashboard-welcome .dashboard-eyebrow { margin-bottom: .45rem; font-size: .65rem; }
+  .dashboard-welcome h1 { margin-bottom: .45rem; font-size: clamp(1.5rem, 6.2vw, 2rem); line-height: 1.12; }
+  .dashboard-welcome .scenic-welcome-content > p:not(.dashboard-eyebrow) { font-size: .92rem; line-height: 1.45; }
+  .dashboard-welcome .scenic-welcome-content .actions { margin-top: .8rem; }
+  .dashboard-welcome .dashboard-assistant { min-height: 42px; padding: .55rem .8rem; font-size: .88rem; }
+  .dashboard-hero-shell .dashboard-stats .stat-link { min-height: 106px; padding: .6rem; }
+  .dashboard-hero-shell .dashboard-stats .stat-heading { gap: .45rem; }
+  .dashboard-hero-shell .dashboard-stats .stat-icon { width: 29px; height: 29px; }
+  .dashboard-hero-shell .dashboard-stats .stat-icon svg { width: 18px; height: 18px; }
+  .dashboard-hero-shell .dashboard-stats .label { font-size: .76rem; line-height: 1.25; }
+  .dashboard-hero-shell .dashboard-stats .value { font-size: 1.45rem; }
+  .dashboard-hero-shell .dashboard-stats .small { font-size: .73rem; }
+  .dashboard-hero-shell .dashboard-stats .kpi-trend svg { flex-basis: 54px; height: 20px; }
+}
+
+/* On touch layouts, keep the KPI cards in a separate row below the photo banner. */
+@media (min-width: 641px) and (max-width: 1024px) {
+  .dashboard-hero-shell {
+    display: block;
+    container-type: inline-size;
+    min-height: 0;
+    margin-inline: -1rem;
+    padding: 0 0 1rem;
+    gap: 0;
+    background: #fff;
+  }
+  .dashboard-hero-shell::before {
+    inset: 0 0 auto;
+    height: clamp(360px, 56.25cqw, 576px);
+    max-height: 576px;
+    background: linear-gradient(90deg, rgb(7 18 27 / .3), rgb(7 18 27 / .04) 100%),
+                linear-gradient(180deg, rgb(8 18 26 / .08), rgb(8 18 26 / .28));
+  }
+  .dashboard-hero-shell > .scenic-welcome-image { object-fit: contain; }
+  .dashboard-hero-shell > .dashboard-welcome {
+    display: flex;
+    min-height: clamp(360px, 56.25cqw, 576px);
+    align-items: center;
+    margin: 0 0 0;
+    padding: 1.5rem clamp(1rem, 4vw, 2rem);
+  }
+  .dashboard-hero-shell .dashboard-stats {
+    gap: .85rem;
+    padding: .85rem;
+    border-radius: 0 0 18px 18px;
+    background: #0a1e28;
+  }
+  .dashboard-hero-shell .dashboard-stats .stat-link {
+    min-height: 132px;
+    border-color: rgb(255 255 255 / .54);
+    background: transparent;
+    color: #fffdf7;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .dashboard-hero-shell .dashboard-stats .stat-link:hover { background: rgb(255 255 255 / .08); }
+  .dashboard-hero-shell .dashboard-stats .label,
+  .dashboard-hero-shell .dashboard-stats .value,
+  .dashboard-hero-shell .dashboard-stats .small,
+  .dashboard-hero-shell .dashboard-stats .muted { color: rgb(255 253 247 / .88); }
+}
+@media (min-width: 861px) and (max-width: 1024px) {
+  .dashboard-hero-shell { margin-inline: -1.5rem; }
+}
+@media (max-width: 640px) {
+  .dashboard-hero-shell {
+    display: block;
+    container-type: inline-size;
+    min-height: 0;
+    margin-inline: -.75rem;
+    padding: 0 0 .8rem;
+    gap: 0;
+    background: #fff;
+  }
+  .dashboard-hero-shell::before {
+    inset: 0 0 auto;
+    height: clamp(240px, 56.25cqw, 360px);
+    background: linear-gradient(90deg, rgb(7 18 27 / .34), rgb(7 18 27 / .08) 100%),
+                linear-gradient(180deg, rgb(8 18 26 / .08), rgb(8 18 26 / .3));
+  }
+  .dashboard-hero-shell > .scenic-welcome-image { object-fit: contain; }
+  .dashboard-hero-shell > .dashboard-welcome {
+    display: flex;
+    min-height: clamp(240px, 56.25cqw, 360px);
+    align-items: center;
+    margin: 0;
+    padding: 1.2rem .85rem;
+  }
+  .dashboard-hero-shell .dashboard-stats {
+    gap: .65rem;
+    padding: .65rem;
+    border-radius: 0 0 15px 15px;
+    background: #0a1e28;
+  }
+  .dashboard-hero-shell .dashboard-stats .stat-link {
+    min-height: 104px;
+    border-color: rgb(255 255 255 / .54);
+    background: transparent;
+    color: #fffdf7;
+    box-shadow: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .dashboard-hero-shell .dashboard-stats .stat-link:hover { background: rgb(255 255 255 / .08); }
+  .dashboard-hero-shell .dashboard-stats .label,
+  .dashboard-hero-shell .dashboard-stats .value,
+  .dashboard-hero-shell .dashboard-stats .small,
+  .dashboard-hero-shell .dashboard-stats .muted { color: rgb(255 253 247 / .88); }
+}
+
+/* One consistent chevron for native CRM dropdowns across browsers. */
+select:not([multiple]):not([size]) {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 2.65rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%23514c41' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
+  background-position: right .85rem center;
+  background-repeat: no-repeat;
+  background-size: 18px 18px;
+  cursor: pointer;
+}
+
+/* Friendly icon badges for the primary workspace navigation. */
+.sidebar .nav a .nav-icon {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  padding: 6px;
+  border: 1px solid #e8e1d2;
+  border-radius: 10px;
+  background: #f7f5ee;
+  color: #6a756d;
+  opacity: 1;
+  transition: transform .18s ease, background-color .18s ease, border-color .18s ease, color .18s ease;
+}
+.sidebar .nav a[href*="customers"] .nav-icon { border-color: #eadfbe; background: #f8f2e4; color: #92712c; }
+.sidebar .nav a[href*="followups"] .nav-icon { border-color: #eadfbe; background: #faf3e4; color: #98733a; }
+.sidebar .nav a[href*="communications"] .nav-icon { border-color: #d9e6ec; background: #edf4f6; color: #4e7481; }
+.sidebar .nav a[href*="leads"] .nav-icon { border-color: #d9e8dc; background: #edf5ee; color: #4b7656; }
+.sidebar .nav a[href*="reports"] .nav-icon { border-color: #d8e8e4; background: #edf5f2; color: #43776d; }
+.sidebar .nav a[href*="marketing"] .nav-icon { border-color: #e8decb; background: #f7f1e5; color: #90703e; }
+.sidebar .nav a[href*="staff"] .nav-icon { border-color: #e5dfea; background: #f3eff5; color: #756180; }
+.sidebar .nav a[href*="travel"] .nav-icon { border-color: #d9e8df; background: #edf5f0; color: #4e7863; }
+.sidebar .nav a[href*="integrations"] .nav-icon { border-color: #dce2ed; background: #eff2f8; color: #596e8d; }
+.sidebar .nav a[aria-current="page"] .nav-icon {
+  border-color: #d8c68c;
+  background: #fffdf7;
+  color: #896a22;
+  box-shadow: 0 2px 6px rgb(77 59 19 / .1);
+}
+.sidebar .nav a:hover .nav-icon { transform: translateY(-1px) rotate(-3deg); }
+.sidebar .nav .nav-assistant .nav-icon { border-color: #e8dfc5; background: #fbf5e6; color: #92712c; }
+@media (prefers-reduced-motion: reduce) {
+  .sidebar .nav a .nav-icon { transition: none; }
+  .sidebar .nav a:hover .nav-icon { transform: none; }
+}
+
+/* Small, color-coded icons help scan the dashboard's four work panels. */
+.dashboard-work-card .card-head h2 { display: flex; align-items: center; gap: .55rem; }
+.dashboard-section-icon {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 11px;
+}
+.dashboard-section-icon svg { width: 19px; height: 19px; }
+.dashboard-icon-transfers { border-color: #d4e8e1; background: #eaf4ef; color: #477563; }
+.dashboard-icon-due { border-color: #eadfbd; background: #f8f2e4; color: #8d7037; }
+.dashboard-icon-overdue { border-color: #f0d9cf; background: #fbefea; color: #aa6349; }
+.dashboard-icon-pipeline { border-color: #d8e6d8; background: #eef4e9; color: #5c7950; }
+@media (max-width: 640px) {
+  .sidebar .nav a .nav-icon { width: 32px; height: 32px; flex-basis: 32px; }
+}
+@media (max-width: 860px) {
+  .bottom-nav a svg,
+  .bottom-nav button svg {
+    width: 30px;
+    height: 30px;
+    padding: 5px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    color: #727c78;
+  }
+  .bottom-nav a.active svg {
+    border-color: #eadfbe;
+    background: #f8f2e4;
+    color: #92712c;
+  }
+}
+
+/* Midnight Travel: a calm dark workspace with crisp type and restrained accents. */
+:root {
+  color-scheme: dark;
+  --brand-primary: #4f9a70;
+  --brand-primary-dark: #3f805c;
+  --brand-primary-light: #1d3b2c;
+  --brand-ink: #f6f8fa;
+  --brand-navy: #f6f8fa;
+  --brand-gold: #d9b967;
+  --brand-gold-dark: #e6cb83;
+  --brand-route: #7ad0bd;
+  --brand-route-bg: #183b37;
+  --text: #f4f7f8;
+  --text-muted: #c2cdd2;
+  --surface: #0b1720;
+  --surface-raised: #132630;
+  --border: #334750;
+  --success: #91d7a4;
+  --success-bg: #183a29;
+  --danger: #ff9a92;
+  --danger-bg: #482728;
+  --warning: #f1cd7d;
+  --warning-bg: #45391f;
+  --info: #a9d8f4;
+  --info-bg: #1a3545;
+  --shadow: 0 4px 16px rgb(0 0 0 / .2);
+  --shadow-lg: 0 16px 38px rgb(0 0 0 / .32);
+  --focus: 0 0 0 3px #0b1720, 0 0 0 5px #e1c16b;
+}
+html { color-scheme: dark; }
+body, .main, .content { background-color: var(--surface); color: var(--text); }
+.content:has(.dashboard-welcome) { background-color: var(--surface); background-image: none; }
+h1, h2, h3, .card-head h2, .page-head h1 { color: #fff; }
+p, li, dt, dd, label, legend, summary, .muted, .small { color: inherit; }
+.muted, .text-muted, .helptext, .page-head p, .stat .label, .queue-due { color: var(--text-muted); }
+a { color: #9bd0ef; }
+a:hover { color: #d3edff; }
+
+.sidebar {
+  background: linear-gradient(180deg, #071119 0%, #0a1820 100%);
+  color: #f1f5f6;
+  border-color: #263a43;
+  box-shadow: 4px 0 18px rgb(0 0 0 / .14);
+}
+.brand, .brand:hover { color: #fff; }
+.brand-name, .brand-name small, .nav-section { color: #e7eef0; }
+.nav-section::after { background: #30424a; }
+.sidebar .nav a { color: #ced9de; }
+.sidebar .nav a:hover { background: #172b35; color: #fff; }
+.sidebar .nav a[aria-current="page"] {
+  border-color: #695b36;
+  background: #263326;
+  box-shadow: inset 3px 0 var(--brand-gold);
+  color: #fff;
+}
+.sidebar .nav a .nav-icon,
+.sidebar .nav a[href*="customers"] .nav-icon,
+.sidebar .nav a[href*="followups"] .nav-icon,
+.sidebar .nav a[href*="communications"] .nav-icon,
+.sidebar .nav a[href*="leads"] .nav-icon,
+.sidebar .nav a[href*="reports"] .nav-icon,
+.sidebar .nav a[href*="marketing"] .nav-icon,
+.sidebar .nav a[href*="staff"] .nav-icon,
+.sidebar .nav a[href*="travel"] .nav-icon,
+.sidebar .nav a[href*="integrations"] .nav-icon,
+.sidebar .nav .nav-assistant .nav-icon {
+  border-color: #344750;
+  background: #172932;
+  color: #d9bd76;
+}
+.sidebar .nav a[aria-current="page"] .nav-icon { border-color: #74633b; background: #33402e; color: #f0d58c; }
+.sidebar .nav .nav-assistant,
+.sidebar .nav .nav-assistant[aria-current="page"] { border-color: #394843; background: #192b2a; color: #f2d88e; }
+.sidebar-account { border-color: #334750; background: #132630; }
+.sidebar-account .user-avatar { background: #315b43; color: #fff; }
+
+.topbar {
+  background: rgb(7 17 25 / .96);
+  color: #fff;
+  border-bottom-color: #293b44;
+  box-shadow: 0 3px 12px rgb(0 0 0 / .16);
+}
+.topbar .business { color: #fff; }
+.workspace-search, .workspace-search:focus-within {
+  border-color: #3a4e58;
+  background: #142630;
+  color: #fff;
+  box-shadow: none;
+}
+.workspace-search input { color: #fff; }
+.workspace-search input::placeholder { color: #b8c5cb; opacity: 1; }
+.workspace-search button { color: #e7eef0; }
+.search-shortcut { border-color: #43565e; background: #0c1b23; color: #e4eaed; }
+.workspace-branch select { border-color: #46564b; background-color: #202c27; color: #fff; }
+.dashboard-icon-link, .nav-toggle {
+  border-color: #3a4e58;
+  background: #142630;
+  color: #f2d88e;
+}
+.nav-toggle:hover, .dashboard-icon-link:hover { border-color: #8e7a49; background: #1d302f; color: #ffe39a; }
+.workspace-actions > .btn-primary { background: #397052; color: #fff; }
+.workspace-actions > .btn-primary:hover { background: #47845f; }
+
+.card, .table-wrap, .slate-page-head, .bulk-toolbar, .customer-search,
+.customer-table-wrap, .dashboard-destinations, .dashboard-destinations .destination-card,
+.dashboard-queue .card, .dashboard-insights .card {
+  border-color: var(--border);
+  background-color: var(--surface-raised);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+.card-head, .dashboard-work-card .card-head,
+.dashboard-work-card .queue-empty,
+.dashboard-work-card .dashboard-followup,
+.dashboard-work-card .pipeline-meter,
+.dashboard-destinations .destination-card,
+.workspace-search, .bulk-toolbar, .quick-filters a,
+table.data th { background-color: #172b35; }
+.dashboard-work-card { border-color: #46524a; border-top-color: #a98b4a; background: #132630; }
+.dashboard-work-card .card-head { border-bottom-color: #344750; }
+.dashboard-work-card .queue-empty,
+.dashboard-work-card .dashboard-followup,
+.dashboard-work-card .pipeline-meter { border-color: #344750; color: #f4f7f8; }
+.dashboard-queue h2, .dashboard-insights h2, .dashboard-destinations h2,
+.dashboard-destinations .destination-body h3, .queue-empty h3 { color: #fff; }
+.dashboard-followup .queue-customer, .pipeline-meter .meter-label a { color: #c8e8d4; }
+.dashboard-followup .queue-due, .pipeline-meter .meter-label span,
+.queue-empty p, .destination-place { color: var(--text-muted); }
+.dashboard-followup:hover, .dashboard-transfer:hover, .pipeline-meter:hover { background: #1b3039; }
+.dashboard-work-card .card-head a, .dashboard-queue .card-head a,
+.dashboard-insights .card-head a { color: #a8d6ef; }
+.dashboard-hero-shell { background-color: var(--surface); }
+.dashboard-hero-shell .dashboard-stats { background-color: #0a1e28; }
+.dashboard-hero-shell .dashboard-stats .stat-link { color: #fff; }
+.dashboard-hero-shell .dashboard-stats .label,
+.dashboard-hero-shell .dashboard-stats .value,
+.dashboard-hero-shell .dashboard-stats .small,
+.dashboard-hero-shell .dashboard-stats .muted { color: #fff; }
+
+input[type=text], input[type=password], input[type=email], input[type=tel], input[type=search],
+input[type=number], input[type=date], input[type=datetime-local], select, textarea {
+  border-color: #425660;
+  background-color: #142630;
+  color: #fff;
+  caret-color: #f0d58c;
+  color-scheme: dark;
+}
+input::placeholder, textarea::placeholder { color: #b5c2c8; opacity: 1; }
+input:focus-visible, select:focus-visible, textarea:focus-visible { border-color: #d9b967; }
+input:disabled, select:disabled, textarea:disabled { background: #1b2930; color: #a9b4b9; }
+select:not([multiple]):not([size]) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='%23dbe3e6' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
+}
+input[type=checkbox] { accent-color: #d9b967; }
+.btn-secondary, .btn-danger { border-color: #465960; background: #192c35; color: #f5f7f8; }
+.btn-secondary:hover { border-color: #b79b58; background: #24362f; color: #fff; }
+.btn-danger { border-color: #754242; color: #ffaaa2; }
+.btn-danger:hover { background: #482728; }
+.btn-primary { background: #397052; color: #fff; }
+.btn-primary:hover { background: #47845f; color: #fff; }
+
+table.data th, table.data td { border-bottom-color: #334750; color: #f2f6f7; }
+table.data th { background: #172b35; color: #d9c37e; }
+table.data tbody tr:hover, tbody tr:hover { background: #1a2d36; }
+.customer-table th { color: #e0cb87 !important; }
+.customer-name-link, .customer-phone, .customer-city { color: #eaf4f6; }
+.customer-cell-hint, .customer-result-count { color: #bdc9ce; }
+.customer-branch { border-color: #3b4c49; background: #1a2b2b; color: #cce5d2; }
+.customer-avatar, .customer-page-kicker { border-color: #6b5b37; background: #302d23; color: #f0d58c; }
+.customer-search-heading h2, .customer-search .field > label { color: #fff; }
+.customer-search-heading p { color: var(--text-muted); }
+.customer-search .customer-search-icon { border-color: #635537; background: #302d23; color: #f0d58c; }
+.customer-search input[type=search], .customer-search select { border-color: #425660; background-color: #142630; color: #fff; }
+
+.tabs a, .chip, .quick-filters a {
+  border-color: #3a4e58;
+  background: #162a34;
+  color: #e8eff1;
+}
+.tabs a:hover, .chip:hover, .quick-filters a:hover { border-color: #8f7946; background: #24362f; color: #fff; }
+.tabs a[aria-current="page"], .chip-active, .quick-filters a[aria-current="page"] {
+  border-color: #a58a4b;
+  background: #33402e;
+  color: #fff;
+}
+.board-col { border-color: #334750; background: #142630; }
+.board-col h2, .board-card { color: #f3f6f7; }
+.board-card { border-color: #344750; background: #1a2d37; }
+.board-col .count { background: #263b44; color: #f4f7f8; }
+.stage-track li { background: #263a43; color: #e3eaed; }
+.stage-track li.done { background: #1c3b2e; color: #b9e5c7; }
+.stage-track li.current { background: #315b43; color: #fff; }
+.slate-page-head { color: #fff; }
+.pipeline-meter, .departure-meter { border-color: #364b51; background: #172b35; color: #f2f6f7; }
+.pipeline-meter .meter-label span { color: #cad3d7; }
+.departure-occupancy { color: #b9e7c6; }
+.destination-media { background: linear-gradient(130deg, #203744, #1b3a35); color: #b9e1f5; }
+.catalog-card, .enquiry-card { border-color: #334750; background: #132630; color: #f4f7f8; }
+.command-palette { border-color: #3a4e58; background: #132630; color: #f4f7f8; }
+.command-palette::backdrop { background: rgb(2 8 12 / .74); }
+.search-results li + li { border-top-color: #334750; }
+.empty { color: #c2cdd2; }
+progress, .dashboard-insights progress { background: #253942; }
+progress::-webkit-progress-bar, .dashboard-insights progress::-webkit-progress-bar { background: #253942; }
+
+.badge { border: 1px solid #46545a; background: #25343b; color: #f4f7f8; }
+.badge-owner { border-color: #74623a; background: #3c3420; color: #f3d98e; }
+.badge-manager, .badge-stage-open, .badge-booking-completed { border-color: #355a69; background: #1c3542; color: #b9e1f5; }
+.badge-sales, .badge-stage-lost { border-color: #46545a; background: #29353b; color: #dbe2e5; }
+.badge-off, .badge-booking-cancelled { border-color: #74413f; background: #482728; color: #ffaaa2; }
+.badge-stage-won, .badge-booking-confirmed { border-color: #356348; background: #1c3a2b; color: #b9e7c6; }
+.today-count, .queue-empty-today { border-color: #6a5832; background: #3b321f; color: #f2d58b; }
+.queue-empty-icon { border: 1px solid #44634e; background: #20392c; color: #aee0bd; }
+.queue-empty-icon.queue-empty-today { border-color: #6a5832; background: #3b321f; color: #f2d58b; }
+.due-overdue { background: #482728; color: #ffaaa2; }
+.due-today { background: #45391f; color: #f1cd7d; }
+.due-later { background: #1a3545; color: #b9e1f5; }
+.notice, .msg { border-color: #3d525a; background: #172b35; color: #f4f7f8; }
+.notice.warn, .msg-warning { border-color: #746039; background: #3b321f; color: #f2d58b; }
+.msg-success { border-color: #356348; background: #1c3a2b; color: #b9e7c6; }
+.msg-error { border-color: #74413f; background: #482728; color: #ffaaa2; }
+.msg-info { border-color: #355a69; background: #1c3542; color: #b9e1f5; }
+.errorlist.nonfield { border-color: #74413f; background: #482728; color: #ffaaa2; }
+[aria-invalid="true"] { background-color: #321f22 !important; }
+.auth-page { background: radial-gradient(ellipse at 10% 5%, #244237, transparent 38%), linear-gradient(145deg, #071119, #102630 65%, #19362e); }
+.auth-card { border: 1px solid #3a4e58; border-top: 3px solid #d9b967; background: #132630; color: #f4f7f8; box-shadow: var(--shadow-lg); }
+.auth-card h1, .auth-card h2 { color: #fff; }
+.auth-tagline { color: #c2cdd2; background-image: linear-gradient(to right, #3a4e58 60%, transparent 0%); }
+.auth-foot { color: #c2cdd2; }
+.bottom-nav { border-top-color: #334750; background: rgb(7 17 25 / .97); box-shadow: 0 -8px 24px rgb(0 0 0 / .25); }
+.bottom-nav a, .bottom-nav button { color: #c2cdd2; }
+.bottom-nav .active { color: #f0d58c; }
+.bottom-nav a.active svg { border-color: #74633b; background: #293326; color: #f0d58c; }
+.customer-table tbody tr:hover { background: #1a2d36; }
+.customer-table-wrap { border-color: #334750; }
+
+/* Stronger section titles and intentional link affordance across the workspace. */
+.content h2:not(.customer-search-heading h2) {
+  position: relative;
+  margin: .95rem 0 .75rem;
+  padding-top: .58rem;
+  color: #fff;
+  font-size: clamp(1.2rem, 1.65vw, 1.55rem);
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -.03em;
+}
+.content h2:not(.customer-search-heading h2)::before {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 2rem;
+  height: 3px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #e2c36f, #78b99a);
+  content: "";
+}
+.content .card-head h2:not(.customer-search-heading h2) { margin: .25rem 0 .65rem; padding-top: .5rem; }
+.content .customer-search-heading h2 { margin: 0; padding: 0; font-size: 1.05rem; }
+.content .customer-search-heading h2::before { content: none; }
+.content .dashboard-work-card .card-head h2 { margin: .2rem 0 .45rem; padding-top: .48rem; }
+.content .dashboard-destinations .card-head h2 { margin: .35rem 0 .7rem; }
+a:not(.btn):not(.nav a):not(.bottom-nav a):not(.dashboard-icon-link):not(.stat-link):not(.page-head a):not(.dashboard-hero-shell a):not(.tabs a):not(.quick-filters a):not(.chip):not(.queue-quick-actions a) {
+  color: #a9d8f2;
+  text-decoration-line: underline;
+  text-decoration-color: rgb(217 185 103 / .62);
+  text-decoration-thickness: 1px;
+  text-underline-offset: .22em;
+  transition: color .18s ease, text-decoration-color .18s ease;
+}
+a:not(.btn):not(.nav a):not(.bottom-nav a):not(.dashboard-icon-link):not(.stat-link):not(.page-head a):not(.dashboard-hero-shell a):not(.tabs a):not(.quick-filters a):not(.chip):not(.queue-quick-actions a):hover {
+  color: #f1d58c;
+  text-decoration-color: #f1d58c;
+}
+@media (prefers-reduced-motion: reduce) {
+  a:not(.btn):not(.nav a):not(.bottom-nav a) { transition: none; }
+}
+@media (min-width: 1025px) {
+  .dashboard-hero-shell .dashboard-stats { background: transparent; }
+  .dashboard-hero-shell .dashboard-stats .stat-link {
+    border-color: rgb(255 255 255 / .58);
+    background: rgb(7 22 31 / .34);
+    box-shadow: none;
+    -webkit-backdrop-filter: blur(2px);
+    backdrop-filter: blur(2px);
+  }
+  .dashboard-hero-shell .dashboard-stats .stat-link:hover { background: rgb(7 22 31 / .44); }
+}
+.content .dashboard-destinations {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+.content .dashboard-destinations .card-head {
+  border-bottom-color: rgb(255 255 255 / .12);
+  background: transparent;
+}
+@media (max-width: 1024px) {
+  .dashboard-hero-shell .dashboard-stats,
+  .dashboard-hero-shell .dashboard-stats .stat-link {
+    background: transparent;
+  }
+  .dashboard-hero-shell .dashboard-stats .stat-link:hover { background: rgb(255 255 255 / .05); }
+}
+
+/* Subtle KPI glass, softened edges and clearer number hierarchy on every screen. */
+.dashboard-hero-shell .dashboard-stats .stat-link {
+  --stat-accent: #79b38d;
+  border: 1px solid rgb(255 255 255 / .3);
+  border-top: 2px solid var(--stat-accent);
+  border-left: 2px solid var(--stat-accent);
+  background: rgb(19 38 48 / .26);
+  box-shadow: inset 0 1px rgb(255 255 255 / .04), 0 5px 18px rgb(0 0 0 / .08);
+}
+.dashboard-hero-shell .dashboard-stats .stat-link:nth-child(1) { --stat-accent: #c98168; }
+.dashboard-hero-shell .dashboard-stats .stat-link:nth-child(2) { --stat-accent: #d4b36f; }
+.dashboard-hero-shell .dashboard-stats .stat-link:nth-child(3) { --stat-accent: #78b18a; }
+.dashboard-hero-shell .dashboard-stats .stat-link:nth-child(4) { --stat-accent: #8dbb81; }
+.dashboard-hero-shell .dashboard-stats .label { font-size: .86rem; font-weight: 600; }
+.dashboard-hero-shell .dashboard-stats .value { font-size: clamp(1.9rem, 2.5vw, 2.45rem); }
+.dashboard-hero-shell .dashboard-stats .small { color: rgb(255 255 255 / .92); }
+.dashboard-hero-shell .dashboard-stats .stat-link:hover {
+  border-color: rgb(255 255 255 / .48);
+  background: rgb(19 38 48 / .38);
+  box-shadow: inset 0 1px rgb(255 255 255 / .08), 0 8px 22px rgb(0 0 0 / .14);
+}
+@media (max-width: 1024px) {
+  .dashboard-hero-shell .dashboard-stats .stat-link { background: rgb(19 38 48 / .24); }
+  .dashboard-hero-shell .dashboard-stats .stat-link:hover { background: rgb(19 38 48 / .34); }
+  .dashboard-hero-shell .dashboard-stats .value { font-size: 1.8rem; }
+}
+@media (max-width: 640px) {
+  .dashboard-hero-shell .dashboard-stats .label { font-size: .76rem; }
+  .dashboard-hero-shell .dashboard-stats .value { font-size: 1.5rem; }
 }
