@@ -164,6 +164,17 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { border-color
 .helptext { display: block; color: var(--text-muted); font-size: .85rem; margin-top: .25rem; }
 .errorlist { list-style: none; margin: .3rem 0 0; padding: 0; color: var(--danger); font-size: .88rem; font-weight: 600; }
 .errorlist.nonfield { background: var(--danger-bg); border: 1px solid #f1b4b4; padding: .65rem .9rem; border-radius: 6px; margin-bottom: 1rem; }
+.password-field { position: relative; }
+.password-field input[type=password], .password-field input[type=text] { padding-right: 2.6rem; }
+.password-toggle {
+  position: absolute; top: 0; right: 0; height: 40px; width: 2.6rem;
+  display: grid; place-items: center; background: none; border: 0; cursor: pointer; color: var(--text-muted);
+}
+.password-toggle:hover, .password-toggle:focus-visible { color: var(--text); }
+.password-toggle svg { width: 20px; height: 20px; }
+.password-toggle .icon-eye-off { display: none; }
+.password-toggle[aria-pressed="true"] .icon-eye { display: none; }
+.password-toggle[aria-pressed="true"] .icon-eye-off { display: block; }
 .checkbox-list > div { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; }
 .checkbox-list label, .check label { font-weight: 400; display: inline-flex; gap: .4rem; align-items: center; }
 input[type=checkbox] { width: 1.1rem; height: 1.1rem; accent-color: var(--brand-primary); }
@@ -195,6 +206,7 @@ dl.details dd { margin: 0; }
 .auth-card .btn { width: 100%; }
 .auth-card h1 { letter-spacing: -.02em; }
 .auth-foot { margin-top: 1rem; font-size: .85rem; color: var(--text-muted); text-align: center; }
+.auth-foot a { color: inherit; text-decoration: underline; }
 
 /* ---------- Responsive ---------- */
 @media (max-width: 860px) {
@@ -2739,6 +2751,11 @@ progress::-webkit-progress-bar, .dashboard-insights progress::-webkit-progress-b
 [aria-invalid="true"] { background-color: #321f22 !important; }
 .auth-page { background: radial-gradient(ellipse at 10% 5%, #244237, transparent 38%), linear-gradient(145deg, #071119, #102630 65%, #19362e); }
 .auth-card { border: 1px solid #3a4e58; border-top: 3px solid #d9b967; background: #132630; color: #f4f7f8; box-shadow: var(--shadow-lg); }
+.scenic-login .auth-card {
+  background: rgba(16, 36, 46, .42);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+}
 .auth-card h1, .auth-card h2 { color: #fff; }
 .auth-tagline { color: #c2cdd2; background-image: linear-gradient(to right, #3a4e58 60%, transparent 0%); }
 .auth-foot { color: #c2cdd2; }

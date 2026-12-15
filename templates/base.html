@@ -24,6 +24,7 @@
   <link rel="icon" href="{% static brand.favicon_48 %}" sizes="48x48" type="image/png">
   <link rel="apple-touch-icon" href="{% static brand.apple_icon %}" sizes="180x180">
   <link rel="manifest" href="{% static brand.manifest %}">
+  <script src="{% static 'js/password-toggle.js' %}" defer></script>
 </head>
 <body data-view="{{ request.resolver_match.view_name|default:'' }}">
 {% block body %}
@@ -62,7 +63,7 @@
     <button class="nav-close" id="nav-close" type="button" aria-label="Close navigation">×</button>
     <a class="brand" href="{% url 'dashboard' %}">
       <img class="brand-mark" src="{% static brand.light_logo %}" alt="" aria-hidden="true">
-      <span class="brand-name">{{ brand.name }}<small>Tour &amp; Travel</small></span>
+      <span class="brand-name">{{ brand.name }}<small>{% if user.role == 'owner' %}Owner{% else %}Tour &amp; Travel{% endif %}</small></span>
     </a>
     {% with url_name=request.resolver_match.view_name|default:'' %}
     <nav class="nav">
@@ -124,7 +125,7 @@
       </button>
       <a class="mobile-brand-mark" href="{% url 'dashboard' %}" aria-label="{{ brand.name }} home">
         <img src="{% static brand.light_logo %}" alt="" aria-hidden="true">
-        <span class="mobile-brand-copy"><strong>{{ brand.name }}</strong><small>Tour &amp; Travel</small></span>
+        <span class="mobile-brand-copy"><strong>{{ brand.name }}</strong><small>{% if user.role == 'owner' %}Owner{% else %}Tour &amp; Travel{% endif %}</small></span>
       </a>
       <form class="workspace-search" action="{% url 'accounts:workspace_search' %}" method="get" role="search">
         <button type="submit" aria-label="Search workspace"><svg aria-hidden="true"><use href="#icon-search"/></svg></button>

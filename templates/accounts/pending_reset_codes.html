@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Pending password resets{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Pending password resets</h1><p>Read the code to the staff member when they call you.</p></div>
+</div>
+<div class="card table-wrap">
+  <table class="data">
+    <thead><tr><th scope="col">Staff</th><th scope="col">Username</th><th scope="col">Code</th><th scope="col">Requested</th><th scope="col">Expires</th></tr></thead>
+    <tbody>
+    {% for c in codes %}
+      <tr>
+        <td>{{ c.user }}</td>
+        <td>{{ c.user.username }}</td>
+        <td><span class="secret">{{ c.code }}</span></td>
+        <td>{{ c.created_at|date:"d M, H:i" }}</td>
+        <td>{{ c.expires_at|date:"d M, H:i" }}</td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="5" class="empty">No pending reset requests.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

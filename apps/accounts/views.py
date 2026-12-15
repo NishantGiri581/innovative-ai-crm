@@ -1,13 +1,14 @@
 import logging
 import secrets
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import update_session_auth_hash
 from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, F, Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
 from django.utils import timezone
@@ -17,8 +18,8 @@ from apps.audit.services import model_changes, record_event
 
 from . import throttle
 from .dashboard_metrics import dashboard_trends
-from .forms import CRMAuthenticationForm, StaffCreateForm, StaffUpdateForm
-from .models import User
+from .forms import CRMAuthenticationForm, ForgotPasswordForm, ResetWithCodeForm, StaffCreateForm, StaffUpdateForm
+from .models import PasswordResetCode, User
 from .permissions import can_manage_staff, is_sales, owner_required, visible_branches, visible_staff
 
 logger = logging.getLogger(__name__)
@@ -73,6 +74,71 @@ class CRMPasswordChangeView(auth_views.PasswordChangeView):
         update_session_auth_hash(self.request, user)
         messages.success(self.request, "Your password has been changed.")
         return redirect(self.get_success_url())
+
+
+RESET_SESSION_KEY = "pwd_reset_user_id"
+
+
+@require_http_methods(["GET", "POST"])
+def forgot_password_request(request):
+    if request.user.is_authenticated:
+        return redirect("dashboard")
+    form = ForgotPasswordForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        username = form.cleaned_data["username"]
+        user = User.objects.filter(username__iexact=username, is_active=True).first()
+        if user:
+            PasswordResetCode.issue(user)
+            request.session[RESET_SESSION_KEY] = user.pk
+            return redirect("accounts:password_reset_verify")
+        # Same response whether or not the username exists, so the form cannot be used to probe accounts.
+        form.add_error(
+            None,
+            "If that username exists, an OTP has been generated. "
+            f"Call the business owner ({settings.OWNER_SUPPORT_PHONE}) to get the code.",
+        )
+    return render(request, "accounts/forgot_password.html", {"form": form})
+
+
+@require_http_methods(["GET", "POST"])
+def forgot_password_verify(request):
+    if request.user.is_authenticated:
+        return redirect("dashboard")
+    user_id = request.session.get(RESET_SESSION_KEY)
+    user = User.objects.filter(pk=user_id, is_active=True).first() if user_id else None
+    if not user:
+        return redirect("accounts:password_reset_request")
+    form = ResetWithCodeForm(request.POST or None, user=user)
+    if request.method == "POST" and form.is_valid():
+        reset_code = PasswordResetCode.objects.filter(user=user, used_at__isnull=True).order_by("-created_at").first()
+        code_ok = reset_code and reset_code.is_usable and reset_code.code == form.cleaned_data["code"]
+        if not code_ok:
+            if reset_code and reset_code.is_usable:
+                PasswordResetCode.objects.filter(pk=reset_code.pk).update(attempts=F("attempts") + 1)
+            form.add_error("code", "That code is incorrect or has expired. Request a new one.")
+        else:
+            with transaction.atomic():
+                user.set_password(form.cleaned_data["new_password1"])
+                user.must_change_password = False
+                user.save(update_fields=["password", "must_change_password"])
+                reset_code.used_at = timezone.now()
+                reset_code.save(update_fields=["used_at"])
+                throttle.register_success(user.username)
+                record_event(request, "auth.password_reset_self_service", target=user)
+            del request.session[RESET_SESSION_KEY]
+            messages.success(request, "Your password has been reset. Log in with your new password.")
+            return redirect("accounts:login")
+    return render(request, "accounts/forgot_password_verify.html", {"form": form, "member": user})
+
+
+@owner_required
+def pending_reset_codes(request):
+    codes = (
+        PasswordResetCode.objects.filter(used_at__isnull=True, expires_at__gte=timezone.now())
+        .select_related("user")
+        .order_by("-created_at")
+    )
+    return render(request, "accounts/pending_reset_codes.html", {"codes": codes})
 
 
 @login_required

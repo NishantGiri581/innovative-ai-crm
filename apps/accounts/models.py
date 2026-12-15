@@ -1,6 +1,9 @@
+from datetime import timedelta
+
 from django.contrib.auth.models import AbstractUser, UserManager
 from django.db import models
 from django.db.models.functions import Lower
+from django.utils import timezone
 
 
 class CRMUserManager(UserManager):
@@ -68,3 +71,44 @@ class LoginAttempt(models.Model):
 
     def __str__(self) -> str:
         return f"Failed login for {self.username} at {self.created_at:%Y-%m-%d %H:%M}"
+
+
+class PasswordResetCode(models.Model):
+    """A one-time OTP for self-service password reset.
+
+    No SMS/WhatsApp gateway is configured, so the code is never sent automatically:
+    the business owner reads it from the CRM and relays it to the staff member by phone.
+    """
+
+    CODE_LIFETIME = timedelta(minutes=10)
+    MAX_ATTEMPTS = 5
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="password_reset_codes")
+    code = models.CharField(max_length=6)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    attempts = models.PositiveSmallIntegerField(default=0)
+    used_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["user", "used_at", "expires_at"], name="pwdreset_active_idx")]
+
+    def __str__(self) -> str:
+        return f"Reset code for {self.user.username} ({self.created_at:%Y-%m-%d %H:%M})"
+
+    @property
+    def is_expired(self) -> bool:
+        return timezone.now() >= self.expires_at
+
+    @property
+    def is_usable(self) -> bool:
+        return self.used_at is None and not self.is_expired and self.attempts < self.MAX_ATTEMPTS
+
+    @classmethod
+    def issue(cls, user: User) -> "PasswordResetCode":
+        import secrets
+
+        cls.objects.filter(user=user, used_at__isnull=True).update(expires_at=timezone.now())
+        code = f"{secrets.randbelow(1_000_000):06d}"
+        return cls.objects.create(user=user, code=code, expires_at=timezone.now() + cls.CODE_LIFETIME)

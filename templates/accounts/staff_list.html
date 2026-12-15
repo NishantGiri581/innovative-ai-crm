@@ -3,7 +3,12 @@
 {% block content %}
 <div class="page-head">
   <div><h1>Staff</h1><p>{% if can_manage %}Add staff, set roles and branches, and reset passwords.{% else %}Staff in your branches.{% endif %}</p></div>
-  {% if can_manage %}<a class="btn btn-primary" href="{% url 'staff:create' %}">Add staff</a>{% endif %}
+  {% if can_manage %}
+  <div style="display:flex;gap:.6rem">
+    <a class="btn btn-secondary" href="{% url 'accounts:password_reset_pending' %}">Pending reset codes</a>
+    <a class="btn btn-primary" href="{% url 'staff:create' %}">Add staff</a>
+  </div>
+  {% endif %}
 </div>
 <form class="filters" method="get" role="search">
   <div class="field"><label for="q">Search</label><input id="q" type="search" name="q" value="{{ q }}" placeholder="Name, username or phone"></div>

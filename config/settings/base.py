@@ -121,6 +121,10 @@ CRM_LOGIN_MAX_FAILURES_PER_IP = env_int("CRM_LOGIN_MAX_FAILURES_PER_IP", 30)
 CRM_LOGIN_LOCKOUT_SECONDS = 15 * 60
 CRM_TRUST_X_FORWARDED_FOR = env_bool("CRM_TRUST_X_FORWARDED_FOR", False)
 
+# Self-service password reset (apps.accounts): no SMS/WhatsApp gateway is configured, so the
+# OTP is shown in-app to the owner, who relays it to staff by phone.
+OWNER_SUPPORT_PHONE = env("OWNER_SUPPORT_PHONE", "+91 88518 88818")
+
 # Public website enquiry form rate limiting (apps.integrations)
 CRM_PUBLIC_INTAKE_MAX_PER_IP = env_int("CRM_PUBLIC_INTAKE_MAX_PER_IP", 10)
 CRM_PUBLIC_INTAKE_WINDOW_SECONDS = env_int("CRM_PUBLIC_INTAKE_WINDOW_SECONDS", 600)
