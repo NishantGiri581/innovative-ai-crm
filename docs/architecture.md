@@ -59,12 +59,12 @@ All rules live in `apps/accounts/permissions.py`. Views never filter by role by 
 | Staff profile | anyone | own-branch staff; others 404 | self only; others 404 |
 | Create / edit staff, change roles | yes | – (403) | – (403) |
 | Reset a staff password | yes (not self) | – (403) | – (403) |
-| CRM records (customers, leads, follow-ups — later phases) | all | records in assigned branches | records assigned to them |
-| Customers: list, search, profile, edit | all | customers in assigned branches | customers assigned to them |
+| CRM records (customers, leads, follow-ups — later phases) | all | records in assigned branches | assigned records in assigned branches |
+| Customers: list, search, profile, edit | all | customers in assigned branches | customers assigned to them in assigned branches |
 | Customers: choose branch / assignee | any branch, staff of that branch | own branches, own-branch staff | own branches, always self |
 | Duplicate review and merge | all | within own branches (strict: not customers seen only via an enquiry) | – (403) |
-| Customers seen via an enquiry | – | customers of enquiries in own branches | customers of enquiries assigned to them |
-| Enquiries: list, board, detail, edit, stage move, notes | all | enquiries in assigned branches | enquiries assigned to them |
+| Customers seen via an enquiry | – | customers of enquiries in own branches | customers of enquiries assigned to them in assigned branches |
+| Enquiries: list, board, detail, edit, stage move, notes | all | enquiries in assigned branches | enquiries assigned to them in assigned branches |
 | Enquiries: reassign branch/staff | yes | within own branches/staff | – (404) |
 | Travel: trip details, record quote | all | own branches | own enquiries |
 | Pipelines: enable presets, edit stages, default | yes | – (403) | – (403) |
@@ -504,7 +504,8 @@ timezone. Mark an appointment complete to remove its reminder. Staff use the que
 and there are no automated customer messages or external visa, insurer or document services.
 
 Tracking uses the customer's home branch and assignment. Owners see all customers, managers
-see customers in their assigned branches, and sales staff see their assigned customers.
+see customers in their assigned branches, and sales staff see their assigned customers in their
+assigned branches.
 Enquiry visibility alone grants no travel tracking access. An owner or in-scope manager must
 record the customer's affirmative consent before Phase 21 records can be read or written.
 Revocation blocks access and reminders while retaining the records. Renewed consent explicitly

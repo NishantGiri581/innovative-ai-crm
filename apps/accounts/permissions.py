@@ -11,7 +11,7 @@ Capability             Owner       Manager              Sales Staff
 Business settings      edit        -                    -
 Branches               manage all  view assigned        view assigned
 Staff & roles          manage all  view in own branches view self only
-CRM records            all         assigned branches    assigned to them
+CRM records            all         assigned branches    assigned to them in assigned branches
 Audit history          all         -                    -
 =====================  ==========  ===================  =====================
 """
@@ -79,7 +79,7 @@ def scope_records(user, qs: QuerySet, *, branch_field: str = "branch", assignee_
     """Restrict a queryset of branch-owned, staff-assigned CRM records.
 
     Owner: everything. Manager: records in assigned branches.
-    Sales: records assigned to them. Anyone else: nothing.
+    Sales: records assigned to them and in one of their assigned branches. Anyone else: nothing.
     """
     role = _role(user)
     if role == "owner":
@@ -87,7 +87,12 @@ def scope_records(user, qs: QuerySet, *, branch_field: str = "branch", assignee_
     if role == "manager":
         return qs.filter(**{f"{branch_field}__in": Branch.objects.filter(staff=user).values("pk")})
     if role == "sales":
-        return qs.filter(**{assignee_field: user})
+        return qs.filter(
+            **{
+                assignee_field: user,
+                f"{branch_field}__in": Branch.objects.filter(staff=user).values("pk"),
+            }
+        )
     return qs.none()
 
 
@@ -130,7 +135,8 @@ def record_scope_q(user, prefix: str = "", *, branch_field: str = "branch", assi
     """The same rule as ``scope_records`` expressed as a ``Q`` on a related path (e.g.
     ``prefix="deal__lead__"``), so a query is scoped by joins instead of ``pk IN (scoped leads)``.
     (The manager rule still uses a small ``branch IN (my branches)`` subquery.)
-    Owner: no restriction. Manager: assigned branches. Sales: assigned to them. Others: nothing.
+    Owner: no restriction. Manager: assigned branches. Sales: assigned to them in their assigned branches.
+    Others: nothing.
     """
     role = _role(user)
     if role == "owner":
@@ -138,5 +144,6 @@ def record_scope_q(user, prefix: str = "", *, branch_field: str = "branch", assi
     if role == "manager":
         return Q(**{f"{prefix}{branch_field}__in": Branch.objects.filter(staff=user).values("pk")})
     if role == "sales":
-        return Q(**{f"{prefix}{assignee_field}": user})
+        branches = Branch.objects.filter(staff=user).values("pk")
+        return Q(**{f"{prefix}{assignee_field}": user, f"{prefix}{branch_field}__in": branches})
     return Q(pk__in=[])

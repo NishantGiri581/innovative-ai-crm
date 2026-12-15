@@ -85,6 +85,16 @@ def test_scope_records_by_role(org):
 
 
 @pytest.mark.django_db
+def test_sales_cannot_access_old_assignments_after_branch_access_is_removed(org):
+    """A stale assignee link must not preserve access to a former branch's records."""
+    allowed = AuditEvent.objects.create(action="x", branch=org["branch_a"], actor=org["sales_a"])
+    outside = AuditEvent.objects.create(action="x", branch=org["branch_b"], actor=org["sales_a"])
+
+    assert set(scope_records(org["sales_a"], AuditEvent.objects.all(), assignee_field="actor")) == {allowed}
+    assert outside not in scope_records(org["sales_a"], AuditEvent.objects.all(), assignee_field="actor")
+
+
+@pytest.mark.django_db
 def test_branch_reassignment_takes_effect_immediately(client, org):
     manager = org["manager_a"]
     client.force_login(manager)
@@ -99,6 +109,8 @@ def test_record_scope_q_matches_scope_records(org):
 
     AuditEvent.objects.create(action="x", branch=org["branch_a"], actor=org["sales_a"])
     AuditEvent.objects.create(action="x", branch=org["branch_b"], actor=org["sales_b"])
+    # Stale assignment must not grant access outside the salesperson's branch membership.
+    AuditEvent.objects.create(action="x", branch=org["branch_b"], actor=org["sales_a"])
     qs = AuditEvent.objects.all()
     inactive = org["sales_a2"]
     inactive.is_active = False
