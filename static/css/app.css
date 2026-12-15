@@ -719,13 +719,17 @@ h1, h2, h3, .brand-name { font-weight: 700; }
   place-items: center;
   background: var(--surface); padding: clamp(.75rem, 2vw, 1.5rem);
 }
-.login-scenery { position: absolute; inset: 0; z-index: -1; }
-.login-scenery img { display: block; width: 100%; height: 100%; object-fit: cover; opacity: .3; }
+.login-scenery { position: absolute; inset: 0; z-index: -1; overflow: hidden; background: #102a33; }
+.login-scenery picture { display: block; width: 100%; height: 100%; }
+.login-scenery img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; opacity: .62; }
 .scenic-login .auth-card {
   width: 100%; max-width: 440px; padding: clamp(1.25rem, 4vw, 2rem); border: 1px solid var(--border);
   box-shadow: 0 12px 32px rgb(18 51 77 / .09);
 }
 .scenic-login .auth-logo { width: min(100%, 280px); }
+@media (max-width: 640px) {
+  .login-scenery img { object-position: center 42%; opacity: .55; }
+}
 .slate-page-head { padding: 1.15rem; background: #fff; border: 1px solid var(--border); border-radius: var(--radius); }
 .board-col { background: #eee8d9; border: 1px solid var(--border); }
 .board-card { border-radius: 9px; box-shadow: var(--shadow); }
