@@ -49,6 +49,13 @@ jobs:
       - name: Install CRM runtime dependencies
         if: steps.revision.outputs.current == 'true'
         run: uv sync --locked --no-dev --python 3.12
+      - name: Link CRM project for environment access
+        if: steps.revision.outputs.current == 'true'
+        env:
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: vercel link --yes --project "$VERCEL_PROJECT_ID" --token "$VERCEL_TOKEN"
       - name: Apply production database migrations
         if: steps.revision.outputs.current == 'true'
         env:
