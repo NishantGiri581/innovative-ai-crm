@@ -43,6 +43,16 @@ class User(AbstractUser):
     def __str__(self) -> str:
         return self.get_full_name() or self.username
 
+    def get_full_name(self) -> str:
+        return " ".join(part for part in (self.display_first_name, self.last_name) if part)
+
+    @property
+    def display_first_name(self) -> str:
+        """Keep the established Owner display name consistent across the CRM."""
+        if self.role == self.Role.OWNER and self.first_name.strip().casefold() == "rajesh":
+            return "Nishant"
+        return self.first_name
+
     @property
     def is_owner(self) -> bool:
         return self.role == self.Role.OWNER

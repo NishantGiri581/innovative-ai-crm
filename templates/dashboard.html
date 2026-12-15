@@ -7,7 +7,7 @@
 <div class="page-head dashboard-welcome scenic-welcome">
   <div class="scenic-welcome-content">
     <p class="dashboard-eyebrow">Tour &amp; travel · Overview</p>
-    <h1>Welcome back, {% if user.role == 'owner' %}Nishant{% else %}{{ user.first_name|default:user.username }}{% endif %}</h1>
+    <h1>Welcome back, {{ user.display_first_name|default:user.username }}</h1>
     <p>{% if selected_branch %}{{ selected_branch.name }}{% elif user.role == 'owner' %}Whole business{% elif user.role == 'manager' %}Your branches{% else %}Your enquiries{% endif %} · Today's tour operations</p>
     <div class="actions">
       <a class="btn btn-secondary dashboard-assistant" href="{% url 'assistant:home' %}"><svg class="btn-icon" aria-hidden="true"><use href="#icon-sparkles"/></svg>Ask AI Assistant</a>

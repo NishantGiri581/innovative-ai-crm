@@ -109,7 +109,7 @@
     {% endwith %}
     <div class="userbox sidebar-account">
       <span class="user-identity">
-        <span class="user-avatar" aria-hidden="true">{{ user.first_name|default:user.username|slice:":1"|upper }}</span>
+        <span class="user-avatar" aria-hidden="true">{{ user.display_first_name|default:user.username|slice:":1"|upper }}</span>
         <span>{{ user }} <span class="badge badge-{{ user.role }}">{{ user.get_role_display }}</span></span>
       </span>
       <a href="{% url 'accounts:password_change' %}">Change password</a>

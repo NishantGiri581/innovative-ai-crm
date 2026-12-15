@@ -160,6 +160,8 @@ class StaffUpdateForm(_StaffFieldsMixin, forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.acting_user = acting_user
         self.fields["first_name"].required = True
+        if self.instance.role == User.Role.OWNER:
+            self.initial["first_name"] = self.instance.display_first_name
         self._setup_branches(include_ids=self.instance.branches.values_list("pk", flat=True))
 
     def clean(self):
