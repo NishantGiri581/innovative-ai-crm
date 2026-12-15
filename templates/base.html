@@ -61,8 +61,8 @@
   <aside class="sidebar" id="main-navigation" aria-label="Main navigation">
     <button class="nav-close" id="nav-close" type="button" aria-label="Close navigation">×</button>
     <a class="brand" href="{% url 'dashboard' %}">
-      <img class="brand-mark" src="{% static brand.icon_logo %}" alt="" aria-hidden="true">
-      <span class="brand-name">{{ brand.name }}<small>Customer workspace</small></span>
+      <img class="brand-mark" src="{% static brand.full_logo %}" alt="" aria-hidden="true">
+      <span class="brand-name">{{ brand.name }}<small>Tour &amp; Travel</small></span>
     </a>
     {% with url_name=request.resolver_match.view_name|default:'' %}
     <nav class="nav">
