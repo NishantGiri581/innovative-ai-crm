@@ -1611,18 +1611,22 @@ body {
   .dashboard-work-card { transition: none; }
   .dashboard-work-card:hover { transform: none; }
 }
-@media (min-width: 1800px) {
-  .dashboard-work-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    column-gap: clamp(.85rem, 1.2vw, 1.4rem);
-    row-gap: 1.25rem;
-  }
-  .dashboard-work-card {
-    min-height: clamp(400px, 22vw, 500px);
-    aspect-ratio: auto;
-  }
-  .dashboard-work-card.dashboard-insights { overflow-y: auto; }
+.dashboard-work-grid {
+  grid-template-columns: repeat(4, minmax(280px, 1fr));
+  column-gap: clamp(.75rem, 1.2vw, 1.4rem);
+  row-gap: 1.25rem;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
 }
+.dashboard-work-card {
+  min-height: clamp(360px, 22vw, 500px);
+  aspect-ratio: auto;
+  scroll-snap-align: start;
+}
+.dashboard-work-card.dashboard-insights { overflow-y: auto; }
 tr.row-flag td { background: #fffbeb; }
 .err { color: var(--danger); font-weight: 600; font-size: .88rem; }
 .flag { color: var(--warning); font-size: .88rem; }
