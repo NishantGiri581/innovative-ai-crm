@@ -30,9 +30,9 @@ fi
 
 ARCH="${CRM_BUNDLE_ARCH:-x86_64}"
 [[ "$ARCH" == x86_64 || "$ARCH" == aarch64 ]] || { echo "CRM_BUNDLE_ARCH must be x86_64 or aarch64" >&2; exit 1; }
-# Some ARM64 wheels (e.g. psycopg-binary 3.3) are published only for glibc 2.28+; Ubuntu 24.04 has 2.39.
-EXTRA_PLATFORMS=()
-[[ "$ARCH" == aarch64 ]] && EXTRA_PLATFORMS=(--platform manylinux_2_28_aarch64)
+# Ubuntu 24.04 has glibc 2.39. Include 2.28+ wheels (e.g. Pillow 13 and ARM64 psycopg-binary)
+# while retaining 2.17/2014 compatibility for packages that still publish older wheels.
+EXTRA_PLATFORMS=(--platform "manylinux_2_28_$ARCH")
 NAME="innovative-ai-crm-$VERSION"
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
