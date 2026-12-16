@@ -1718,22 +1718,11 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
   align-items: center;
   gap: .55rem;
   margin: 1rem .65rem .35rem;
-  padding: .1rem 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font-family: inherit;
-  text-align: left;
-  cursor: pointer;
   font-size: .68rem;
   font-weight: 700;
   letter-spacing: .14em;
 }
 .nav-section::after { content: ""; height: 1px; flex: 1; background: #e8e3d7; }
-.nav-chevron { font-size: 1rem; line-height: 1; transition: transform .15s ease; }
-.nav-section[aria-expanded="true"] .nav-chevron { transform: rotate(180deg); }
-.nav-section:hover { color: #f0d58c; }
-.nav-section-links[hidden] { display: none; }
 .sidebar .nav a {
   display: flex;
   align-items: center;
