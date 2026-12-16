@@ -67,43 +67,63 @@
     </a>
     {% with url_name=request.resolver_match.view_name|default:'' %}
     <nav class="nav">
-      <div class="nav-section">Work</div>
-      <a href="{% url 'dashboard' %}" {% if url_name == 'dashboard' %}aria-current="page"{% endif %}><svg class="nav-icon"><use href="#icon-home"/></svg><span>Dashboard</span></a>
-      <a href="{% url 'customers:list' %}" {% if url_name|slice:':10' == 'customers:' and url_name != 'customers:duplicates' %}aria-current="page"{% endif %}><svg class="nav-icon"><use href="#icon-users"/></svg><span>Customers</span></a>
-      <a href="{% url 'followups:list' %}" {% if url_name|slice:':10' == 'followups:' %}aria-current="page"{% endif %}><svg class="nav-icon"><use href="#icon-clock"/></svg><span>Follow-ups</span></a>
-      <a href="{% url 'communications:list' %}" {% if url_name|slice:':15' == 'communications:' %}aria-current="page"{% endif %}><svg class="nav-icon"><use href="#icon-message"/></svg><span>Communication inbox</span></a>
-      <a href="{% url 'leads:list' %}" {% if url_name|slice:':6' == 'leads:' and 'pipeline' not in url_name and url_name != 'leads:board' %}aria-current="page"{% endif %}><svg class="nav-icon"><use href="#icon-briefcase"/></svg><span>Enquiries</span></a>
-      <a href="{% url 'leads:board' %}" {% if url_name == 'leads:board' %}aria-current="page"{% endif %}><svg class="nav-icon"><use href="#icon-board"/></svg><span>Pipeline board</span></a>
+      <section class="nav-group">
+        <button class="nav-section" type="button" aria-expanded="false" aria-controls="nav-work"><span>Work</span><span class="nav-chevron" aria-hidden="true">⌄</span></button>
+        <div class="nav-section-links" id="nav-work" hidden>
+          <a href="{% url 'dashboard' %}" {% if url_name == 'dashboard' %}aria-current="page"{% endif %}><svg class="nav-icon"><use href="#icon-home"/></svg><span>Dashboard</span></a>
+          <a href="{% url 'customers:list' %}" {% if url_name|slice:':10' == 'customers:' and url_name != 'customers:duplicates' %}aria-current="page"{% endif %}><svg class="nav-icon"><use href="#icon-users"/></svg><span>Customers</span></a>
+          <a href="{% url 'followups:list' %}" {% if url_name|slice:':10' == 'followups:' %}aria-current="page"{% endif %}><svg class="nav-icon"><use href="#icon-clock"/></svg><span>Follow-ups</span></a>
+          <a href="{% url 'communications:list' %}" {% if url_name|slice:':15' == 'communications:' %}aria-current="page"{% endif %}><svg class="nav-icon"><use href="#icon-message"/></svg><span>Communication inbox</span></a>
+          <a href="{% url 'leads:list' %}" {% if url_name|slice:':6' == 'leads:' and 'pipeline' not in url_name and url_name != 'leads:board' %}aria-current="page"{% endif %}><svg class="nav-icon"><use href="#icon-briefcase"/></svg><span>Enquiries</span></a>
+          <a href="{% url 'leads:board' %}" {% if url_name == 'leads:board' %}aria-current="page"{% endif %}><svg class="nav-icon"><use href="#icon-board"/></svg><span>Pipeline board</span></a>
+          {% if user.role != 'sales' %}
+          <a href="{% url 'customers:duplicates' %}" {% if url_name == 'customers:duplicates' %}aria-current="page"{% endif %}><svg class="nav-icon" aria-hidden="true"><use href="#icon-copy"/></svg><span>Duplicate review</span></a>
+          {% endif %}
+          <a class="nav-assistant" href="{% url 'assistant:home' %}" {% if url_name|slice:':10' == 'assistant:' %}aria-current="page"{% endif %}><svg class="nav-icon" aria-hidden="true"><use href="#icon-sparkles"/></svg>AI Assistant</a>
+        </div>
+      </section>
       {% if user.role != 'sales' %}
-      <a href="{% url 'customers:duplicates' %}" {% if url_name == 'customers:duplicates' %}aria-current="page"{% endif %}><svg class="nav-icon" aria-hidden="true"><use href="#icon-copy"/></svg><span>Duplicate review</span></a>
+      <section class="nav-group">
+        <button class="nav-section" type="button" aria-expanded="false" aria-controls="nav-reports"><span>Reports</span><span class="nav-chevron" aria-hidden="true">⌄</span></button>
+        <div class="nav-section-links" id="nav-reports" hidden>
+          <a href="{% url 'reports:dashboard' %}" {% if url_name|slice:':8' == 'reports:' %}aria-current="page"{% endif %}><svg class="nav-icon" aria-hidden="true"><use href="#icon-chart"/></svg><span>Business dashboard</span></a>
+          <a href="{% url 'marketing:index' %}" {% if url_name|slice:':10' == 'marketing:' %}aria-current="page"{% endif %}><svg class="nav-icon" aria-hidden="true"><use href="#icon-megaphone"/></svg><span>Marketing &amp; workflows</span></a>
+          <a href="{% url 'imports:upload' %}" {% if url_name|slice:':8' == 'imports:' %}aria-current="page"{% endif %}><svg class="nav-icon" aria-hidden="true"><use href="#icon-upload"/></svg><span>Import CSV</span></a>
+        </div>
+      </section>
       {% endif %}
-      <a class="nav-assistant" href="{% url 'assistant:home' %}" {% if url_name|slice:':10' == 'assistant:' %}aria-current="page"{% endif %}><svg class="nav-icon" aria-hidden="true"><use href="#icon-sparkles"/></svg>AI Assistant</a>
+      <section class="nav-group">
+        <button class="nav-section" type="button" aria-expanded="false" aria-controls="nav-team"><span>Team</span><span class="nav-chevron" aria-hidden="true">⌄</span></button>
+        <div class="nav-section-links" id="nav-team" hidden>
+          {% if user.role != 'sales' %}
+          <a href="{% url 'staff:list' %}" {% if url_name|slice:':6' == 'staff:' %}aria-current="page"{% endif %}><svg class="nav-icon"><use href="#icon-users"/></svg><span>Staff</span></a>
+          {% else %}
+          <a href="{% url 'staff:detail' user.pk %}" {% if url_name|slice:':6' == 'staff:' %}aria-current="page"{% endif %}><svg class="nav-icon"><use href="#icon-users"/></svg><span>My account</span></a>
+          {% endif %}
+          <a href="{% url 'organizations:branch_list' %}" {% if 'branch' in url_name %}aria-current="page"{% endif %}><svg class="nav-icon"><use href="#icon-building"/></svg><span>Branches</span></a>
+        </div>
+      </section>
       {% if user.role != 'sales' %}
-      <div class="nav-section">Reports</div>
-      <a href="{% url 'reports:dashboard' %}" {% if url_name|slice:':8' == 'reports:' %}aria-current="page"{% endif %}><svg class="nav-icon" aria-hidden="true"><use href="#icon-chart"/></svg><span>Business dashboard</span></a>
-      <a href="{% url 'marketing:index' %}" {% if url_name|slice:':10' == 'marketing:' %}aria-current="page"{% endif %}><svg class="nav-icon" aria-hidden="true"><use href="#icon-megaphone"/></svg><span>Marketing &amp; workflows</span></a>
-      <a href="{% url 'imports:upload' %}" {% if url_name|slice:':8' == 'imports:' %}aria-current="page"{% endif %}><svg class="nav-icon" aria-hidden="true"><use href="#icon-upload"/></svg><span>Import CSV</span></a>
-      {% endif %}
-      <div class="nav-section">Team</div>
-      {% if user.role != 'sales' %}
-      <a href="{% url 'staff:list' %}" {% if url_name|slice:':6' == 'staff:' %}aria-current="page"{% endif %}><svg class="nav-icon" aria-hidden="true"><use href="#icon-users"/></svg><span>Staff</span></a>
-      {% else %}
-      <a href="{% url 'staff:detail' user.pk %}" {% if url_name|slice:':6' == 'staff:' %}aria-current="page"{% endif %}><svg class="nav-icon" aria-hidden="true"><use href="#icon-users"/></svg><span>My account</span></a>
-      {% endif %}
-      <a href="{% url 'organizations:branch_list' %}" {% if 'branch' in url_name %}aria-current="page"{% endif %}><svg class="nav-icon" aria-hidden="true"><use href="#icon-building"/></svg><span>Branches</span></a>
-      {% if user.role != 'sales' %}
-      <div class="nav-section">Travel</div>
-      <a href="{% url 'travel:operations' %}" {% if url_name == 'travel:operations' %}aria-current="page"{% endif %}><svg class="nav-icon" aria-hidden="true"><use href="#icon-route"/></svg><span>Trip operations</span></a>
-      <a href="{% url 'travel:supplier_list' %}" {% if url_name|slice:':7' == 'travel:' and 'supplier' in url_name %}aria-current="page"{% endif %}><svg class="nav-icon" aria-hidden="true"><use href="#icon-briefcase"/></svg><span>Suppliers</span></a>
-      <a href="{% url 'travel:departure_list' %}" {% if url_name == 'travel:departure_list' or url_name == 'travel:departure_create' or 'travel:group_tour' in url_name %}aria-current="page"{% endif %}><svg class="nav-icon" aria-hidden="true"><use href="#icon-ticket"/></svg><span>Fixed departures</span></a>
+      <section class="nav-group">
+        <button class="nav-section" type="button" aria-expanded="false" aria-controls="nav-travel"><span>Travel</span><span class="nav-chevron" aria-hidden="true">⌄</span></button>
+        <div class="nav-section-links" id="nav-travel" hidden>
+          <a href="{% url 'travel:operations' %}" {% if url_name == 'travel:operations' %}aria-current="page"{% endif %}><svg class="nav-icon"><use href="#icon-route"/></svg><span>Trip operations</span></a>
+          <a href="{% url 'travel:supplier_list' %}" {% if url_name|slice:':7' == 'travel:' and 'supplier' in url_name %}aria-current="page"{% endif %}><svg class="nav-icon"><use href="#icon-briefcase"/></svg><span>Suppliers</span></a>
+          <a href="{% url 'travel:departure_list' %}" {% if url_name == 'travel:departure_list' or url_name == 'travel:departure_create' or 'travel:group_tour' in url_name %}aria-current="page"{% endif %}><svg class="nav-icon"><use href="#icon-ticket"/></svg><span>Fixed departures</span></a>
+        </div>
+      </section>
       {% endif %}
       {% if user.role == 'owner' %}
-      <div class="nav-section">Owner</div>
-      <a href="{% url 'travel:destination_list' %}" {% if 'travel:destination' in url_name or 'travel:package' in url_name %}aria-current="page"{% endif %}><svg class="nav-icon" aria-hidden="true"><use href="#icon-map"/></svg><span>Travel catalog</span></a>
-      <a href="{% url 'leads:pipelines' %}" {% if 'pipeline' in url_name and url_name != 'leads:board' %}aria-current="page"{% endif %}><svg class="nav-icon" aria-hidden="true"><use href="#icon-chart"/></svg><span>Pipelines</span></a>
-      <a href="{% url 'integrations:dashboard' %}" {% if url_name|slice:':13' == 'integrations:' %}aria-current="page"{% endif %}><svg class="nav-icon" aria-hidden="true"><use href="#icon-plug"/></svg><span>Integrations</span></a>
-      <a href="{% url 'organizations:business' %}" {% if url_name == 'organizations:business' %}aria-current="page"{% endif %}><svg class="nav-icon" aria-hidden="true"><use href="#icon-building"/></svg><span>Business settings</span></a>
-      <a href="{% url 'audit:list' %}" {% if url_name|slice:':6' == 'audit:' %}aria-current="page"{% endif %}><svg class="nav-icon" aria-hidden="true"><use href="#icon-shield"/></svg><span>Audit history</span></a>
+      <section class="nav-group">
+        <button class="nav-section" type="button" aria-expanded="false" aria-controls="nav-owner"><span>Owner</span><span class="nav-chevron" aria-hidden="true">⌄</span></button>
+        <div class="nav-section-links" id="nav-owner" hidden>
+          <a href="{% url 'travel:destination_list' %}" {% if 'travel:destination' in url_name or 'travel:package' in url_name %}aria-current="page"{% endif %}><svg class="nav-icon" aria-hidden="true"><use href="#icon-map"/></svg><span>Travel catalog</span></a>
+          <a href="{% url 'leads:pipelines' %}" {% if 'pipeline' in url_name and url_name != 'leads:board' %}aria-current="page"{% endif %}><svg class="nav-icon" aria-hidden="true"><use href="#icon-chart"/></svg><span>Pipelines</span></a>
+          <a href="{% url 'integrations:dashboard' %}" {% if url_name|slice:':13' == 'integrations:' %}aria-current="page"{% endif %}><svg class="nav-icon" aria-hidden="true"><use href="#icon-plug"/></svg><span>Integrations</span></a>
+          <a href="{% url 'organizations:business' %}" {% if url_name == 'organizations:business' %}aria-current="page"{% endif %}><svg class="nav-icon" aria-hidden="true"><use href="#icon-building"/></svg><span>Business settings</span></a>
+          <a href="{% url 'audit:list' %}" {% if url_name|slice:':6' == 'audit:' %}aria-current="page"{% endif %}><svg class="nav-icon" aria-hidden="true"><use href="#icon-shield"/></svg><span>Audit history</span></a>
+        </div>
+      </section>
       {% endif %}
     </nav>
     {% endwith %}
@@ -183,6 +203,28 @@
     var close = document.getElementById("nav-close");
     var bottomMenu = document.getElementById("bottom-menu");
     var backdrop = document.getElementById("nav-backdrop");
+    var sections = Array.prototype.slice.call(sidebar.querySelectorAll(".nav-section"));
+    function setSectionOpen(button, isOpen) {
+      var panel = document.getElementById(button.getAttribute("aria-controls"));
+      button.setAttribute("aria-expanded", String(isOpen));
+      panel.hidden = !isOpen;
+    }
+    sections.forEach(function (button) {
+      setSectionOpen(button, false);
+      button.addEventListener("click", function () {
+        var shouldOpen = button.getAttribute("aria-expanded") !== "true";
+        sections.forEach(function (other) { setSectionOpen(other, false); });
+        if (shouldOpen) setSectionOpen(button, true);
+      });
+    });
+    var activeLink = sidebar.querySelector(".nav a[aria-current='page']");
+    var activePanel = activeLink && activeLink.closest(".nav-section-links");
+    var activeSection;
+    sections.forEach(function (button) {
+      if (activePanel && button.getAttribute("aria-controls") === activePanel.id) activeSection = button;
+    });
+    if (!activeSection) activeSection = sections[0];
+    if (activeSection) setSectionOpen(activeSection, true);
     function openNav() {
       sidebar.classList.add("is-open");
       backdrop.hidden = false;
