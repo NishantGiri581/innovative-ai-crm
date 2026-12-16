@@ -118,6 +118,33 @@
       </form>
     </div>
   </aside>
+  <script>
+    /* Every page is a full load, so carry the sidebar's scroll position across.
+       Inline, directly after the sidebar, so it is restored before first paint. */
+    (function () {
+      var sidebar = document.getElementById("main-navigation");
+      var key = "crm:sidebar-scroll";
+      function save() {
+        try { sessionStorage.setItem(key, sidebar.scrollTop); } catch (e) {}
+      }
+      function restore() {
+        try { sidebar.scrollTop = Number(sessionStorage.getItem(key)) || 0; } catch (e) {}
+        var active = sidebar.querySelector(".nav a[aria-current='page']");
+        if (!active) return;
+        var box = sidebar.getBoundingClientRect();
+        var item = active.getBoundingClientRect();
+        var top = box.top + sidebar.clientTop;
+        var bottom = top + sidebar.clientHeight;
+        if (item.top < top) sidebar.scrollTop -= Math.ceil(top - item.top);
+        else if (item.bottom > bottom) sidebar.scrollTop += Math.ceil(item.bottom - bottom);
+      }
+      restore();
+      window.addEventListener("pagehide", save);
+      window.addEventListener("pageshow", function (event) {
+        if (event.persisted) restore();
+      });
+    }());
+  </script>
   <div class="main">
     <header class="topbar{% if request.resolver_match.view_name == 'dashboard' and branches %} topbar-has-branch{% endif %}">
       <button class="nav-toggle" id="nav-toggle" type="button" aria-controls="main-navigation" aria-expanded="false" aria-label="Open navigation">

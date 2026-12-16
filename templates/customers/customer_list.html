@@ -21,7 +21,8 @@
   <div class="filters">
     <div class="field grow">
       <label for="q">Phone number or name</label>
-      <input id="q" type="search" name="q" value="{{ q }}" placeholder="Try a phone number or guest name" autofocus>
+      <input id="q" type="search" name="q" value="{{ q }}" placeholder="Try a phone number or guest name">
+      <script>document.getElementById("q").focus({preventScroll: true});</script>
     </div>
     {% if branches|length > 1 %}
     <div class="field"><label for="branch">Branch</label>
