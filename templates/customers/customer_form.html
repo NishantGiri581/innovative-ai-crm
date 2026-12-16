@@ -24,7 +24,7 @@
 </div>
 {% endif %}
 
-<div class="card form">
+<div class="card form{% if not customer %} customer-create-form{% endif %}">
   <form method="post" novalidate>
     {% csrf_token %}
     {% include "partials/form_fields.html" %}

@@ -2775,6 +2775,18 @@ table.data tbody tr:hover, tbody tr:hover { background: #1a2d36; }
 .customer-search-heading p { color: var(--text-muted); }
 .customer-search .customer-search-icon { border-color: #635537; background: #302d23; color: #f0d58c; }
 .customer-search input[type=search], .customer-search select { border-color: #425660; background-color: #142630; color: #fff; }
+.customer-create-form input:not([type=checkbox]):not([type=radio]),
+.customer-create-form select,
+.customer-create-form textarea {
+  color: #000 !important;
+  -webkit-text-fill-color: #000;
+}
+.customer-create-form input::placeholder,
+.customer-create-form textarea::placeholder {
+  color: #64748b;
+  -webkit-text-fill-color: #64748b;
+  opacity: 1;
+}
 
 .tabs a, .chip, .quick-filters a {
   border-color: #3a4e58;
